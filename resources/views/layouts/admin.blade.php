@@ -54,6 +54,7 @@
             </div>
             <ul data-notif-list class="max-h-[60vh] overflow-y-auto overscroll-contain admin-scroll divide-y divide-line"></ul>
             <p data-notif-empty class="px-4 py-8 text-center text-sm text-muted">Loading…</p>
+            <a href="{{ route('admin.notifications.history') }}" class="block px-4 py-2.5 border-t border-line text-center text-sm font-semibold text-ocean-600 hover:bg-ocean-50">View all notifications</a>
           </div>
         </div>
         <span class="hidden md:inline text-sm text-muted">{{ $user->name }}</span>

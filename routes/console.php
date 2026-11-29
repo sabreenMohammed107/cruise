@@ -5,6 +5,7 @@ use App\Models\Sailing;
 use App\Services\CurrencyService;
 use App\Services\UnpaidBookings;
 use Illuminate\Foundation\Inspiring;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
@@ -53,3 +54,18 @@ Artisan::command('bookings:cancel-unpaid', function (UnpaidBookings $unpaid) {
 })->purpose('Cancel bookings held without payment past their hold');
 
 Schedule::command('bookings:cancel-unpaid')->everyFiveMinutes()->withoutOverlapping(10);
+
+// Staff notifications (the admin panel's bell): read ones older than config cruise.notifications_keep_days (90) are
+// deleted, so the table doesn't grow for ever. Unread ones stay until someone reads them.
+Artisan::command('notifications:prune', function () {
+    $days = (int) config('cruise.notifications_keep_days');
+    if ($days < 1) {
+        $this->info('Keeping every notification (cruise.notifications_keep_days is 0).');
+
+        return;
+    }
+    $deleted = DatabaseNotification::whereNotNull('read_at')->where('created_at', '<', now()->subDays($days))->delete();
+    $this->info("Deleted {$deleted} read notification(s) older than {$days} days.");
+})->purpose('Delete old read staff notifications');
+
+Schedule::command('notifications:prune')->dailyAt('03:15')->withoutOverlapping();

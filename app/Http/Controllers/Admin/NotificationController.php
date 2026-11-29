@@ -3,9 +3,14 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Notifications\BookingAssignedNotification;
+use App\Notifications\NewBookingCreatedNotification;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 /**
  * The bell in the admin panel's top bar (layouts/admin + public/assets/js/admin-notifications.js), for every staff
@@ -37,6 +42,38 @@ class NotificationController extends Controller
         ], 200, ['Cache-Control' => 'private, no-store']);
     }
 
+    /** The tabs of the history page: what each one shows. */
+    public const FILTERS = [
+        'all' => 'All',
+        'unread' => 'Unread',
+        'new_booking' => 'New bookings',
+        'booking_assigned' => 'Assigned to me',
+    ];
+
+    /**
+     * Every notification of the signed-in staff member, 25 a page, newest first ("View all" in the bell). Read ones
+     * older than config cruise.notifications_keep_days are deleted every night (notifications:prune).
+     */
+    public function history(Request $request): View
+    {
+        $filter = $request->validate(['show' => ['nullable', Rule::in(array_keys(self::FILTERS))]])['show'] ?? 'all';
+        $user = $request->user('admin');
+        $scoped = fn (string $f) => match ($f) {
+            'unread' => $user->unreadNotifications(),
+            'new_booking' => $user->notifications()->where('type', NewBookingCreatedNotification::class),
+            'booking_assigned' => $user->notifications()->where('type', BookingAssignedNotification::class),
+            default => $user->notifications(),
+        };
+
+        return view('admin.notifications.index', [
+            'notifications' => $scoped($filter)->paginate(25)->withQueryString(),
+            'filter' => $filter,
+            'counts' => collect(self::FILTERS)->map(fn ($label, $f) => $scoped($f)->count()),
+            'unread' => $user->unreadNotifications()->count(),
+            'keepDays' => (int) config('cruise.notifications_keep_days'),
+        ]);
+    }
+
     public function read(Request $request, string $id): JsonResponse
     {
         $request->user('admin')->notifications()->whereKey($id)->firstOrFail()->markAsRead();
@@ -44,10 +81,13 @@ class NotificationController extends Controller
         return response()->json(['unread_count' => $request->user('admin')->unreadNotifications()->count()]);
     }
 
-    public function readAll(Request $request): JsonResponse
+    /** JSON for the bell; the history page's form gets a redirect back. */
+    public function readAll(Request $request): JsonResponse|RedirectResponse
     {
-        $request->user('admin')->unreadNotifications()->update(['read_at' => now()]);
+        $marked = $request->user('admin')->unreadNotifications()->update(['read_at' => now()]);
 
-        return response()->json(['unread_count' => 0]);
+        return $request->expectsJson()
+            ? response()->json(['unread_count' => 0])
+            : back()->with('status', $marked === 1 ? '1 notification marked as read.' : "{$marked} notifications marked as read.");
     }
 }

@@ -260,6 +260,77 @@ class StaffNotificationsTest extends TestCase
             ->assertJsonPath('unread_count', 18)->assertJsonCount(15, 'items');
     }
 
+    // --- History page and clean-up ----------------------------------------------------------------------------
+
+    public function test_the_history_page_lists_my_notifications_with_filters_and_pages(): void
+    {
+        $admin = $this->user('admin@safercruise.test');
+        $seller = $this->user('seller@safercruise.test');
+        $booking = $this->booking();
+        foreach (range(1, 26) as $i) {
+            $admin->notify(new NewBookingCreatedNotification($booking));
+        }
+        $supervisor = $this->user('supervisor@safercruise.test');
+        $admin->notify(new BookingAssignedNotification($booking, $supervisor));
+        $seller->notify(new BookingAssignedNotification($booking, $admin));
+        $admin->notifications()->where('type', NewBookingCreatedNotification::class)->limit(3)->get()->each->markAsRead();
+
+        $this->actingAs($admin, 'admin');
+        // The bell links to it
+        $this->get(route('admin.dashboard'))->assertSee(route('admin.notifications.history'), false)->assertSee('View all notifications');
+
+        $page = $this->get(route('admin.notifications.history'))->assertOk()
+            ->assertSee('All (27)')->assertSee('Unread (24)')->assertSee('New bookings (26)')->assertSee('Assigned to me (1)')
+            ->assertSee('Read notifications are kept 90 days.');
+        $this->assertSame(25, substr_count($page->getContent(), 'data-notif-id='));
+        $this->assertSame(2, substr_count($this->get(route('admin.notifications.history', ['page' => 2]))->getContent(), 'data-notif-id='));
+
+        $this->get(route('admin.notifications.history', ['show' => 'booking_assigned']))->assertOk()
+            ->assertSee("{$supervisor->name} assigned booking SC2611-K4P2Q")->assertSee('All (27)')
+            ->assertDontSee('New booking SC2611-K4P2Q')->assertDontSee("{$admin->name} assigned booking");
+        $this->get(route('admin.notifications.history', ['show' => 'unread']))->assertOk()->assertSee('data-read="0"', false)->assertDontSee('data-read="1"', false);
+        $this->get(route('admin.notifications.history', ['show' => 'nope']))->assertSessionHasErrors('show');
+
+        // Mark all as read from the page: back with a message (the seller's stays unread)
+        $this->from(route('admin.notifications.history'))->post(route('admin.notifications.read-all'))
+            ->assertRedirect(route('admin.notifications.history'))->assertSessionHas('status', '24 notifications marked as read.');
+        $this->assertSame(0, $admin->unreadNotifications()->count());
+        $this->assertSame(1, $seller->unreadNotifications()->count());
+
+        // A seller's page has only the seller's
+        $this->actingAs($seller, 'admin')->get(route('admin.notifications.history'))->assertOk()
+            ->assertSee('All (1)')->assertSee("{$admin->name} assigned booking SC2611-K4P2Q");
+    }
+
+    public function test_old_read_notifications_are_pruned_and_unread_ones_kept(): void
+    {
+        $admin = $this->user('admin@safercruise.test');
+        $booking = $this->booking();
+        $make = function (int $daysAgo, bool $read) use ($admin, $booking) {
+            $before = DatabaseNotification::pluck('id');
+            $admin->notify(new NewBookingCreatedNotification($booking));
+            $n = DatabaseNotification::whereNotIn('id', $before)->sole();
+            $n->forceFill(['created_at' => now()->subDays($daysAgo), 'read_at' => $read ? now()->subDays($daysAgo) : null])->save();
+
+            return $n->id;
+        };
+        $oldRead = $make(91, true);
+        $oldUnread = $make(200, false);
+        $recentRead = $make(30, true);
+
+        $this->artisan('notifications:prune')->expectsOutput('Deleted 1 read notification(s) older than 90 days.')->assertSuccessful();
+        $left = DatabaseNotification::pluck('id')->all();
+        $this->assertNotContains($oldRead, $left);
+        $this->assertContains($oldUnread, $left);
+        $this->assertContains($recentRead, $left);
+
+        // 0 = keep everything
+        config(['cruise.notifications_keep_days' => 0]);
+        $this->travel(400)->days();
+        $this->artisan('notifications:prune')->assertSuccessful();
+        $this->assertCount(2, DatabaseNotification::all());
+    }
+
     public function test_signed_out_gets_401(): void
     {
         $this->getJson(route('admin.notifications.index'))->assertUnauthorized();

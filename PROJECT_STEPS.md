@@ -444,7 +444,7 @@ browser, and stored prices reach the page in `SC_DATA` (D4).
 | --- | --- | --- |
 | Dashboard | `GET /admin` | New bookings (7 days), awaiting payment count and list, amount outstanding, fully paid this month, next departures with bookings and guests, latest bookings |
 | Bookings | `GET bookings`, `GET/PATCH bookings/{reference}`, `POST â€¦/cancel`, `POST â€¦/payments`, `DELETE â€¦/payments/{payment}` | Search (reference, email, phone, traveller name), filter by booking and payment status; full booking view; record payment or refund; remove an entry; cancel; team notes; cancellation-policy line that applies today; WhatsApp and voucher links |
-| Notifications *(step 40)* | `GET notifications`, `POST notifications/{id}/read`, `POST notifications/read-all` (JSON) | The bell in the top bar: latest 15 of the signed-in staff member's own notifications, unread count, mark one / all as read |
+| Notifications *(step 40)* | `GET notifications` (JSON), `GET notifications/all`, `POST notifications/{id}/read`, `POST notifications/read-all` | The bell in the top bar: latest 15 of the signed-in staff member's own notifications, unread count, mark one / all as read; history page with filters |
 | Sailings | `cruises/{cruise}/sailings` (index, create, store), `sailings/{sailing}` (edit, update, destroy) | Departures of a cruise; price grid per cabin on create and edit (Single, Double, 3rd guest, infant free, cabins available, sold out), prefilled on create from the cruise's latest sailing; delete blocked when bookings exist |
 | Homepage *(step 5)* | `GET home-sections`, `GET home-sections/{key}/edit`, `PUT home-sections/{key}` | Text, buttons, photo and visibility of each homepage section; add/edit/delete the "Why Safer Cruise" cards |
 | Photo slots | `GET image-slots`, `POST/DELETE image-slots/{key}` | The 22 slots with filled / fallback state; upload (jpg/png/webp â‰¤ 5 MB) or remove |
@@ -2402,11 +2402,18 @@ service: Laravel's `database` notifications + a small poller.
   `localStorage` per user, so changing page doesn't toast the same thing again, and the first visit doesn't toast the
   backlog.
 - **Note:** an open, visible admin tab now calls the server every 15 s, which keeps its session alive.
-- **Tests**: `StaffNotificationsTest` (9). `artisan test`: 425 pass. Checked in the browser: badge, toast, dropdown,
-  mark all as read, no console errors.
+- **History page** `GET /admin/notifications/all` (`admin.notifications.history`, "View all notifications" at the
+  bottom of the bell): every notification of mine, 25 a page, tabs All / Unread / New bookings / Assigned to me with
+  counts, and a "Mark all as read" form (`read-all` answers JSON to the bell, a redirect back to the page).
+- **Clean-up**: command `notifications:prune` (`routes/console.php`, daily at 03:15) deletes **read** notifications
+  older than `cruise.notifications_keep_days` (`CRUISE_NOTIFICATIONS_KEEP_DAYS`, default 90; 0 = keep everything).
+  Unread ones are never deleted.
+- **Tests**: `StaffNotificationsTest` (11). Checked in the browser: badge, toast, dropdown, mark all as read, history
+  page, no console errors.
 
 **Deploy:** upload the migration, `app/Notifications/NewBookingCreatedNotification.php`,
 `app/Notifications/BookingAssignedNotification.php`, `app/Services/StaffNotifier.php`,
 `app/Services/BookingService.php`, `app/Http/Controllers/Admin/NotificationController.php`,
 `app/Http/Controllers/Admin/BookingController.php`, `routes/admin.php`, `resources/views/layouts/admin.blade.php`,
-`public/assets/js/admin-notifications.js`, then `php artisan migrate`, `route:clear` (or `route:cache`), `view:clear`.
+`public/assets/js/admin-notifications.js`, `resources/views/admin/notifications/index.blade.php`, `routes/console.php`,
+`config/cruise.php`, then `php artisan migrate`, `config:clear`, `route:clear` (or `route:cache`), `view:clear`.

@@ -43,6 +43,8 @@ Route::get('bookings/{booking:reference}/payments/{payment}/receipts/{receipt}',
 
 // The bell in the top bar (JSON, polled by assets/js/admin-notifications.js): every staff member, their own only
 Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+// Every notification of mine, a page at a time ("View all" in the bell)
+Route::get('notifications/all', [NotificationController::class, 'history'])->name('notifications.history');
 Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
 Route::post('notifications/{id}/read', [NotificationController::class, 'read'])->name('notifications.read')->whereUuid('id');
 

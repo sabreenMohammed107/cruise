@@ -51,6 +51,10 @@ return [
     // The hold's end is shown to guests and the team in Cairo time (the app itself runs on app.timezone)
     'hold_timezone' => 'Africa/Cairo',
 
+    // Staff notifications (the admin panel's bell): read ones older than this many days are deleted every night
+    // (command notifications:prune). Unread ones are always kept. 0 = keep everything.
+    'notifications_keep_days' => (int) env('CRUISE_NOTIFICATIONS_KEEP_DAYS', 90),
+
     'whatsapp_number' => '905016451111',
 
     // Receives a "new booking" email so the team can arrange payment.
