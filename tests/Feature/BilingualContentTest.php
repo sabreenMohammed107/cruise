@@ -45,6 +45,8 @@ class BilingualContentTest extends TestCase
         'migrations', 'bookings', 'booking_cabins', 'booking_travellers', 'payments', 'payment_receipts', 'favorites', 'newsletter_subscribers',
         'contact_messages', 'agent_requests', 'agent_rates', 'agent_tiers', 'sailings', 'sailing_cabin_prices', 'cruise_port',
         'assistant_conversations', 'assistant_reports', 'assistant_packages',
+        // Staff notifications (the admin panel's bell): English only, like the rest of the panel
+        'notifications',
     ];
 
     /** Content tables with name_en / name_ar instead of TRANSLATABLE columns. */

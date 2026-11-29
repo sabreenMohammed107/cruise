@@ -13,6 +13,7 @@ use App\Models\Booking;
 use App\Models\Payment;
 use App\Models\PaymentReceipt;
 use App\Models\User;
+use App\Services\StaffNotifier;
 use App\Support\MediaLibrary;
 use App\Support\TestAccounts;
 use Illuminate\Database\Eloquent\Builder;
@@ -146,7 +147,7 @@ class BookingController extends Controller
      * admin, supervisor or seller can be chosen (not customers, agents or the hidden super admin). The column is
      * still called seller_id: it holds whoever the booking is assigned to.
      */
-    public function assignSeller(Request $request, Booking $booking): RedirectResponse
+    public function assignSeller(Request $request, Booking $booking, StaffNotifier $notifier): RedirectResponse
     {
         $this->visible($booking);
         $staff = array_map(fn (UserRole $role) => $role->value, UserRole::staff());
@@ -155,6 +156,10 @@ class BookingController extends Controller
         ], ['seller_id.exists' => 'Choose an admin, supervisor or seller.']);
 
         $booking->update(['seller_id' => $data['seller_id'] ?? null]);
+        // The bell of the person it was given to: only when it changed, and not when someone takes it themselves
+        if ($booking->wasChanged('seller_id') && $booking->seller_id) {
+            $notifier->assigned($booking, $booking->seller()->first(), $request->user());
+        }
         $seller = $booking->seller()->value('name');
 
         return back()->with('status', $seller

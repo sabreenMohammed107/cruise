@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\HomeSectionController;
 use App\Http\Controllers\Admin\MediaLibraryController;
+use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PortTaxSettingController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ResourceController;
@@ -39,6 +40,11 @@ Route::patch('bookings/{booking:reference}', [BookingController::class, 'update'
 Route::post('bookings/{booking:reference}/payments', [BookingController::class, 'storePayment'])->name('bookings.payments.store');
 // A payment's receipts (private files): staff who can see the booking
 Route::get('bookings/{booking:reference}/payments/{payment}/receipts/{receipt}', [BookingController::class, 'receipt'])->name('bookings.payments.receipt');
+
+// The bell in the top bar (JSON, polled by assets/js/admin-notifications.js): every staff member, their own only
+Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+Route::post('notifications/{id}/read', [NotificationController::class, 'read'])->name('notifications.read')->whereUuid('id');
 
 // Reports (app/Reports, docs/reports-plan.pdf): staff; a seller's figures cover the bookings assigned to them
 Route::get('reports', [ReportController::class, 'index'])->name('reports.index');

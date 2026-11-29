@@ -444,6 +444,7 @@ browser, and stored prices reach the page in `SC_DATA` (D4).
 | --- | --- | --- |
 | Dashboard | `GET /admin` | New bookings (7 days), awaiting payment count and list, amount outstanding, fully paid this month, next departures with bookings and guests, latest bookings |
 | Bookings | `GET bookings`, `GET/PATCH bookings/{reference}`, `POST â€¦/cancel`, `POST â€¦/payments`, `DELETE â€¦/payments/{payment}` | Search (reference, email, phone, traveller name), filter by booking and payment status; full booking view; record payment or refund; remove an entry; cancel; team notes; cancellation-policy line that applies today; WhatsApp and voucher links |
+| Notifications *(step 40)* | `GET notifications`, `POST notifications/{id}/read`, `POST notifications/read-all` (JSON) | The bell in the top bar: latest 15 of the signed-in staff member's own notifications, unread count, mark one / all as read |
 | Sailings | `cruises/{cruise}/sailings` (index, create, store), `sailings/{sailing}` (edit, update, destroy) | Departures of a cruise; price grid per cabin on create and edit (Single, Double, 3rd guest, infant free, cabins available, sold out), prefilled on create from the cruise's latest sailing; delete blocked when bookings exist |
 | Homepage *(step 5)* | `GET home-sections`, `GET home-sections/{key}/edit`, `PUT home-sections/{key}` | Text, buttons, photo and visibility of each homepage section; add/edit/delete the "Why Safer Cruise" cards |
 | Photo slots | `GET image-slots`, `POST/DELETE image-slots/{key}` | The 22 slots with filled / fallback state; upload (jpg/png/webp â‰¤ 5 MB) or remove |
@@ -2369,3 +2370,43 @@ nationalities; one offer per length gives each length its own price:
 **Deploy:** upload the migration, `app/Models/Offer.php`, `app/Admin/Resources/OfferResource.php`,
 `app/Support/ScDataPresenter.php`, then `php artisan migrate`, `config:clear`, `view:clear`. Then edit the child
 offer in the admin panel, tick "Cruise length" → 4 nights, and add a second offer for 7 nights with its own price.
+
+### Step 40: Notifications bell for staff in the admin panel (2026-11-29)
+
+Staff hear about new bookings and bookings assigned to them inside the panel, without email and without a WebSocket
+service: Laravel's `database` notifications + a small poller.
+
+- **Table `notifications`** (Laravel's standard one, migration `2026_11_29_000001_create_notifications_table`).
+  `User` already used `Notifiable`. Listed as not content in `BilingualContentTest` (the panel is English only).
+- **`App\Notifications\NewBookingCreatedNotification`** (`database` only): `type` `new_booking`,
+  `booking_reference`, `cruise_name`, `customer_name` (primary guest, else account name, else contact email),
+  `grand_total`, `currency`, `url` (`admin.bookings.show`), `message`. Sent at the end of `BookingService::confirm()`
+  (after the transaction and the emails), so website and chat bookings both send it.
+  **Who gets it:** everyone with gate `assign-bookings`: admins, supervisors and the super admin. Not sellers,
+  customers or agents. A booking of the super admin's test accounts goes to the super admin only (`TestAccounts`).
+- **`App\Notifications\BookingAssignedNotification`** (`database` only): `type` `booking_assigned`,
+  `booking_reference`, `cruise_name`, `assigned_by`, `url`, `message`. Sent by `Admin\BookingController::assignSeller()`
+  when `seller_id` really changed to someone; not when unassigned, not when you take a booking yourself, not for a test
+  account's booking.
+- **`App\Services\StaffNotifier`** holds both rules and wraps them in `try/catch` + `report()` (like the emails, D5):
+  a notification failure never stops a booking or an assignment. Neither notification is queued:
+  `QUEUE_CONNECTION=database` with no worker would leave them unsent.
+- **`Admin\NotificationController`** (`routes/admin.php`, every staff member, sellers too):
+  `GET /admin/notifications` → `{ unread_count, items }` (latest 15); `POST /admin/notifications/{id}/read`;
+  `POST /admin/notifications/read-all`. Everything goes through `$request->user('admin')->notifications()`, so
+  someone else's id is a 404.
+- **Bell in `layouts/admin.blade.php`**: red badge (count rendered by the server, then kept up to date), dropdown with
+  "Mark all as read". **`public/assets/js/admin-notifications.js`** (loaded with `@asset`) polls every 15 s, pauses
+  while the tab is hidden and stops on 401/419. Clicking an item marks it read and opens the booking. A new unread
+  notification shows a toast in the bottom corner with "View booking". What was already shown is remembered in
+  `localStorage` per user, so changing page doesn't toast the same thing again, and the first visit doesn't toast the
+  backlog.
+- **Note:** an open, visible admin tab now calls the server every 15 s, which keeps its session alive.
+- **Tests**: `StaffNotificationsTest` (9). `artisan test`: 425 pass. Checked in the browser: badge, toast, dropdown,
+  mark all as read, no console errors.
+
+**Deploy:** upload the migration, `app/Notifications/NewBookingCreatedNotification.php`,
+`app/Notifications/BookingAssignedNotification.php`, `app/Services/StaffNotifier.php`,
+`app/Services/BookingService.php`, `app/Http/Controllers/Admin/NotificationController.php`,
+`app/Http/Controllers/Admin/BookingController.php`, `routes/admin.php`, `resources/views/layouts/admin.blade.php`,
+`public/assets/js/admin-notifications.js`, then `php artisan migrate`, `route:clear` (or `route:cache`), `view:clear`.

@@ -26,6 +26,11 @@
     .admin-group > summary::-webkit-details-marker { display: none; }
     .admin-group[open] > summary .admin-arrow { transform: rotate(90deg); }
     [dir="rtl"] .admin-group:not([open]) > summary .admin-arrow { transform: rotate(180deg); }
+    /* Notifications dropdown: full width under the top bar on phones, under the bell from 640px */
+    #admin-notifications .dropdown-panel { position: fixed; left: 1rem; right: 1rem; top: 72px; padding: 0; }
+    @media (min-width: 640px) {
+      #admin-notifications .dropdown-panel { position: absolute; left: auto; right: 0; top: 100%; margin-top: .5rem; width: 24rem; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -35,6 +40,22 @@
       <span class="tag tag-ocean">Admin</span>
       <div class="ms-auto flex items-center gap-2">
         <a href="{{ route('home') }}" target="_blank" class="hidden sm:inline-flex btn btn-ghost btn-sm"><i data-icon="external" class="w-4 h-4"></i> View site</a>
+        {{-- Notifications: new bookings and bookings assigned to me (Admin\NotificationController, assets/js/admin-notifications.js) --}}
+        @php($unread = $user->unreadNotifications()->count())
+        <div class="relative" data-dropdown id="admin-notifications" data-url="{{ route('admin.notifications.index') }}" data-user="{{ $user->id }}">
+          <button type="button" class="icon-btn relative" data-dropdown-trigger aria-expanded="false" aria-haspopup="true" aria-label="Notifications">
+            <i data-icon="bell" class="w-5 h-5"></i>
+            <span data-notif-badge class="absolute -top-1.5 -right-1.5min-w-[20px] h-5 px-1 rounded-full bg-red-600 text-white text-[11px] font-bold leading-5 text-center {{ $unread ? '' : 'hidden' }}">{{ $unread > 99 ? '99+' : $unread }}</span>
+          </button>
+          <div class="dropdown-panel overflow-hidden" role="menu" aria-label="Notifications">
+            <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-line">
+              <span class="font-display font-semibold text-sm">Notifications</span>
+              <button type="button" data-notif-read-all class="text-xs font-semibold text-ocean-600 hover:text-ocean-700 disabled:opacity-40 disabled:cursor-default" {{ $unread ? '' : 'disabled' }}>Mark all as read</button>
+            </div>
+            <ul data-notif-list class="max-h-[60vh] overflow-y-auto overscroll-contain admin-scroll divide-y divide-line"></ul>
+            <p data-notif-empty class="px-4 py-8 text-center text-sm text-muted">Loading…</p>
+          </div>
+        </div>
         <span class="hidden md:inline text-sm text-muted">{{ $user->name }}</span>
         <form method="POST" action="{{ route('admin.logout') }}">@csrf<button class="btn btn-outline btn-sm"><i data-icon="logout" class="w-4 h-4"></i> Sign out</button></form>
         <button class="lg:hidden icon-btn" data-drawer-open="admin-drawer" aria-label="Open menu"><i data-icon="menu" class="w-5 h-5"></i></button>
@@ -63,6 +84,7 @@
 
   <script>window.SC_DATA = @json(app(\App\Support\ScDataPresenter::class)->minimal($user));</script>
   <script src="@asset('assets/js/core.js')"></script>
+  <script src="@asset('assets/js/admin-notifications.js')"></script>
   <script>
     // Keep the current page's menu link in view when the sidebar is taller than the screen
     (() => {

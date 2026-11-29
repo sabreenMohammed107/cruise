@@ -31,6 +31,7 @@ class BookingService
         private AgentPricing $agents,
         private GuestAccounts $guestAccounts,
         private OfferService $offers,
+        private StaffNotifier $staffNotifier,
     ) {}
 
     /**
@@ -154,6 +155,8 @@ class BookingService
         $password = $user ? null : $this->makeGuestAccount($booking);
 
         $this->sendEmails($booking, $password);
+        // The bell in the admin panel, for the staff who assign bookings (never stops the booking: StaffNotifier)
+        $this->staffNotifier->newBooking($booking);
 
         return $booking;
     }
