@@ -2417,3 +2417,29 @@ service: Laravel's `database` notifications + a small poller.
 `app/Http/Controllers/Admin/BookingController.php`, `routes/admin.php`, `resources/views/layouts/admin.blade.php`,
 `public/assets/js/admin-notifications.js`, `resources/views/admin/notifications/index.blade.php`, `routes/console.php`,
 `config/cruise.php`, then `php artisan migrate`, `config:clear`, `route:clear` (or `route:cache`), `view:clear`.
+
+### Step 41: Onboard package cards link to AROYA instead of showing the address (2026-11-30)
+
+On `/pre-boarding-guide` → "Onboard packages", staff had pasted the AROYA package pages into the cards' **text**
+(live data: the bare `https://…` in `text`, and "يمكنك معرفة جميع الباقات من خلال نسخ الرابط:" + the address in
+`text_ar`), so the raw URL showed on the page and could not be clicked.
+
+- **`config/pages.php` → guide → packages**: `'item_links' => true` (the existing card Link field, D13 link rule:
+  `/`, `#`, `http(s)://`, `mailto:`, `tel:`; `javascript:` and `//host` are rejected), so Admin → Cruise pages →
+  Onboard packages shows "Link (optional)" on every card and on new cards (`edit.blade.php` / `new-item.blade.php`
+  already read `item_links`). Default `url` for AROYA Net (internet-packages), Beverage (drinks-packages) and
+  Restaurant (dining-packages); Entertainment has none.
+- **`pages/pre-boarding-guide.blade.php`**: a package card with a link is one `<a>` (`target="_blank"
+  rel="noopener noreferrer"` for `http(s)://` links) with "Explore packages / استكشف الباقات" + the external icon and an
+  sr-only "(opens in a new tab)". Cards without a link stay as before. New keys `pages.guide.explore_packages` and
+  `pages.guide.new_tab` (en + ar).
+- **Migration `2026_11_30_000001_move_guide_package_links_to_url`** (data only, keeps staff edits): for each package
+  card, a `http(s)` address found in `text` / `text_ar` moves to `url` when `url` is empty or already that address, and
+  is removed from both texts; what is left stays, unless it is empty or only a lead-in to the link (ends with ":"). A
+  card with no link and no text gets the AROYA page for its default English title. Links already set are never
+  replaced. `down()` does nothing.
+- **Tests**: `PreBoardingGuideTest` +2 (links in a new tab in en/ar, each address only in the `href`; the migration on
+  the live data shape, an existing link left alone, `javascript:` rejected on the packages form).
+
+**Deploy:** upload `config/pages.php`, `resources/views/pages/pre-boarding-guide.blade.php`, `lang/en/pages.php`,
+`lang/ar/pages.php`, the migration, then `php artisan migrate`, `config:clear`, `view:clear`.

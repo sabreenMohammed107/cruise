@@ -252,11 +252,20 @@
         @if ($s['packages']->filledBi('body'))<p class="mt-3 text-muted">{{ $s['packages']->bi('body') }}</p>@endif
         <div class="mt-8 grid gap-4 grid-cols-2 lg:grid-cols-4">
           @foreach ($s['packages']->items as $item)
-            <div class="rounded-2xl bg-{{ $item->tone }}-50 p-5 text-center">
-              <span class="mx-auto grid place-items-center w-12 h-12 rounded-xl bg-white text-{{ $item->tone }}-600"><i data-icon="{{ $item->icon ?: 'star' }}" class="w-6 h-6"></i></span>
+            {{-- A card with a link (its Link field, never a URL typed in the text) is one link to the AROYA packages page --}}
+            @php($href = $item->href())
+            <{{ $href ? 'a' : 'div' }} @if ($href) href="{{ $href }}" @if ($item->isExternal()) target="_blank" rel="noopener noreferrer" @endif @endif
+               @class(["rounded-2xl bg-{$item->tone}-50 p-5 text-center h-full flex flex-col items-center", 'group transition hover:shadow-md hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ocean-600' => $href])>
+              <span class="grid place-items-center w-12 h-12 rounded-xl bg-white text-{{ $item->tone }}-600"><i data-icon="{{ $item->icon ?: 'star' }}" class="w-6 h-6"></i></span>
               <h3 class="font-display font-semibold mt-3">{{ $item->bi('title') }}</h3>
               @if ($item->filledBi('text'))<p class="text-muted text-sm mt-1">{{ $item->bi('text') }}</p>@endif
-            </div>
+              @if ($href)
+                <span class="mt-auto pt-3 inline-flex items-center gap-1.5 text-sm font-bold text-ocean-600 group-hover:text-ocean-700">
+                  {{ __('pages.guide.explore_packages') }} <i data-icon="external" class="w-4 h-4"></i>
+                  @if ($item->isExternal())<span class="sr-only">{{ __('pages.guide.new_tab') }}</span>@endif
+                </span>
+              @endif
+            </{{ $href ? 'a' : 'div' }}>
           @endforeach
         </div>
       </section>

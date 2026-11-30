@@ -194,6 +194,8 @@ return [
         'step' => 'Step :number',
         'open_link' => 'Official page',
         'download_form' => 'Download form',
+        'explore_packages' => 'Explore packages',
+        'new_tab' => '(opens in a new tab)',
         'search_label' => 'Search the questions',
         'no_results' => 'No question matches your search.',
     ],

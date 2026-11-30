@@ -510,16 +510,18 @@ return [
             'packages' => [
                 'name' => 'Onboard packages',
                 'fields' => ['title', 'body', 'items'],
+                'item_links' => true,
+                'help' => 'Put the AROYA packages page in a card\'s Link field (not in its text): the card then shows an "Explore packages" link that opens in a new tab.',
                 'content' => [
                     'title' => 'Onboard packages', 'title_ar' => 'الباقات على متن السفينة',
                     'body' => 'Available to buy, with exclusive offers when you buy before boarding.',
                     'body_ar' => 'متاحة للشراء، مع عروض حصرية عند الشراء قبل الصعود.',
                 ],
                 'items' => [
-                    ['icon' => 'globe', 'tone' => 'ocean', 'title' => 'AROYA Net packages', 'title_ar' => 'باقات إنترنت أرويا'],
-                    ['icon' => 'coffee', 'tone' => 'lagoon', 'title' => 'Beverage packages', 'title_ar' => 'باقات المشروبات'],
+                    ['icon' => 'globe', 'tone' => 'ocean', 'title' => 'AROYA Net packages', 'title_ar' => 'باقات إنترنت أرويا', 'url' => 'https://cruisearoya.com/explore-aroya/packages/internet-packages/'],
+                    ['icon' => 'coffee', 'tone' => 'lagoon', 'title' => 'Beverage packages', 'title_ar' => 'باقات المشروبات', 'url' => 'https://cruisearoya.com/explore-aroya/packages/drinks-packages/'],
                     ['icon' => 'star', 'tone' => 'sun', 'title' => 'Entertainment packages', 'title_ar' => 'باقات الترفيه'],
-                    ['icon' => 'utensils', 'tone' => 'ocean', 'title' => 'Restaurant packages', 'title_ar' => 'باقات المطاعم'],
+                    ['icon' => 'utensils', 'tone' => 'ocean', 'title' => 'Restaurant packages', 'title_ar' => 'باقات المطاعم', 'url' => 'https://cruisearoya.com/explore-aroya/packages/dining-packages/'],
                 ],
             ],
             'prohibited' => [

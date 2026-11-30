@@ -122,6 +122,61 @@ class PreBoardingGuideTest extends TestCase
         $this->get('/pre-boarding-guide')->assertDontSee('id="prohibited"', false)->assertDontSee('href="#prohibited"', false);
     }
 
+    public function test_package_cards_link_to_aroya_in_a_new_tab_without_showing_the_address(): void
+    {
+        $links = [
+            'https://cruisearoya.com/explore-aroya/packages/internet-packages/',
+            'https://cruisearoya.com/explore-aroya/packages/drinks-packages/',
+            'https://cruisearoya.com/explore-aroya/packages/dining-packages/',
+        ];
+
+        foreach (['en' => 'Explore packages', 'ar' => 'استكشف الباقات'] as $lang => $cta) {
+            $html = $this->withUnencryptedCookie('sc_lang', $lang)->get('/pre-boarding-guide')->assertOk()->assertSee($cta)->getContent();
+            foreach ($links as $link) {
+                $this->assertMatchesRegularExpression('~<a\s+href="'.preg_quote($link, '~').'"\s+target="_blank"\s+rel="noopener noreferrer"~', $html);
+                $this->assertSame(1, substr_count($html, $link), "$link is only in the href, never shown as text ($lang)");
+            }
+        }
+    }
+
+    public function test_migration_moves_package_addresses_typed_in_the_text_to_the_link_field(): void
+    {
+        $packages = $this->section('packages');
+        $internet = 'https://cruisearoya.com/explore-aroya/packages/internet-packages/';
+        // As staff entered them on the live site
+        $packages->items()->update(['url' => null]);
+        $net = $packages->items()->where('title', 'AROYA Net packages')->first();
+        $net->update(['text' => $internet, 'text_ar' => "يمكنك معرفة جميع الباقات من خلال نسخ الرابط:\r\n ".$internet]);
+        $drinks = $packages->items()->where('title', 'Beverage packages')->first();
+        $drinks->update(['text' => 'Soft drinks and coffee', 'text_ar' => 'https://cruisearoya.com/explore-aroya/packages/drinks-packages/']);
+        $fun = $packages->items()->where('title', 'Entertainment packages')->first();
+        $fun->update(['text' => 'Ask at guest services']);
+        $dining = $packages->items()->where('title', 'Restaurant packages')->first(); // still as seeded, no text
+        $other = $this->section('kids')->items->first();
+        $otherUrl = $other->url;
+
+        (require database_path('migrations/2026_11_30_000001_move_guide_package_links_to_url.php'))->up();
+
+        $this->assertSame([$internet, null, null], [$net->fresh()->url, $net->fresh()->text, $net->fresh()->text_ar]);
+        $this->assertSame(['https://cruisearoya.com/explore-aroya/packages/drinks-packages/', 'Soft drinks and coffee', null],
+            [$drinks->fresh()->url, $drinks->fresh()->text, $drinks->fresh()->text_ar]);
+        $this->assertSame([null, 'Ask at guest services'], [$fun->fresh()->url, $fun->fresh()->text]);
+        $this->assertSame('https://cruisearoya.com/explore-aroya/packages/dining-packages/', $dining->fresh()->url);
+        $this->assertSame($otherUrl, $other->fresh()->url);
+
+        // A link staff already set is never replaced
+        $net->refresh()->update(['url' => 'https://example.com/wifi', 'text' => $internet]);
+        (require database_path('migrations/2026_11_30_000001_move_guide_package_links_to_url.php'))->up();
+        $this->assertSame(['https://example.com/wifi', $internet], [$net->fresh()->url, $net->fresh()->text]);
+
+        // Staff edit the link from now on, checked like every other link
+        $this->asAdmin()->get('/admin/pages/guide/packages/edit')->assertOk()->assertSee('name="items['.$net->id.'][url]"', false);
+        $this->put('/admin/pages/guide/packages', [
+            'title' => $packages->title, 'is_visible' => 1,
+            'items' => [$net->id => ['title' => 'AROYA Net packages', 'icon' => 'globe', 'tone' => 'ocean', 'url' => 'javascript:alert(1)', 'delete' => 0]],
+        ])->assertSessionHasErrors("items.{$net->id}.url");
+    }
+
     public function test_booking_page_shows_the_important_information_box(): void
     {
         $this->get('/booking')->assertOk()->assertSee('id="booking-notice"', false)

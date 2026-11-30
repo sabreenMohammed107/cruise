@@ -188,6 +188,8 @@ return [
         'step' => 'الخطوة :number',
         'open_link' => 'الصفحة الرسمية',
         'download_form' => 'حمّل النموذج',
+        'explore_packages' => 'استكشف الباقات',
+        'new_tab' => '(يفتح في نافذة جديدة)',
         'search_label' => 'ابحث في الأسئلة',
         'no_results' => 'لا يوجد سؤال يطابق بحثك.',
     ],
