@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Support\TestAccounts;
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\SailingStatus;
 use App\Mail\BookingConfirmed;
 use App\Mail\NewBookingForTeam;
 use App\Models\Booking;
@@ -228,6 +229,76 @@ class BookingService
                 'cabins' => __('site.booking.errors.cabin_just_sold_out'),
             ]);
         }
+    }
+
+    /**
+     * What stands in the way of restoring a cancelled booking to confirmed (Admin\BookingController::restore()).
+     *
+     *   blocking      the sailing has departed or was cancelled: the booking can't be restored at all
+     *   availability  bookings are closed on the sailing, a cabin type is marked sold out or no longer offered, or
+     *                 there are not enough cabins left (capacity): restored only when staff choose to override
+     *
+     * Its cabins are counted against the other confirmed bookings, as when booking (ensureAvailable()). Cancelling
+     * doesn't give back promo code or offer uses, so restoring doesn't take them again. With $lock, the sailing and
+     * its cabin rows are locked (inside a transaction), so a guest can't take the last cabin at the same moment.
+     *
+     * @return array{blocking: list<string>, availability: list<string>}
+     */
+    public function restoreProblems(Booking $booking, bool $lock = false): array
+    {
+        $problems = ['blocking' => [], 'availability' => []];
+        $sailing = Sailing::query()->when($lock, fn ($q) => $q->lockForUpdate())->find($booking->sailing_id);
+
+        if (! $sailing || $sailing->status === SailingStatus::Cancelled) {
+            $problems['blocking'][] = 'The sailing was cancelled.';
+        } elseif (! $sailing->departure_date || $sailing->departure_date->lessThanOrEqualTo(Sailing::archiveCutoff())) {
+            $problems['blocking'][] = 'The sailing has already departed'.($sailing->departure_date ? ' ('.$sailing->departure_date->format('j M Y').')' : '').'.';
+        }
+        if ($problems['blocking']) {
+            return $problems;
+        }
+
+        if ($sailing->status === SailingStatus::Closed) {
+            $problems['availability'][] = "Bookings are closed on sailing {$sailing->code}.";
+        }
+
+        // The cabins this booking would take back, by cabin type (older bookings: the one cabin type on the booking)
+        $cabins = $booking->cabins()->with('cabinCategory')->get();
+        $wanted = $cabins->isNotEmpty()
+            ? $cabins->countBy('cabin_category_id')
+            : collect([$booking->cabin_category_id => 1]);
+        $names = $cabins->pluck('cabinCategory.name_en', 'cabin_category_id')
+            ->union([$booking->cabin_category_id => $booking->cabinCategory?->name_en]);
+
+        $prices = SailingCabinPrice::where('sailing_id', $sailing->id)->whereIn('cabin_category_id', $wanted->keys())
+            ->when($lock, fn ($q) => $q->lockForUpdate())->get()->keyBy('cabin_category_id');
+
+        foreach ($wanted as $categoryId => $count) {
+            $name = $names[$categoryId] ?? 'Cabin';
+            $price = $prices[$categoryId] ?? null;
+            if (! $price) {
+                $problems['availability'][] = "{$name} is no longer offered on this sailing.";
+
+                continue;
+            }
+            if ($price->is_sold_out) {
+                $problems['availability'][] = "{$name} is marked sold out on this sailing.";
+
+                continue;
+            }
+            if ($price->capacity !== null) {
+                $taken = BookingCabin::where('cabin_category_id', $categoryId)
+                    ->whereHas('booking', fn ($q) => $q->where('sailing_id', $sailing->id)
+                        ->where('status', BookingStatus::Confirmed)->whereKeyNot($booking->id))
+                    ->count();
+                if ($taken + $count > $price->capacity) {
+                    $left = max(0, $price->capacity - $taken);
+                    $problems['availability'][] = "{$name}: {$left} of {$price->capacity} cabins left, this booking needs {$count}.";
+                }
+            }
+        }
+
+        return $problems;
     }
 
     /**

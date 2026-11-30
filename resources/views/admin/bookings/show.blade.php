@@ -35,6 +35,32 @@
     </div>
   </div>
 
+  {{-- Restore a cancelled booking to confirmed (e.g. cancelled for non-payment, then paid): the same people as
+       cancelling, gate cancel-bookings. $restore: BookingService::restoreProblems(), null for everyone else. --}}
+  @if ($cancelled && $restore)
+    <div class="mt-5 rounded-2xl border border-line bg-page/60 p-4 text-sm" data-restore>
+      <p class="font-bold">This booking is cancelled{{ $booking->cancelled_at ? ' since '.Format::date($booking->cancelled_at, 'j M Y, H:i') : '' }}.</p>
+      @if ($restore['blocking'])
+        <p class="mt-1 text-muted">It can't be restored: {{ implode(' ', $restore['blocking']) }}</p>
+      @else
+        <p class="mt-1 text-muted">If the guest has paid or wants to keep it after all, restore it: it becomes confirmed again and its cabins are taken back. Record the payment below as well.</p>
+        @if ($restore['availability'])
+          <ul class="mt-2 list-disc ps-5 font-semibold text-sun-600">
+            @foreach ($restore['availability'] as $problem)<li>{{ $problem }}</li>@endforeach
+          </ul>
+        @endif
+        <form method="POST" action="{{ route('admin.bookings.restore', $booking) }}" class="mt-3 flex flex-wrap items-center gap-3"
+              onsubmit="return confirm('Restore booking {{ $booking->reference }}? It becomes active (confirmed) again and its cabins are taken back. The guest is not notified automatically.')">
+          @csrf
+          @if ($restore['availability'])
+            <label class="flex items-center gap-2 font-semibold"><input type="checkbox" name="override_availability" value="1" required> Restore anyway</label>
+          @endif
+          <button class="btn btn-outline btn-sm"><i data-icon="check" class="w-4 h-4"></i> Restore booking</button>
+        </form>
+      @endif
+    </div>
+  @endif
+
   @if ($booking->inDisplayCurrency())
     {{-- The guest's voucher and email show this currency: quote the same figure when arranging payment --}}
     <div class="mt-5 rounded-2xl border border-[#5B2A86]/25 bg-[#F1E9FB] p-4 text-sm text-[#3E1C5C]" role="note">
@@ -219,6 +245,13 @@
         <form method="POST" action="{{ route('admin.bookings.payments.store', $booking) }}" enctype="multipart/form-data" class="border-t border-line p-5 grid gap-3 bg-page/60">
           @csrf
           <h3 class="font-bold">Record a payment or refund</h3>
+          @if ($cancelled)
+            {{-- A guest who pays after the automatic cancellation: the payment alone doesn't bring the booking back --}}
+            <p class="rounded-xl border border-sun-600/30 bg-white p-3 text-xs font-semibold text-sun-600" role="note" data-restore-reminder>
+              This booking is cancelled. If the guest has now paid, record the payment as received, then
+              @if ($restore && ! $restore['blocking']) restore the booking with “Restore booking” above. @else ask an admin to restore the booking. @endif
+            </p>
+          @endif
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="label" for="type">Type</label>

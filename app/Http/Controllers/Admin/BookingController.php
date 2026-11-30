@@ -13,6 +13,7 @@ use App\Models\Booking;
 use App\Models\Payment;
 use App\Models\PaymentReceipt;
 use App\Models\User;
+use App\Services\BookingService;
 use App\Services\StaffNotifier;
 use App\Support\MediaLibrary;
 use App\Support\TestAccounts;
@@ -108,7 +109,7 @@ class BookingController extends Controller
         ]);
     }
 
-    public function show(Booking $booking): View
+    public function show(Booking $booking, BookingService $bookings): View
     {
         $this->visible($booking);
         Gate::authorize('view-booking', $booking);
@@ -117,6 +118,10 @@ class BookingController extends Controller
         return view('admin.bookings.show', [
             'booking' => $booking,
             'policy' => $this->cancellationRule($booking),
+            // Cancelled: whether it can be restored, for the people who may (restore())
+            'restore' => $booking->status === BookingStatus::Cancelled && Gate::allows('cancel-bookings')
+                ? $bookings->restoreProblems($booking)
+                : null,
         ]);
     }
 
@@ -140,6 +145,60 @@ class BookingController extends Controller
         $booking->syncPaymentTotals();
 
         return back()->with('status', "Booking {$booking->reference} cancelled. Record any refund below.");
+    }
+
+    /**
+     * Restore a cancelled booking to confirmed, e.g. one cancelled automatically for non-payment whose guest has
+     * since paid. Same people as cancelling (gate cancel-bookings, also on the route). Never on a sailing that has
+     * departed or was cancelled; when its cabins are no longer available (closed, sold out, capacity) only with
+     * override_availability ticked (BookingService::restoreProblems()). The staff member takes over from the
+     * unpaid hold, so the booking is no longer cancelled automatically.
+     */
+    public function restore(Request $request, Booking $booking, BookingService $bookings): RedirectResponse
+    {
+        $this->visible($booking);
+        Gate::authorize('cancel-bookings');
+        $override = $request->boolean('override_availability');
+        $staff = $request->user();
+
+        $error = DB::transaction(function () use ($booking, $bookings, $override, $staff) {
+            // Read again under a lock: someone else may have restored it meanwhile
+            $locked = Booking::query()->lockForUpdate()->find($booking->id);
+            if ($locked->status !== BookingStatus::Cancelled) {
+                return "Booking {$booking->reference} is not cancelled: there is nothing to restore.";
+            }
+
+            $problems = $bookings->restoreProblems($locked, lock: true);
+            if ($problems['blocking']) {
+                return "Booking {$booking->reference} can't be restored: ".implode(' ', $problems['blocking']);
+            }
+            if ($problems['availability'] && ! $override) {
+                return "Booking {$booking->reference} was not restored: ".implode(' ', $problems['availability'])
+                    .' Tick "Restore anyway" to restore it regardless.';
+            }
+
+            // The hidden super admin is not named (as on payments)
+            $who = $staff->isSuperAdmin() ? 'an administrator' : $staff->name;
+            $note = '['.now()->format('j M Y, H:i')."] Restored to confirmed by {$who}."
+                .($problems['availability'] ? ' Availability overridden: '.implode(' ', $problems['availability']) : '');
+            $locked->forceFill([
+                'status' => BookingStatus::Confirmed,
+                'cancelled_at' => null,
+                // Staff restored it on purpose: bookings:cancel-unpaid must not cancel it again
+                'hold_until' => null,
+                'admin_notes' => trim(($locked->admin_notes ? $locked->admin_notes."\n" : '').$note),
+            ])->save();
+            $locked->syncPaymentTotals();
+
+            return null;
+        });
+
+        if ($error) {
+            return redirect()->route('admin.bookings.show', $booking)->with('error', $error);
+        }
+
+        return redirect()->route('admin.bookings.show', $booking)
+            ->with('status', "Booking {$booking->reference} restored to confirmed.");
     }
 
     /**
@@ -219,7 +278,12 @@ class BookingController extends Controller
             default => ' with '.count($stored).' receipts.',
         };
 
-        return back()->with('status', "{$what} of ".config('cruise.currency_symbol').number_format($data['amount'], 2).' recorded'.$with);
+        // A payment on a cancelled booking (e.g. cancelled for non-payment): it stays cancelled until restored
+        $still = $data['type'] === PaymentType::Payment->value && $booking->status === BookingStatus::Cancelled
+            ? ' The booking is still cancelled: restore it if the guest is keeping it.'
+            : '';
+
+        return back()->with('status', "{$what} of ".config('cruise.currency_symbol').number_format($data['amount'], 2).' recorded'.$with.$still);
     }
 
     /**

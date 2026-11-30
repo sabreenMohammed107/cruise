@@ -57,6 +57,8 @@ Route::middleware('can:manage-content')->group(function () {
     // Admins and supervisors: assign bookings to sellers, and remove payment entries (a delete: admins only).
     // Cancelling a booking: admins only (gate cancel-bookings, step 37).
     Route::post('bookings/{booking:reference}/cancel', [BookingController::class, 'cancel'])->name('bookings.cancel')->middleware('can:cancel-bookings');
+    // Restoring a cancelled booking to confirmed: the same people as cancelling
+    Route::post('bookings/{booking:reference}/restore', [BookingController::class, 'restore'])->name('bookings.restore')->middleware('can:cancel-bookings');
     Route::delete('bookings/{booking:reference}/payments/{payment}', [BookingController::class, 'destroyPayment'])->name('bookings.payments.destroy');
     Route::patch('bookings/{booking:reference}/seller', [BookingController::class, 'assignSeller'])->name('bookings.seller')->middleware('can:assign-bookings');
 
