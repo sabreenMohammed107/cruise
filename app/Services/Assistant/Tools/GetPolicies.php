@@ -5,6 +5,7 @@ namespace App\Services\Assistant\Tools;
 use App\Models\AgeBand;
 use App\Models\User;
 use App\Services\PricingService;
+use App\Support\Terms;
 
 /** Booking rules: how booking and payment work, age bands, cabin limits, port taxes, terms and cancellation. */
 class GetPolicies extends Tool
@@ -28,6 +29,7 @@ class GetPolicies extends Tool
     public function handle(array $input, ?User $user): array
     {
         $ar = $this->isArabic();
+        $terms = Terms::full($ar);
 
         return [
             'how_to_book' => 'Pick a cruise, sailing and cabin on the website, enter the travellers, then "Confirm booking". '
@@ -43,11 +45,14 @@ class GetPolicies extends Tool
             'pricing' => 'Cabin prices are for the whole cabin and the whole cruise: single (1 paying guest), double (2 paying guests) '
                 .'and an extra price for the 3rd guest. "From … per person" is the double price divided by 2.',
             'port_taxes_per_paying_guest' => $this->money(PricingService::portTaxPerGuest()),
-            'terms' => config($ar ? 'cruise.terms.text_ar' : 'cruise.terms.text'),
-            'cancellation' => array_map(
-                fn ($row) => ['period' => $row[0], 'penalty' => $row[1]],
-                config($ar ? 'cruise.terms.cancellation_ar' : 'cruise.terms.cancellation'),
-            ),
+            // The full terms & conditions (config/cruise_terms.php), as on the /terms page and the terms pop-up
+            'terms' => [
+                'intro' => $terms['text'],
+                'sections' => $terms['sections'],
+                'page_url' => route('terms.index'),
+            ],
+            'cancellation' => array_map(fn ($row) => ['period' => $row[0], 'penalty' => $row[1]], $terms['cancellation']),
+            'cancellation_notes' => $terms['notes'],
             'pre_boarding_guide_url' => route('guide'),
         ];
     }

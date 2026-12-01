@@ -19,6 +19,7 @@ return [
         'contact' => 'Contact us',
         'agents' => 'Become our agent',
         'guide' => 'Pre-boarding guide',
+        'terms' => 'Terms & conditions',
     ],
 
     'home' => [
@@ -198,6 +199,19 @@ return [
         'new_tab' => '(opens in a new tab)',
         'search_label' => 'Search the questions',
         'no_results' => 'No question matches your search.',
+    ],
+
+    // Terms & conditions page (TermsController); the text itself: config/cruise_terms.php
+    'terms' => [
+        'title' => 'Terms & conditions | Safer Cruise',
+        'description' => 'Booking terms and cancellation policy for AROYA cruises booked with Safer Cruise: payment, passports and visas, check-in, luggage, health, children and conduct on board.',
+        'heading' => 'Terms & conditions',
+        'updated' => 'Last updated :date',
+        'contents' => 'Contents',
+        'cancellation' => 'Cancellation policy',
+        'questions' => 'Questions about these terms?',
+        'contact' => 'Contact us',
+        'guide' => 'Pre-boarding guide',
     ],
 
     // Hidden anti-spam field on public forms (partials.honeypot)

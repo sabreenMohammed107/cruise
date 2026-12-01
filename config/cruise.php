@@ -80,30 +80,7 @@ return [
     'phone_default_dial' => '+20',
     'phone_preferred_countries' => ['eg', 'sa', 'ae', 'kw', 'qa', 'bh', 'om'],
 
-    'terms' => [
-        'text' => [
-            'By completing this reservation you agree to the booking terms set out by your travel provider.',
-            'Prices, availability and itineraries are subject to change until your booking is confirmed. Payments must be made by the stated due dates; failure to pay on time may result in cancellation of your reservation.',
-            'Cancellations and amendments are governed by the cancellation policy applicable to this booking. The full contract terms are provided with your booking confirmation documents.',
-        ],
-        'text_ar' => [
-            'بإتمام هذا الحجز فإنك توافق على شروط الحجز التي يحددها مزوّد خدمة السفر.',
-            'الأسعار والتوافر وبرامج الرحلات قابلة للتغيير حتى تأكيد حجزك. يجب سداد المبالغ في المواعيد المحددة، وقد يؤدي التأخر في السداد إلى إلغاء الحجز.',
-            'تخضع عمليات الإلغاء والتعديل لسياسة الإلغاء المطبقة على هذا الحجز. تُرسل شروط العقد الكاملة مع مستندات تأكيد الحجز.',
-        ],
-        // [period before departure, penalty]
-        'cancellation' => [
-            ['121 days or more before departure', 'No penalty'],
-            ['61–120 days before departure', 'Full deposit amount'],
-            ['15–60 days before departure', '50% of total price'],
-            ['14 days or fewer before departure', '100% of total price'],
-        ],
-        'cancellation_ar' => [
-            ['121 يومًا أو أكثر قبل المغادرة', 'بدون غرامة'],
-            ['من 61 إلى 120 يومًا قبل المغادرة', 'كامل مبلغ العربون'],
-            ['من 15 إلى 60 يومًا قبل المغادرة', '50% من السعر الإجمالي'],
-            ['14 يومًا أو أقل قبل المغادرة', '100% من السعر الإجمالي'],
-        ],
-    ],
+    // Terms & conditions and cancellation policy, English and Arabic (read through App\Support\Terms)
+    'terms' => require __DIR__.'/cruise_terms.php',
 
 ];

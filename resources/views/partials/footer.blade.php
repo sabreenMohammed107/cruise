@@ -15,8 +15,9 @@
       ['site.nav.destinations', route('destinations.index')],
       ['site.nav.my_bookings', route('account').'#bookings'],
   ];
-  // #terms / #cancellation open the policy modal (core.js), so no page is left
-  $help = [['site.footer.guide', route('guide')], ['site.footer.terms', '#terms'], ['site.footer.cancellation', '#cancellation'], ['site.nav.contact', route('contact')], ['site.nav.agents', route('agents')]];
+  // Terms and cancellation: links to the /terms page; data-terms opens the pop-up instead (core.js), so a booking in
+  // progress is kept. A new-tab click opens the page.
+  $help = [['site.footer.guide', route('guide')], ['site.footer.terms', route('terms.index'), 'terms'], ['site.footer.cancellation', route('terms.index').'#cancellation', 'cancellation'], ['site.nav.contact', route('contact')], ['site.nav.agents', route('agents')]];
   $wa = 'https://wa.me/'.SiteSetting::whatsapp().'?text='.rawurlencode(__('site.footer.whatsapp_message'));
 @endphp
 <footer class="bg-ocean-900 text-ocean-100 mt-auto">
@@ -41,8 +42,9 @@
       <div>
         <h3 class="font-display font-semibold text-white mb-4">@bi($title)</h3>
         <ul class="grid gap-2.5 text-sm">
-          @foreach ($items as [$label, $href])
-            <li><a class="text-ocean-200 hover:text-white transition" href="{{ $href }}">@bi($label)</a></li>
+          @foreach ($items as $link)
+            @php([$label, $href] = $link)
+            <li><a class="text-ocean-200 hover:text-white transition" href="{{ $href }}"@isset($link[2]) data-terms="{{ $link[2] }}"@endisset>@bi($label)</a></li>
           @endforeach
         </ul>
       </div>

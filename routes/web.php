@@ -14,6 +14,7 @@ use App\Http\Controllers\CurrencyController;
 use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\PreBoardingGuideController;
+use App\Http\Controllers\TermsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -29,6 +30,10 @@ Route::get('/cruises/{cruise:slug}', [CruiseController::class, 'show'])->name('c
 
 // Visas, check-in, prohibited items, kids policy: Admin → Cruise pages → Pre-boarding guide
 Route::get('/pre-boarding-guide', PreBoardingGuideController::class)->name('guide');
+
+// Terms & conditions and cancellation policy (config/cruise_terms.php): a page, and the sections for the pop-up
+Route::get('/terms', [TermsController::class, 'show'])->name('terms.index');
+Route::get('/terms/data', [TermsController::class, 'data'])->name('terms.data');
 
 // Header USD / EGP switch (display only; App\Services\CurrencyService)
 Route::post('/currency', CurrencyController::class)->middleware('throttle:30,1')->name('currency.update');

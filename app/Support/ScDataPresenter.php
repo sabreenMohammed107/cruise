@@ -383,16 +383,13 @@ class ScDataPresenter
         ])->all();
     }
 
-    /** Terms text and cancellation table in the page language (config/cruise.php text_ar / cancellation_ar). */
+    /**
+     * Terms intro and cancellation table in the page language (config/cruise_terms.php). The numbered sections are
+     * loaded by the pop-up when it opens (route terms.data): too long to send on every page.
+     */
     private function terms(): array
     {
-        $terms = config('cruise.terms');
-        $ar = Bi::isArabic();
-
-        return [
-            'text' => $ar ? ($terms['text_ar'] ?? $terms['text']) : $terms['text'],
-            'cancellation' => $ar ? ($terms['cancellation_ar'] ?? $terms['cancellation']) : $terms['cancellation'],
-        ];
+        return Terms::summary();
     }
 
     /**

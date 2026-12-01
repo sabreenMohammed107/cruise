@@ -754,9 +754,17 @@
       return;
     }
 
-    // footer policy links
-    const a = t.closest('a[href="#terms"], a[href="#cancellation"]');
-    if (a) { e.preventDefault(); SC.ui.openTerms(a.getAttribute('href').slice(1)); }
+    // Policy links (footer, booking review): data-terms="terms|cancellation", or an old #terms / #cancellation link.
+    // They open the pop-up, so a booking in progress is kept. A new-tab click, or a link on the /terms page itself,
+    // goes to the page instead.
+    const a = t.closest('[data-terms], a[href="#terms"], a[href="#cancellation"]');
+    if (a && !(e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1)) {
+      const onTermsPage = a.href && D.terms?.url && location.pathname === new URL(D.terms.url, location.href).pathname;
+      if (!onTermsPage) {
+        e.preventDefault();
+        SC.ui.openTerms(a.dataset.terms || a.getAttribute('href').slice(1));
+      }
+    }
   });
 
   document.addEventListener('keydown', (e) => {
@@ -992,24 +1000,63 @@
   };
 
   /* Terms & Cancellation modal — opens without leaving the page, so booking data is kept */
+  // SC_DATA.terms has the intro and the cancellation table (App\Support\Terms::summary()); the numbered sections are
+  // long, so they are loaded once from /terms/data (TermsController::data()) when the pop-up first opens.
+  // Lists: same markup as resources/views/pages/partials/terms-list.blade.php; ps-* keeps the bullets right in Arabic.
+  const termsList = (items, nested = false) => `<ul class="${nested ? 'mt-2 grid gap-1.5 list-[circle] ps-5' : 'mt-2 grid gap-2 list-disc ps-5 marker:text-ocean-400'}">${items.map((i) => (typeof i === 'string'
+    ? `<li>${SC.esc(i)}</li>`
+    : `<li>${SC.esc(i.text)}${termsList(i.items, true)}</li>`)).join('')}</ul>`;
+  let termsData = null;
+  const loadTerms = () => {
+    termsData ??= fetch(D.terms.dataUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
+      .catch((e) => { termsData = null; throw e; }); // tried again next time
+    return termsData;
+  };
+
   SC.ui.openTerms = (focus = 'terms') => {
-    const body = SC.ensureModal('terms-modal', { title: SC.t('ui.terms.title'), width: '680px' });
+    const t = D.terms;
+    const body = SC.ensureModal('terms-modal', { title: SC.t('ui.terms.title'), width: '720px' });
     body.innerHTML = `
       <section id="terms-sec" class="scroll-mt-24">
         <h3 class="font-display font-semibold text-lg mb-3">${SC.t('ui.terms.terms')}</h3>
-        <div class="grid gap-3 text-[0.95rem] leading-relaxed text-ink/90">${D.terms.text.map((p) => `<p>${p}</p>`).join('')}</div>
+        <div class="grid gap-3 text-[0.95rem] leading-relaxed text-ink/90">${t.text.map((p) => `<p>${SC.esc(p)}</p>`).join('')}</div>
+        <div id="terms-sections" class="text-[0.95rem] leading-relaxed text-ink/90" aria-live="polite">
+          ${t.dataUrl ? `<p class="mt-5 text-sm text-muted">${SC.t('ui.terms.loading')}</p>` : ''}
+        </div>
       </section>
       <section id="cancel-sec" class="mt-8 scroll-mt-24">
         <h3 class="font-display font-semibold text-lg mb-1">${SC.t('ui.terms.cancellation')}</h3>
         <p class="text-sm text-muted mb-4">${SC.t('ui.terms.intro')}</p>
         <div class="overflow-x-auto"><table class="w-full text-sm border border-line rounded-xl overflow-hidden">
           <thead class="bg-ocean-50 text-ocean-800"><tr><th class="text-start p-3">${SC.t('ui.terms.when')}</th><th class="text-start p-3">${SC.t('ui.terms.penalty')}</th></tr></thead>
-          <tbody>${D.terms.cancellation.map(([w, p]) => `<tr class="border-t border-line"><td class="p-3">${w}</td><td class="p-3 font-bold">${p}</td></tr>`).join('')}</tbody>
+          <tbody>${t.cancellation.map(([w, p]) => `<tr class="border-t border-line"><td class="p-3">${SC.esc(w)}</td><td class="p-3 font-bold">${SC.esc(p)}</td></tr>`).join('')}</tbody>
         </table></div>
+        ${t.notes?.length ? `<div class="text-sm leading-relaxed text-ink/90 mt-2">${termsList(t.notes)}</div>` : ''}
       </section>
-      <div class="mt-8 flex justify-end"><button class="btn btn-primary" data-modal-close>${SC.t('ui.terms.back')}</button></div>`;
+      <div class="mt-8 flex flex-wrap items-center justify-between gap-3">
+        ${t.url ? `<a href="${SC.esc(t.url)}" target="_blank" rel="noopener" class="text-sm font-bold text-ocean-600 underline">${SC.t('ui.terms.full_page')}</a>` : '<span></span>'}
+        <button class="btn btn-primary" data-modal-close>${SC.t('ui.terms.back')}</button>
+      </div>`;
     SC.modal.open('terms-modal');
-    setTimeout(() => SC.$(focus === 'cancellation' ? '#cancel-sec' : '#terms-sec')?.scrollIntoView({ block: 'start' }), 60);
+    const scroll = () => SC.$(focus === 'cancellation' ? '#cancel-sec' : '#terms-sec')?.scrollIntoView({ block: 'start' });
+    setTimeout(scroll, 60);
+
+    if (!t.dataUrl) return;
+    loadTerms().then((data) => {
+      const box = body.querySelector('#terms-sections');
+      if (!box) return;
+      box.innerHTML = data.sections.map((s, i) => `
+        <section class="mt-6">
+          <h4 class="font-display font-semibold text-base text-ink"><span class="tabular text-ocean-600">${i + 1}.</span> ${SC.esc(s.title)}</h4>
+          ${termsList(s.items)}
+        </section>`).join('');
+      // The sections push the cancellation table down: keep it in view when that is what was asked for
+      if (focus === 'cancellation') scroll();
+    }).catch(() => {
+      const box = body.querySelector('#terms-sections');
+      if (box) box.innerHTML = `<p class="mt-5 text-sm text-muted">${SC.t('ui.terms.failed')} <a href="${SC.esc(t.url)}" class="font-bold text-ocean-600 underline">${SC.t('ui.terms.full_page')}</a></p>`;
+    });
   };
 
   /* Cabin details modal with gallery (used on details page and booking review) */

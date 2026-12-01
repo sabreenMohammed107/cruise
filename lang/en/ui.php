@@ -94,6 +94,9 @@ return [
         'when' => 'When you cancel',
         'penalty' => 'Penalty',
         'back' => 'Back to my booking',
+        'loading' => 'Loading the full terms…',
+        'failed' => 'The full terms could not be loaded here.',
+        'full_page' => 'Open the terms as a page',
     ],
 
     'browse_sailings' => 'Browse sailings',

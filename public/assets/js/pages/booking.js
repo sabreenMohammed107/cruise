@@ -458,8 +458,7 @@ document.addEventListener('sc:ready', () => {
     $$('[data-cabin-info]', $('#review')).forEach((btn) => btn.addEventListener('click', () => SC.ui.openCabin(btn.dataset.cabinInfo)));
   };
 
-  // Terms open in a modal, so nothing typed is lost
-  document.addEventListener('click', (e) => { const el = e.target.closest('[data-terms]'); if (el) { e.preventDefault(); SC.ui.openTerms(el.dataset.terms); } });
+  // The [data-terms] links open the terms pop-up (core.js), so nothing typed is lost
   $('#agree').checked = !!b.agreed;
   $('#agree').addEventListener('change', (e) => { b.agreed = e.target.checked; save(); $('#agree-err').classList.toggle('show', !e.target.checked && $('#agree-err').classList.contains('show')); });
 

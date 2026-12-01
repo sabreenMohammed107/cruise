@@ -91,8 +91,8 @@
             <label class="flex items-start gap-3 cursor-pointer">
               <input type="checkbox" id="agree" class="check mt-0.5">
               <span class="text-[0.95rem]">{!! __('site.booking.agree', [
-                  'terms' => '<a href="#" class="font-bold text-ocean-600 underline" data-terms="terms">'.e(__('site.booking.terms_link')).'</a>',
-                  'cancellation' => '<a href="#" class="font-bold text-ocean-600 underline" data-terms="cancellation">'.e(__('site.booking.cancellation_link')).'</a>',
+                  'terms' => '<a href="'.e(route('terms.index')).'" class="font-bold text-ocean-600 underline" data-terms="terms">'.e(__('site.booking.terms_link')).'</a>',
+                  'cancellation' => '<a href="'.e(route('terms.index')).'#cancellation" class="font-bold text-ocean-600 underline" data-terms="cancellation">'.e(__('site.booking.cancellation_link')).'</a>',
               ]) !!}</span>
             </label>
             <p class="err" id="agree-err">{{ __('site.booking.errors.agree') }}</p>
