@@ -1528,7 +1528,7 @@ the `safeer` project: the Mailable sets its locale in the constructor, and every
 
 | Email | To | Subject (EN / AR) | Contents |
 | --- | --- | --- | --- |
-| `BookingConfirmed` | the guest (contact email) | "Your cruise is booked: {ref}" / "تم حجز رحلتك البحرية: {ref}" | greeting, reference and total, what happens next (call within 24 h, nothing to pay online), trip, cabins with guests and travellers, price, "View your booking" (signed link), documents, footer contacts |
+| `BookingConfirmed` | the guest (contact email) | "Your cruise is booked: {ref}" / "تم حجز رحلتك البحرية: {ref}" | greeting, reference and total, what happens next (call within 24 h, nothing to pay online), trip, cabins with guests and travellers, price, "View your booking" (signed link), documents, cancellation & modification policy (step 43), footer contacts |
 | `NewBookingForTeam` | `CRUISE_TEAM_EMAIL` | "New booking {ref}: arrange payment" / "حجز جديد {ref}: ترتيب الدفع" | amount to collect, guest contact (call / WhatsApp / email links), **booking language**, booked on, account or guest checkout, trip, cabins and travellers (with gender and date of birth), price with paid and amount due, "Open in admin" |
 
 - **Language:** new column `bookings.locale` (migration `2026_10_21_000001_add_locale_to_bookings_table`; existing
@@ -2443,3 +2443,158 @@ On `/pre-boarding-guide` → "Onboard packages", staff had pasted the AROYA pack
 
 **Deploy:** upload `config/pages.php`, `resources/views/pages/pre-boarding-guide.blade.php`, `lang/en/pages.php`,
 `lang/ar/pages.php`, the migration, then `php artisan migrate`, `config:clear`, `view:clear`.
+
+### Step 42: Summary card ("Your sailing / رحلتك") without the hidden inner scroll (2026-12-04)
+
+Agents saw the cabin price, the port taxes and the net total, but the commission and discounts sat in an inner scroll
+of the sidebar card (`.sum-body`, `max-height` + `overflow-y: auto`), so the total looked wrong.
+
+- **`public/assets/css/theme.css`**: `.summary-card` lost its `max-height` and `.sum-body` its scroll; the card is one
+  block. New `.sum-fold` (smooth accordion: `grid-template-rows` 0fr → 1fr + fade, off with `prefers-reduced-motion`).
+- **`SC.ui.priceSummary` (`core.js`)**, shared by the cruise page and the booking page: cabin lines, port & departure
+  taxes, "Subtotal before discounts" (bold), then **each discount as its own green `−amount` row** (agent commission
+  first, then the offers, then the promo code), with an `i` whose tooltip says how it was worked out. The green
+  explanation cards (`SC.ui.offersBox`, unchanged: how, "Applied", until when, offers still waiting for the travellers)
+  are folded under "Show commission & discount details ▾ / عرض تفاصيل العمولة والخصومات" ("…discount details" for
+  non-agents), which turns into "Hide details ▴ / إخفاء التفاصيل". Open / closed is kept in `SC.ui.discountsOpen`, so
+  it survives the re-render after a guest, cabin or currency change; the click handler opens every copy on the page
+  (sidebar and the booking page's mobile summary).
+- **`SC.ui.netTotal(total, { saving, agent })`**: a green badge right above the net total, "Total savings / إجمالي
+  التوفير" ("Total savings & commission / إجمالي التوفير والعمولة" for agents) = `SC.quoteSaving(q)` (public subtotal −
+  net total); none when nothing is taken off. Callers: `pages/details.js` (one and several cabins), `pages/booking.js`.
+- **Sticky sidebar taller than the screen** (`stickSummary` in `core.js`, a `ResizeObserver` on the card's `<aside>`):
+  its `top` becomes `screen height − card height − 16px`, so it scrolls with the page until the net total and the
+  button show, then sticks; a shorter card keeps its normal sticky top.
+- **`pages/booking.js`**: the summary HTML is built once per copy (sidebar, mobile) so each panel has its own id.
+- New keys `ui.details.discount_details_show`, `discount_details_show_agent`, `discount_details_hide`,
+  `savings_badge`, `savings_badge_agent` (en + ar).
+
+Checked in the browser as the demo agent (8%), ar + en: commission line −10,820 / badge 10,820 / net 129,817 on
+subtotal 140,636; the details open and close smoothly, stay open after adding a guest (lines, taxes × 3, commission,
+badge and total follow); the booking page sidebar opens its own panel; no console errors. The local DB has no offers,
+so the offer rows (e.g. the Safer exclusive discount) were not seen live; they go through the same row code.
+**Deploy:** `public/assets/js/core.js`, `public/assets/js/pages/details.js`, `public/assets/js/pages/booking.js`,
+`public/assets/css/theme.css`, `lang/en/ui.php`, `lang/ar/ui.php`, then `php artisan config:clear` (keys reach the JS
+through `trans('ui')`).
+
+### Step 42b: The summary card scrolls again, with a fade, a "Scroll down" pill and the discounts total (2026-12-04)
+
+Without the inner scroll (step 42) a long summary pushed the net total and "Continue to guest details" below the
+screen of the sticky sidebar. The inner scroll is back, with cues so the commission is not missed:
+
+- **`theme.css`**: `.summary-card` is again at most `100vh − --sum-offset` (default 200px) and `.sum-body` scrolls, now
+  with a **visible thin scrollbar** (#8FB6D9 on #EEF4F9, ocean on hover; `scrollbar-width` + `::-webkit-scrollbar`).
+  `.sum-body::after` is a sticky white **fade** at its foot, hidden by `.is-end`. New `.sum-cue` pill (green, gentle
+  2px nudge, still with `prefers-reduced-motion`).
+- **`SC.ui.netTotal`** (outside the scroll, right above the net total): the green line **"Total commission & discounts
+  −X / إجمالي العمولة والخصومات"** ("Total discounts / إجمالي الخصومات" for non-agents; was the "savings" badge of step 42),
+  and the pill **"Scroll down to view commission & discounts ↓ / مرّر لأسفل لرؤية عمولتك والخصومات ↓"** (`hidden`
+  until needed). Both only when something is taken off. New keys `ui.details.scroll_cue`, `scroll_cue_agent`.
+- **`wireSummary` (`core.js`)** replaces step 42's `stickSummary`; a `MutationObserver` re-wires the card after each
+  render. `.is-end` when `scrollTop + clientHeight >= scrollHeight` (or nothing to scroll). The pill shows while the
+  first discount line (or the details link) is below the visible part and the user has not scrolled; a click scrolls
+  smoothly to the end. A `ResizeObserver` re-checks when the details open or the card changes size. The scroll
+  position is kept across re-renders (guest / cabin / currency change).
+- The discount lines and the folded explanation cards of step 42 stay as they are.
+
+Checked in the browser as the demo agent, 1366×700, ar + en: the card bottom stays at 640px with the button visible;
+the pill shows with the fade, a click scrolls to the commission line (fade and pill gone); the green total shows
+−10,820 over 129,817; a visitor (no discounts) gets neither; on the booking page, where everything fits, no pill.
+**Deploy:** `public/assets/js/core.js`, `public/assets/js/pages/booking.js` (comment), `public/assets/css/theme.css`,
+`lang/en/ui.php`, `lang/ar/ui.php`, then `php artisan config:clear`.
+
+### Step 42c: Clearer scroll hint; the cruise page keeps its choices after a refresh or a language switch (2026-12-04)
+
+**Lost choices.** The cruise page (`pages/details.js`) only saved the cabins and guests to the booking session on
+"Continue to guest details". A refresh, or the language switch (a cookie + `location.reload()`), rebuilt the page
+from scratch, so the summary card went back to "Choose a cabin". Now `saveDraft()` (called from `renderSummary`,
+which ends every change of cabin, guests, cabins or date) keeps `{ cruiseId, sailingId, active, rooms }` in the tab's
+session (`sessionStorage` `sc_details_draft`). On load it wins over the booking saved by "Continue" for the same
+cruise. Cabins are kept only for the same sailing (the date is already in the URL, `?sailing=`), and only if that
+cabin type still exists and is not sold out. `pages/booking.js` removes the draft once a booking is confirmed.
+
+**Scroll hint** (`theme.css`, `wireSummary` in `core.js`):
+- The "Scroll down to view commission & discounts" pill is now solid green with white text, a white ring, a shadow
+  and a bouncing chevron (the "↓" left the texts). `wireSummary` moves it from the foot into the bottom edge of the
+  scrolling part (`.sum-cue-wrap`: a 0-high sticky row, `align-items: flex-start`, so it adds no scroll length).
+- The scrollbar is wider (8px) and darker (#5E93C4 on #E4EEF7), and the fade is taller (64px).
+- Once per page, the first time discounts are hidden below, the part "peeks" (scrolls 48px down and back) so it is
+  seen to move. Skipped with `prefers-reduced-motion`.
+
+Checked in the browser (agent, 1366×700): balcony + 3 adults survive a refresh and the switch to English (same
+cabin, guests, net total EGP 249,007); the pill shows inside the scrolling part and a click scrolls to the end.
+**Deploy:** `public/assets/js/core.js`, `public/assets/js/pages/details.js`, `public/assets/js/pages/booking.js`,
+`public/assets/css/theme.css`, `lang/en/ui.php`, `lang/ar/ui.php`, then `php artisan config:clear`.
+
+### Step 43: Cancellation & modification policy in the guest's booking email (2026-12-04)
+
+The email the guest gets when a booking is made (`App\Mail\BookingConfirmed`, `mail/booking-confirmed.blade.php`;
+the only customer email sent on booking. `BookingCancelled` is the unpaid-hold expiry, `NewBookingForTeam` is for
+staff) now ends, right before the footer, with **"Cancellation & Modification Policy / سياسة الإلغاء والتعديل"**, in
+the language of the booking (`bookings.locale`; RTL/LTR from the mail layout).
+
+- **One source, no copied text**: `App\Support\Terms::emailPolicy($ar)` reads `config/cruise_terms.php`, the same
+  config as the /terms page, the booking pop-up and the assistant:
+  - the cancellation table (`cancellation` / `_ar`), with the /terms headers `ui.terms.when` / `ui.terms.penalty`
+  - the notes picked by `email.notes` (now `[0, 1]`: penalties per guest; cancel by email)
+  - the change rules: the nested list of section `email.changes_section` (now `5`, "Cabins & changes to your booking":
+    fees for a name change, adding / removing a guest, upgrade, no downgrade)
+  - a link to the full policy, `route('terms.index', ['lang' => …]).'#cancellation'`, also printed as text for mail
+    apps that strip links
+  If a section is added or moved in the terms, update `email.changes_section`.
+- **`mail/partials/cancellation-policy.blade.php`**: inline-CSS tables in the email's colours (#124A80 heading,
+  #E3EAF1 borders, #F5F8FB header row). New keys `emails.policy_title`, `policy_changes`, `policy_link` (en + ar).
+- **`App\Http\Middleware\SetLocale`**: a `?lang=en|ar` link opens the page in that language and keeps it in the
+  `sc_lang` cookie (as the header button does), so the email's link opens /terms in the email's language. An unknown
+  value is ignored.
+- **Tests**: `BookingEmailsTest::test_guest_email_ends_with_the_cancellation_policy` (en + ar: after the last line,
+  before the footer; every table row, the picked notes and each change rule word for word from the config; the link;
+  not in the team email). `TermsTest::test_a_link_with_lang_opens_the_page_in_that_language_and_keeps_it`. Full suite:
+  447 passed. Rendered in a browser in both languages.
+
+**Deploy:** `app/Support/Terms.php`, `app/Http/Middleware/SetLocale.php`, `config/cruise_terms.php`,
+`resources/views/mail/booking-confirmed.blade.php`, `resources/views/mail/partials/cancellation-policy.blade.php`,
+`lang/en/emails.php`, `lang/ar/emails.php`, then `php artisan config:clear` and `view:clear`.
+
+### Step 44: Admin → Reports → Agents (2026-12-04)
+
+A new report in the same frame as the others (`app/Reports`, `Admin\ReportController`, `admin.reports.show`):
+`App\Reports\AgentsReport` (key `agents`, `/admin/reports/agents`), view `admin/reports/agents.blade.php`, its own
+filter fields `admin/reports/partials/agents-filters.blade.php`. **Admins only** (gate `manage-users`, like Admin →
+Agents: it lists the agents' emails and phones).
+
+- **Who**: every current agent (`users.role = agent`, without the super admin's test accounts). Agents have no
+  active / inactive account state, so there is no account-status filter or badge; the agent type (Standard, Gold…)
+  shows as a tag instead.
+- **Period**: bookings counted by `confirmed_at` (the date they were made), like the other reports. **All time by
+  default**: a new `ReportFilters::ALL_TIME` preset ("All time", from the first booking), offered by this report only
+  (`Report::presets()`). No comparison period (`Report::compares()` false: no "Compare with", no "compared with").
+- **Cards** (every agent, whatever the activity and search): total agents; with bookings in the period (and the %);
+  without; agent bookings (confirmed · cancelled); net sales (`grand_total`, what the agent pays, after commission);
+  commission (`agent_discount_total`). Sales and commission leave cancelled bookings out, as Admin → Agents does.
+- **Filters**: activity (all / with bookings / no bookings) and a search on name, agency, email and phone (a phone
+  also matches with other spaces or dashes), on top of the period.
+- **Table**, 25 a page, most net sales first: agent (link to their statement, `admin.agents.show`) + agency + type;
+  email and phone; activity tag; bookings with confirmed / cancelled; net sales; commission; last booking and the date
+  they joined; a totals row for every matching agent (not only the page). Pages keep every filter.
+- **Excel** (`/admin/reports/agents/export`, same filters): Summary (period, filters, key figures) and Agents (every
+  matching agent, no pages, a column each: agent, agency, type, email, phone, activity, bookings, confirmed,
+  cancelled, net sales, commission, last booking, joined) with a totals row. File `agents-all-time_{date}.xlsx`, or
+  `agents-{from}_{to}.xlsx` for a period.
+- **Shared report code**: `Report::presets()`, `compares()`, `filterView()` (extra fields in the filter form) and
+  `extraQuery()` (kept by the period links, export and pages); `ReportFilters::periodLabel()` ("All time" or the dates),
+  `fromRequest(..., $compares)`, and `query()` leaves `compare` out for a report without comparison. Other reports
+  are unchanged.
+- **Sidebar** (`App\Admin\Menu`): "Reports" is now a group: "All reports", then every report the user may open
+  (the Agents report for admins).
+- **Words**: `lang/en/admin_reports.php` and `lang/ar/admin_reports.php` (same keys; the panel shows in English, as
+  `SetLocale` keeps /admin in English). The view uses logical sides (`text-start` / `text-end`) for RTL.
+- **Tests**: `AgentsReportTest` (7: cards, table and totals for a period; all time by default; activity and search
+  filter the table but not the cards; pages keep the filters; Excel with every matching agent, the search and a
+  totals row; admins only and in the sidebar; en / ar keys). Full suite: 454 passed.
+
+**Deploy:** `app/Reports/AgentsReport.php`, `app/Reports/Report.php`, `app/Reports/ReportFilters.php`,
+`app/Http/Controllers/Admin/ReportController.php`, `app/Admin/Menu.php`, `resources/views/admin/reports/agents.blade.php`,
+`resources/views/admin/reports/partials/agents-filters.blade.php`, `resources/views/admin/reports/partials/filters.blade.php`,
+`resources/views/admin/reports/show.blade.php`, `lang/en/admin_reports.php`, `lang/ar/admin_reports.php`, then
+`php artisan view:clear` (and `config:clear` if config is cached).

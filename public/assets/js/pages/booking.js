@@ -480,13 +480,14 @@ document.addEventListener('sc:ready', () => {
       return;
     }
     SC.booking.clear();
+    SC.session.remove('sc_details_draft'); // the cruise page's unsent choices (details.js, step 42c)
     location.href = r.data.redirect;
   });
 
   /* ---------- Summary (sidebar + mobile collapsible) ---------- */
   /* The summary as everywhere (SC.ui.priceSummary): what is paid (cabins at the public price, port taxes) and its
-     subtotal; then every discount in the green box (agent commission, offers, promo code); then the net total,
-     pinned at the bottom of the card while the middle scrolls (.summary-card in theme.css). */
+     subtotal; then every discount as its own green line (agent commission, offers, promo code; their explanation cards fold away); then the net total,
+     with the green discounts total above it; the middle scrolls with a fade and a "Scroll down" pill (.summary-card in theme.css). */
   const renderSummary = () => {
     const q = quote();
     // Several cabins: one row each, at the public price
@@ -496,7 +497,8 @@ document.addEventListener('sc:ready', () => {
     const extras = q.discount ? [{ name: t('discount', { code: q.promo.code }), amount: q.discount }] : [];
     // Offers by age / nationality are listed as waiting only while a paying traveller still misses those details
     const waiting = slots.some((s) => s.band !== 'infant' && !((b.travellers[s.key] || {}).dob && (b.travellers[s.key] || {}).nationality));
-    const html = `
+    // Built once per copy (sidebar, mobile) so each discounts panel gets its own id
+    const html = () => `
       <div class="p-4 sm:p-5 flex gap-4">
         <img src="${cabin.images[0]}" alt="" class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover shrink-0">
         <div class="min-w-0">
@@ -512,9 +514,9 @@ document.addEventListener('sc:ready', () => {
           ${SC.ui.priceSummary(q, sailing, { charges, rooms, extras, pending: waiting })}
         </div>
       </div>
-      <div class="sum-foot">${SC.ui.netTotal(q.total)}</div>`;
-    $('#summary').innerHTML = html;
-    $('#summary-mobile').innerHTML = html;
+      <div class="sum-foot">${SC.ui.netTotal(q.total, { saving: SC.quoteSaving(q), agent: !!q.agent })}</div>`;
+    $('#summary').innerHTML = html();
+    $('#summary-mobile').innerHTML = html();
     $('#m-total').textContent = SC.money(q.total);
   };
 

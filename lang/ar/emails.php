@@ -21,6 +21,10 @@ return [
     'next_documents' => 'أحضر جواز سفر صالحًا لمدة ستة أشهر على الأقل عند تسجيل الوصول.',
     'view_booking' => 'عرض حجزك',
     'questions' => 'لديك سؤال؟ راسلنا عبر واتساب.',
+    // سياسة مختصرة في آخر إيميل الحجز للعميل (mail/partials/cancellation-policy، النص من config/cruise_terms.php)
+    'policy_title' => 'سياسة الإلغاء والتعديل',
+    'policy_changes' => 'تعديل الحجز',
+    'policy_link' => 'اقرأ سياسة الإلغاء كاملة',
     'whatsapp' => 'واتساب',
 
     'cancelled_subject' => 'تم إلغاء حجزك :ref',

@@ -30,7 +30,7 @@ class ReportController extends Controller
     public function show(Request $request, string $key): View
     {
         $class = $this->report($key);
-        $filters = ReportFilters::fromRequest($request, $class::defaultPreset(), $class::filters());
+        $filters = ReportFilters::fromRequest($request, $class::defaultPreset(), $class::filters(), $class::compares());
         $report = new $class;
 
         return view('admin.reports.show', [
@@ -45,9 +45,11 @@ class ReportController extends Controller
     public function export(Request $request, string $key): BinaryFileResponse
     {
         $class = $this->report($key);
-        $filters = ReportFilters::fromRequest($request, $class::defaultPreset(), $class::filters());
+        $filters = ReportFilters::fromRequest($request, $class::defaultPreset(), $class::filters(), $class::compares());
 
-        $filename = $class::key().'-'.$filters->from->toDateString().'_'.$filters->to->toDateString().'.xlsx';
+        $filename = $class::key().'-'.($filters->preset === ReportFilters::ALL_TIME
+            ? 'all-time_'.$filters->to->toDateString()
+            : $filters->from->toDateString().'_'.$filters->to->toDateString()).'.xlsx';
 
         return response()->download((new $class)->workbook($filters)->save(), $filename, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

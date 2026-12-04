@@ -897,22 +897,110 @@
   SC.chargeLines = (lines) => lines.map((l) => ({ label: `${l.label}${l.qty > 1 ? ` × ${l.qty}` : ''}`, amount: l.total }));
   /* charges [{ label, note?, amount }] (SC.chargeLines, or one row per cabin); rooms / extras (promo code) / pending
      as SC.ui.offersBox */
+  /* Every discount stays visible as its own green "−amount" row under the subtotal (the agent commission first, then
+     the offers, then the promo code; an "i" holds how it was worked out). The green explanation cards
+     (SC.ui.offersBox: how each was worked out, until when, offers still waiting for the travellers) fold away under
+     "Show commission & discount details"; whether they are open is kept across re-renders (SC.ui.discountsOpen). */
+  SC.ui.discountsOpen = false;
+  let discountsSeq = 0;
   SC.ui.priceSummary = (q, sailing, { charges, rooms = [], extras = [], pending = true } = {}) => {
     // A row: the label takes the room left and wraps; the amount keeps its width and never breaks
     const row = 'flex items-start justify-between gap-3', label = 'min-w-0 flex-1 break-words', amount = 'shrink-0 text-end whitespace-nowrap';
-    const discounts = SC.ui.offersBox(q, sailing, { rooms, lead: SC.agentDiscount(q.agent), extras, pending, title: 'discounts_title' });
+    const lead = SC.agentDiscount(q.agent);
+    const box = SC.ui.offersBox(q, sailing, { rooms, lead, extras, pending, title: 'discounts_title' });
+    const applied = [
+      ...lead,
+      ...(q.offers || []).map((o) => ({ name: o.name, amount: o.discount, detail: SC.offerHint(o), id: o.id })),
+      ...extras
+    ].filter((d) => d.amount > 0);
+    const info = (d) => (d.detail ? `<span class="inline-flex align-middle ms-1 text-[#12805C]/70 cursor-help" title="${SC.esc(d.detail)}" aria-label="${SC.esc(d.detail)}" role="img">${SC.icon('info', 'w-3.5 h-3.5')}</span>` : '');
+    const id = `sum-discounts-${++discountsSeq}`, open = SC.ui.discountsOpen;
     return `<dl class="grid grid-cols-[minmax(0,1fr)] gap-3 text-sm tabular" data-summary-lines>
         ${charges.map((c) => `<div class="${row}"><dt class="${label} text-muted">${c.label}${c.note ? `<span class="block text-xs">${c.note}</span>` : ''}</dt><dd class="${amount}">${SC.moneyHtml(c.amount)}</dd></div>`).join('')}
         ${q.fees > 0 ? `<div class="${row}" data-port-tax><dt class="${label} text-muted">${SC.t('ui.details.port_tax')}<span class="block text-xs">${SC.moneyHtml(q.portTax)} × ${Math.round(q.fees / q.portTax)}</span></dt><dd class="${amount}">${SC.moneyHtml(q.fees)}</dd></div>` : ''}
-        ${discounts ? `<div class="${row} pt-3 border-t border-line font-bold" data-subtotal><dt class="${label}">${SC.t('ui.details.charges_subtotal')}</dt><dd class="${amount}">${SC.moneyHtml(SC.publicSubtotal(q))}</dd></div>` : ''}
+        ${box ? `<div class="${row} pt-3 border-t border-line font-bold" data-subtotal><dt class="${label}">${SC.t('ui.details.charges_subtotal')}</dt><dd class="${amount}">${SC.moneyHtml(SC.publicSubtotal(q))}</dd></div>` : ''}
+        ${applied.map((d) => `<div class="${row} font-semibold text-[#12805C]" data-discount-line${d.id ? `="${d.id}"` : ''}><dt class="${label}">${SC.esc(d.name)}${info(d)}</dt><dd class="${amount}">${SC.moneyHtml(-d.amount)}</dd></div>`).join('')}
       </dl>
-      ${discounts}`;
+      ${box ? `<button type="button" class="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[#12805C] hover:underline" data-discounts-toggle aria-expanded="${open}" aria-controls="${id}">
+          <span data-discounts-label>${SC.t(`ui.details.${open ? 'discount_details_hide' : (q.agent ? 'discount_details_show_agent' : 'discount_details_show')}`)}</span>${SC.icon('chevron-down', 'w-3.5 h-3.5 transition-transform duration-300 ' + (open ? 'rotate-180' : ''))}
+        </button>
+        <div class="sum-fold ${open ? 'is-open' : ''}" id="${id}" data-discounts-panel data-show-key="${q.agent ? 'discount_details_show_agent' : 'discount_details_show'}"><div>${box}</div></div>` : ''}`;
   };
-  // The net total row (pinned at the bottom of a summary card)
-  SC.ui.netTotal = (total) => `<div class="flex flex-wrap items-end justify-between gap-x-3 gap-y-1" data-net-total>
+  // Opens / folds every discounts panel on the page (sidebar and mobile copy) without re-rendering the summary
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-discounts-toggle]');
+    if (!btn) return;
+    SC.ui.discountsOpen = btn.getAttribute('aria-expanded') !== 'true';
+    document.querySelectorAll('[data-discounts-toggle]').forEach((b) => {
+      const panel = b.nextElementSibling;
+      if (!panel || !panel.matches('[data-discounts-panel]')) return;
+      b.setAttribute('aria-expanded', SC.ui.discountsOpen);
+      panel.classList.toggle('is-open', SC.ui.discountsOpen);
+      b.querySelector('svg').classList.toggle('rotate-180', SC.ui.discountsOpen);
+      b.querySelector('[data-discounts-label]').textContent = SC.t(`ui.details.${SC.ui.discountsOpen ? 'discount_details_hide' : panel.dataset.showKey}`);
+    });
+  });
+  /* The net total row (at the bottom of a summary card, outside its scroll). saving (subtotal − net total) > 0 puts
+     right above it the green "Total commission & discounts −X" line (agents; "Total discounts" for everyone else)
+     and the "Scroll down to view…" pill, hidden until wireSummary sees the discount lines are scrolled out of view. */
+  SC.ui.netTotal = (total, { saving = 0, agent = false } = {}) => `${Math.round(saving) > 0 ? `<button type="button" class="sum-cue" data-scroll-cue hidden><span>${SC.t(agent ? 'ui.details.scroll_cue_agent' : 'ui.details.scroll_cue')}</span>${SC.icon('chevron-down', 'w-4 h-4')}</button>
+      <p class="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-sm font-bold text-[#12805C]" data-savings-badge>
+        <span class="inline-flex items-center gap-1.5">${SC.icon('tag', 'w-4 h-4')}${SC.t(agent ? 'ui.details.savings_badge_agent' : 'ui.details.savings_badge')}</span><span class="tabular whitespace-nowrap">${SC.moneyHtml(-saving)}</span>
+      </p>` : ''}<div class="flex flex-wrap items-end justify-between gap-x-3 gap-y-1" data-net-total>
       <p class="min-w-0"><span class="block font-bold text-base">${SC.t('ui.details.net_total')}</span><span class="text-xs font-semibold text-lagoon-600">${SC.t('ui.details.tax_included')}</span></p>
       <p class="ms-auto font-display font-bold text-xl sm:text-2xl text-ocean-800 whitespace-nowrap tabular">${SC.moneyHtml(total)}</p>
     </div>`;
+  // What a quote takes off the public subtotal (commission + offers + promo code), for the badge above
+  SC.quoteSaving = (q) => Math.max(0, SC.publicSubtotal(q) - q.total);
+  /* The scroll of a sidebar summary card (.summary-card in theme.css), set up again after every render (pages
+     replace the card's HTML on each guest / cabin / currency change):
+       - keeps the scroll position across renders
+       - .is-end on .sum-body (scrollTop + clientHeight >= scrollHeight, or nothing to scroll) hides the bottom fade
+       - the "Scroll down to view…" pill shows only while the first discount line (or the details link) sits below
+         the visible part and the user has not scrolled yet; a click scrolls smoothly to the end. It is moved from the
+         foot (SC.ui.netTotal) into the bottom edge of the scrolling part (.sum-cue-wrap), where the content is cut
+       - once per page, the first time discounts are hidden below, the part "peeks": it scrolls down a little and
+         back, so it is seen to move */
+  let peeked = false;
+  const wireSummary = (card) => {
+    const body = card.querySelector(':scope > .sum-body');
+    if (!body || body.dataset.wired) return;
+    body.dataset.wired = '1';
+    const cue = card.querySelector('[data-scroll-cue]');
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let peeking = false;
+    if (cue) { const wrap = document.createElement('div'); wrap.className = 'sum-cue-wrap'; wrap.appendChild(cue); body.appendChild(wrap); }
+    const update = () => {
+      const over = body.scrollHeight - body.clientHeight > 2;
+      body.classList.toggle('is-end', !over || body.scrollTop + body.clientHeight >= body.scrollHeight - 2);
+      if (!cue || peeking) return;
+      const target = body.querySelector('[data-discount-line], [data-discounts-toggle]');
+      const below = target && target.getBoundingClientRect().bottom > body.getBoundingClientRect().bottom - 8;
+      cue.hidden = !(over && below && body.scrollTop < 4);
+      if (!cue.hidden && !peeked && !still) {
+        peeked = peeking = true;
+        setTimeout(() => body.scrollTo({ top: Math.min(48, body.scrollHeight - body.clientHeight), behavior: 'smooth' }), 400);
+        setTimeout(() => body.scrollTo({ top: 0, behavior: 'smooth' }), 1100);
+        setTimeout(() => { peeking = false; update(); }, 1700);
+      }
+    };
+    body.scrollTop = card.sumScrollTop || 0;
+    body.addEventListener('scroll', () => { card.sumScrollTop = body.scrollTop; update(); }, { passive: true });
+    if (cue) cue.addEventListener('click', () => body.scrollTo({ top: body.scrollHeight, behavior: still ? 'auto' : 'smooth' }));
+    // Content growing (details opened) or the card resized changes what overflows
+    if ('ResizeObserver' in window) {
+      const ro = new ResizeObserver(update);
+      ro.observe(body); [...body.children].forEach((c) => ro.observe(c));
+    }
+    update();
+  };
+  const watchSummaries = () => document.querySelectorAll('.summary-card').forEach((card) => {
+    if (card.dataset.sumWatch) return;
+    card.dataset.sumWatch = '1';
+    new MutationObserver(() => wireSummary(card)).observe(card, { childList: true });
+    wireSummary(card);
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchSummaries); else watchSummaries();
   SC.detailsUrl = (v) => SC.route('details', { cruise: v.cruiseId }) + (v.sailingId ? `?sailing=${encodeURIComponent(v.sailingId)}` : '');
 
   /* Sailing card — one departure, shaped like a boarding pass.

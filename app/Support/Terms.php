@@ -49,6 +49,34 @@ final class Terms
         ];
     }
 
+    /**
+     * The short "Cancellation & modification policy" of the booking email (step 43): the cancellation table, the
+     * notes picked in config email.notes, and the change rules (the first nested list of section email.changes_section,
+     * "Cabins & changes to your booking"), with the link to the full policy on /terms in the same language.
+     *
+     * @return array{cancellation: list<array{0: string, 1: string}>, notes: list<string>, changes: ?array{text: string, items: list<string>}, url: string}
+     */
+    public static function emailPolicy(bool $ar): array
+    {
+        $pick = config('cruise.terms.email', []);
+        $notes = self::pick('cancellation_notes', $ar);
+        $section = self::pick('sections', $ar)[$pick['changes_section'] ?? -1] ?? null;
+        $changes = null;
+        foreach ($section[1] ?? [] as $item) {
+            if (is_array($item)) {
+                $changes = ['text' => $item[0], 'items' => $item[1]];
+                break;
+            }
+        }
+
+        return [
+            'cancellation' => self::pick('cancellation', $ar),
+            'notes' => array_values(array_intersect_key($notes, array_flip($pick['notes'] ?? []))),
+            'changes' => $changes,
+            'url' => route('terms.index', ['lang' => $ar ? 'ar' : 'en']).'#cancellation',
+        ];
+    }
+
     /** The Arabic key (…_ar) on the Arabic site when there is one, with the placeholders filled in. */
     private static function pick(string $key, bool $ar): array
     {

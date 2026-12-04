@@ -35,7 +35,7 @@ final class Menu
         return [
             self::link('Dashboard', 'grid', 'admin.dashboard', ['admin.dashboard']),
             self::link('My bookings', 'ticket', 'admin.bookings.index', ['admin.bookings.*']) + ['badge' => $awaiting ?: null],
-            self::link('Reports', 'chart', 'admin.reports.index', ['admin.reports.*']),
+            self::reports(),
         ];
     }
 
@@ -46,7 +46,7 @@ final class Menu
         return [
             self::link('Dashboard', 'grid', 'admin.dashboard', ['admin.dashboard']),
             self::link('Bookings', 'ticket', 'admin.bookings.index', ['admin.bookings.*']) + ['badge' => $awaiting ?: null],
-            self::link('Reports', 'chart', 'admin.reports.index', ['admin.reports.*']),
+            self::reports(),
 
             self::group('Cruises', 'ship', [
                 self::link('Cruises list', null, 'admin.cruises.index', ['admin.cruises.index', 'admin.cruises.edit', 'admin.cruises.sailings.*', 'admin.sailings.*']),
@@ -123,6 +123,21 @@ final class Menu
                 ['label' => 'Agents page texts', 'icon' => null, 'href' => route('admin.pages.index').'#page-agents', 'active' => request()->is('admin/pages/agents/*')],
             ]),
         ];
+    }
+
+    /** Reports: the list, then every report the user may open (Report::ability()), e.g. the Agents report (admins). */
+    private static function reports(): array
+    {
+        $key = request()->routeIs('admin.reports.show', 'admin.reports.export') ? request()->route('key') : null;
+        $user = auth('admin')->user();
+
+        return self::group('Reports', 'chart', [
+            self::link('All reports', null, 'admin.reports.index', ['admin.reports.index']),
+            ...collect(\App\Reports\Report::all())
+                ->filter(fn ($r) => ! $r::ability() || $user?->can($r::ability()))
+                ->map(fn ($r) => ['label' => $r::title(), 'icon' => null, 'href' => route('admin.reports.show', $r::key()), 'active' => $key === $r::key()])
+                ->values()->all(),
+        ]);
     }
 
     private static function link(string $label, ?string $icon, string $route, array $active): array

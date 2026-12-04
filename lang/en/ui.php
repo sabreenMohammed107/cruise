@@ -194,6 +194,14 @@ return [
         // Booking page: the amounts before any discount, then the box of every discount (commission, offers, promo)
         'charges_subtotal' => 'Subtotal before discounts',
         'discounts_title' => 'Discounts on your booking',
+        // Summary card: explanation cards fold under this link; the discounts total and the "Scroll down" pill sit above the net total
+        'discount_details_show' => 'Show discount details',
+        'discount_details_show_agent' => 'Show commission & discount details',
+        'discount_details_hide' => 'Hide details',
+        'savings_badge' => 'Total discounts',
+        'savings_badge_agent' => 'Total commission & discounts',
+        'scroll_cue' => 'Scroll down to view discounts',
+        'scroll_cue_agent' => 'Scroll down to view commission & discounts',
         'continue_guests' => 'Continue to guest details',
         'choose_cabin' => 'Choose a cabin',
         'choose_to_continue' => 'Choose a cabin to continue',

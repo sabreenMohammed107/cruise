@@ -3,12 +3,14 @@
      filtered report. Dates changed by hand turn the period into a custom one. --}}
 @php
   $route = fn (array $q) => route('admin.reports.show', [$class::key()] + $q);
-  $keep = \Illuminate\Support\Arr::except($filters->query(), ['preset', 'from', 'to']);
+  // The report's own fields (Report::filterView / extraQuery) stay when the period changes
+  $extra = $report->extraQuery(request());
+  $keep = \Illuminate\Support\Arr::except($filters->query(), ['preset', 'from', 'to']) + $extra;
   $uses = fn (string $filter) => in_array($filter, $class::filters(), true);
 @endphp
 <div class="card p-4 mt-5 no-print">
   <nav class="flex flex-wrap gap-2 text-sm" aria-label="Period">
-    @foreach (ReportFilters::PRESETS as $value => $label)
+    @foreach ($class::presets() as $value => $label)
       @continue($value === 'custom' && $filters->preset !== 'custom')
       @php($current = $filters->preset === $value)
       <a href="{{ $value === 'custom' ? '#report-from' : $route(['preset' => $value] + $keep) }}"
@@ -27,6 +29,7 @@
       <label for="report-to" class="label">To</label>
       <input id="report-to" type="date" name="to" value="{{ $filters->to->toDateString() }}" class="field !py-2 !w-auto">
     </div>
+    @if ($class::compares())
     <div>
       <label for="report-compare" class="label">Compare with</label>
       <select id="report-compare" name="compare" class="field !py-2 !w-auto">
@@ -35,6 +38,7 @@
         @endforeach
       </select>
     </div>
+    @endif
     @if ($uses('channel'))
     <div>
       <label for="report-channel" class="label">Channel</label>
@@ -90,8 +94,11 @@
         </select>
       </div>
     @endif
+    @if ($report->filterView())
+      @include($report->filterView())
+    @endif
     <button class="btn btn-primary btn-sm">Apply</button>
-    @if (array_diff_key($filters->query(), ['preset' => 1]) || $filters->preset !== $class::defaultPreset())
+    @if (array_diff_key($filters->query(), ['preset' => 1]) || $extra || $filters->preset !== $class::defaultPreset())
       <a href="{{ $route([]) }}" class="btn btn-ghost btn-sm">Reset</a>
     @endif
   </form>

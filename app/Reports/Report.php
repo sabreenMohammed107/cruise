@@ -44,6 +44,30 @@ abstract class Report
         return ReportFilters::FILTERS;
     }
 
+    /** The quick periods above the filters (value => label); a report may add ReportFilters::ALL_TIME. */
+    public static function presets(): array
+    {
+        return ReportFilters::PRESETS;
+    }
+
+    /** false: no comparison period (no "Compare with" in the form, no "compared with" in the title). */
+    public static function compares(): bool
+    {
+        return true;
+    }
+
+    /** A Blade view with this report's own fields, shown in the filter form before "Apply"; null: none. */
+    public function filterView(): ?string
+    {
+        return null;
+    }
+
+    /** This report's own query-string values (from filterView()), kept by the period links, export and pagination. */
+    public function extraQuery(Request $request): array
+    {
+        return [];
+    }
+
     /** Blade view for the page body (inside admin.reports.show). */
     abstract public function view(): string;
 
@@ -59,7 +83,7 @@ abstract class Report
         $comparison = $filters->comparison();
 
         return $xlsx->row([[static::title(), 'title']], 30)
-            ->row([['Safer Cruise · '.ReportFilters::label($filters->from, $filters->to)
+            ->row([['Safer Cruise · '.$filters->periodLabel()
                 .($comparison ? ' · compared with '.ReportFilters::label(...$comparison) : '').' · amounts in USD', 'subtitle']])
             ->row([['Filters: '.(implode(' · ', $filters->describe()) ?: 'none'), 'subtitle']])
             ->row([['Exported '.now()->format('j M Y, H:i').' by '.$filters->viewer->name, 'subtitle']])
@@ -121,6 +145,7 @@ abstract class Report
             CancellationsReport::class,
             SeasonalityReport::class,
             InterestReport::class,
+            AgentsReport::class,
         ];
 
         return collect($reports)->mapWithKeys(fn ($r) => [$r::key() => $r])->all();

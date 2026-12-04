@@ -115,6 +115,39 @@ class BookingEmailsTest extends TestCase
         $this->assertStringContainsString('العربية', $team->render());
     }
 
+    /** Step 43: the guest email ends with the short cancellation & modification policy, from config/cruise_terms.php. */
+    public function test_guest_email_ends_with_the_cancellation_policy(): void
+    {
+        foreach (['en' => 'Cancellation &amp; Modification Policy', 'ar' => 'سياسة الإلغاء والتعديل'] as $lang => $title) {
+            Mail::fake();
+            $this->book($lang === 'en' ? null : $lang);
+            $html = $this->sent(BookingConfirmed::class)->render();
+            $terms = config('cruise.terms');
+            $key = fn (string $k) => $lang === 'ar' ? $terms["{$k}_ar"] : $terms[$k];
+
+            $this->assertStringContainsString($title, $html);
+            // After the last line of the message, before the footer
+            $this->assertGreaterThan(strpos($html, e(__('emails.questions', [], $lang))), strpos($html, $title));
+            $this->assertLessThan(strpos($html, e(__('emails.footer_rights', ['year' => now()->year], $lang))), strpos($html, $title));
+            foreach ($key('cancellation') as [$when, $penalty]) {
+                $this->assertStringContainsString(e($when), $html, $when);
+                $this->assertStringContainsString(e($penalty), $html, $penalty);
+            }
+            foreach ($terms['email']['notes'] as $i) {
+                $this->assertStringContainsString(e($key('cancellation_notes')[$i]), $html);
+            }
+            // The change rules of "Cabins & changes to your booking", word for word
+            [$lead, $rules] = collect($key('sections')[$terms['email']['changes_section']][1])->first(fn ($i) => is_array($i));
+            $this->assertStringContainsString(e($lead), $html);
+            foreach ($rules as $rule) {
+                $this->assertStringContainsString(e($rule), $html, $rule);
+            }
+            $this->assertStringContainsString('href="'.e(route('terms.index', ['lang' => $lang]).'#cancellation').'"', $html);
+        }
+
+        $this->assertStringNotContainsString('data-cancellation-policy', $this->sent(NewBookingForTeam::class)->render());
+    }
+
     public function test_emails_use_the_footer_contact_settings(): void
     {
         \App\Models\SiteSetting::create(['key' => 'email', 'value' => 'hello@safer.travel']);

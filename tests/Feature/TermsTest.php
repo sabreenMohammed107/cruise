@@ -89,6 +89,21 @@ class TermsTest extends TestCase
             ->assertDontSee('121 days or more before departure');
     }
 
+    /** Step 43: the booking email links to /terms?lang=…#cancellation, so the page opens in the email's language. */
+    public function test_a_link_with_lang_opens_the_page_in_that_language_and_keeps_it(): void
+    {
+        $this->withUnencryptedCookie('sc_lang', 'ar')->get('/terms?lang=en')->assertOk()
+            ->assertSee('<html lang="en" dir="ltr">', false)
+            ->assertSee('121 days or more before departure')
+            ->assertPlainCookie('sc_lang', 'en');
+
+        $this->withUnencryptedCookie('sc_lang', 'en')->get('/terms?lang=ar')->assertOk()->assertSee('<html lang="ar" dir="rtl">', false)->assertPlainCookie('sc_lang', 'ar');
+        // Already that language, or an unknown value: no cookie written
+        $this->withUnencryptedCookie('sc_lang', 'en')->get('/terms?lang=en')->assertOk()->assertCookieMissing('sc_lang');
+        $this->withUnencryptedCookie('sc_lang', 'en')->get('/terms?lang=fr')->assertOk()
+            ->assertSee('<html lang="en" dir="ltr">', false)->assertCookieMissing('sc_lang');
+    }
+
     public function test_the_pop_up_gets_a_summary_and_loads_the_sections(): void
     {
         $data = $this->withUnencryptedCookie('sc_lang', 'en')->get('/cruises')->assertOk()->viewData('scData')['terms'];

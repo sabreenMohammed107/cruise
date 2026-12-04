@@ -13,6 +13,9 @@
 |   sections / sections_ar               [title, items]; an item is a string, or [text, items] for a nested list
 |   cancellation / cancellation_ar       [period before departure, penalty] (Admin booking page: rows 0–3 by days)
 |   cancellation_notes / _ar             lines under the cancellation table
+|   email                                what the booking email's short policy takes from the above (Terms::emailPolicy):
+|                                        notes = which cancellation_notes (by index), changes_section = the section
+|                                        (by index) whose nested list gives the change rules
 |
 | Placeholders filled in by App\Support\Terms: :contact_hours (cruise.payment_contact_hours) and :hold_hours
 | (cruise.hold_hours).
@@ -244,6 +247,8 @@ return [
         'Some promotional fares have their own cancellation conditions: please check the terms of your offer.',
         'We strongly recommend travel insurance that covers cruise cancellation.',
     ],
+    // Booking email (step 43): penalties per guest + how to cancel; change rules from "Cabins & changes to your booking"
+    'email' => ['notes' => [0, 1], 'changes_section' => 5],
     'cancellation_notes_ar' => [
         'تُحتسب الغرامات لكل ضيف من إجمالي الأجرة.',
         'لإلغاء الحجز يُرجى مراسلتنا كتابيًا عبر البريد الإلكتروني.',

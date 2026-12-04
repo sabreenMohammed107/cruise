@@ -30,6 +30,9 @@ final class ReportFilters
         'custom' => 'Custom',
     ];
 
+    /** A period some reports offer before the others (Report::presets()): every booking, whenever it was sold. */
+    public const ALL_TIME = 'all';
+
     public const COMPARE = ['previous' => 'Previous period', 'year' => 'Same period last year', 'none' => 'No comparison'];
 
     public function __construct(
@@ -43,6 +46,8 @@ final class ReportFilters
         public readonly ?int $sailing = null,
         public readonly ?string $seller = null,
         public readonly ?int $agent = null,
+        // false: the report has no comparison (Report::compares()), so links leave "compare" out
+        public readonly bool $comparable = true,
     ) {}
 
     /** The filters besides the period, each report uses some of them (Report::filters()). */
@@ -51,11 +56,12 @@ final class ReportFilters
     /**
      * @param  string  $default  the preset without one in the URL (Report::defaultPreset())
      * @param  list<string>  $only  the filters the report uses (Report::filters()); the others are ignored
+     * @param  bool  $compares  false: the report has no comparison period (Report::compares())
      */
-    public static function fromRequest(Request $request, string $default = 'month', array $only = self::FILTERS): self
+    public static function fromRequest(Request $request, string $default = 'month', array $only = self::FILTERS, bool $compares = true): self
     {
         $v = $request->validate([
-            'preset' => ['nullable', Rule::in(array_keys(self::PRESETS))],
+            'preset' => ['nullable', Rule::in([...array_keys(self::PRESETS), self::ALL_TIME])],
             'from' => ['nullable', 'date_format:Y-m-d', 'required_if:preset,custom'],
             'to' => ['nullable', 'date_format:Y-m-d', 'required_if:preset,custom', 'after_or_equal:from'],
             'compare' => ['nullable', Rule::in(array_keys(self::COMPARE))],
@@ -89,13 +95,14 @@ final class ReportFilters
             preset: $preset,
             from: $from,
             to: $to,
-            compare: $v['compare'] ?? 'previous',
+            compare: $compares ? ($v['compare'] ?? 'previous') : 'none',
             channel: $v['channel'] ?? null,
             cruise: isset($v['cruise']) ? (int) $v['cruise'] : null,
             sailing: isset($v['sailing']) ? (int) $v['sailing'] : null,
             // A seller's reports are always their own bookings
             seller: $viewer->isSeller() && in_array('seller', $only, true) ? (string) $viewer->id : ($v['seller'] ?? null),
             agent: isset($v['agent']) ? (int) $v['agent'] : null,
+            comparable: $compares,
         );
     }
 
@@ -110,6 +117,8 @@ final class ReportFilters
             'last_month' => [$today->subMonthNoOverflow()->startOfMonth(), $today->subMonthNoOverflow()->endOfMonth()],
             'quarter' => [$today->firstOfQuarter(), $today],
             'year' => [$today->startOfYear(), $today],
+            // From the first booking sold (today when there is none)
+            self::ALL_TIME => [($first = Booking::query()->min('confirmed_at')) ? CarbonImmutable::parse($first)->min($today) : $today, $today],
             'custom' => [CarbonImmutable::parse($from), CarbonImmutable::parse($to)],
             default => [$today->startOfMonth(), $today],
         };
@@ -126,7 +135,7 @@ final class ReportFilters
      */
     public function comparison(): ?array
     {
-        if ($this->compare === 'none') {
+        if ($this->compare === 'none' || $this->preset === self::ALL_TIME) {
             return null;
         }
         if ($this->compare === 'year') {
@@ -183,7 +192,7 @@ final class ReportFilters
             'preset' => $this->preset,
             'from' => $this->preset === 'custom' ? $this->from->toDateString() : null,
             'to' => $this->preset === 'custom' ? $this->to->toDateString() : null,
-            'compare' => $this->compare !== 'previous' ? $this->compare : null,
+            'compare' => $this->comparable && $this->compare !== 'previous' ? $this->compare : null,
             'channel' => $this->channel,
             'cruise' => $this->cruise,
             'sailing' => $this->sailing,
@@ -214,6 +223,12 @@ final class ReportFilters
                 : ($this->seller ? 'Assigned to: '.($this->seller === 'none' ? 'Unassigned' : $name((int) $this->seller)) : null),
             $this->agent ? 'Agent: '.$name($this->agent) : null,
         ]));
+    }
+
+    /** The period in words: "All time", or as label(). */
+    public function periodLabel(): string
+    {
+        return $this->preset === self::ALL_TIME ? 'All time' : self::label($this->from, $this->to);
     }
 
     /** "1 Nov – 24 Nov 2026" */

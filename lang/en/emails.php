@@ -22,6 +22,10 @@ return [
     'next_documents' => 'Bring a passport valid for at least six months to check-in.',
     'view_booking' => 'View your booking',
     'questions' => 'Questions? Message us on WhatsApp.',
+    // Short policy at the end of the guest's booking email (mail/partials/cancellation-policy, text from config/cruise_terms.php)
+    'policy_title' => 'Cancellation & Modification Policy',
+    'policy_changes' => 'Changes to your booking',
+    'policy_link' => 'Read the full cancellation policy',
     'whatsapp' => 'WhatsApp',
 
     // Guest: booking cancelled automatically, nothing paid within the hold (App\Mail\BookingCancelled)

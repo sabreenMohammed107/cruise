@@ -17,14 +17,22 @@ document.addEventListener('sc:ready', () => {
   // Restore previous choices if the guest comes back to the same sailing
   const saved = SC.booking.get();
   const same = saved && saved.cruiseId === cruise.id;
+  /* Step 42c: what is being chosen on this page (cabins, guests, active cabin) is kept in the tab's session on every
+     change (saveDraft, from renderSummary), so a refresh or the language switch (a reload) keeps the summary card.
+     It wins over the booking saved by "Continue", which is older. */
+  const DRAFT = 'sc_details_draft';
+  const draft = SC.session.get(DRAFT, null);
+  const fromDraft = draft && draft.cruiseId === cruise.id && Array.isArray(draft.rooms) && draft.rooms.length ? draft : null;
   /* Laravel (step 15): a booking can hold several cabins. state.rooms = [{ cabinId, guests }, …]; the counters and
      cabin cards edit the active one (state.active). state.guests / state.cabinId are that room, so the code below
      reads like the one-cabin template. */
-  const keepCabin = same && saved.sailingId === sailing.id;
-  const savedRooms = same && saved.rooms ? saved.rooms : same ? [{ cabinId: saved.cabinId, guests: saved.guests }] : [{ cabinId: null, guests: SC.guestsPref.get() }];
+  const keepCabin = fromDraft ? fromDraft.sailingId === sailing.id : same && saved.sailingId === sailing.id;
+  const savedRooms = fromDraft ? fromDraft.rooms
+    : same && saved.rooms ? saved.rooms : same ? [{ cabinId: saved.cabinId, guests: saved.guests }] : [{ cabinId: null, guests: SC.guestsPref.get() }];
+  const known = (id) => id && SC.getCabin(id) && !(sailing.soldOut || []).includes(id);
   const state = {
-    rooms: savedRooms.map((r) => ({ cabinId: keepCabin ? r.cabinId || null : null, guests: { ...r.guests } })),
-    active: 0,
+    rooms: savedRooms.map((r) => ({ cabinId: keepCabin && known(r.cabinId) ? r.cabinId : null, guests: { adult: 2, child: 0, infant: 0, ...r.guests } })),
+    active: fromDraft ? Math.min(Math.max(0, fromDraft.active | 0), savedRooms.length - 1) : 0,
     get room() { return this.rooms[this.active]; },
     get guests() { return this.room.guests; },
     get cabinId() { return this.room.cabinId; },
@@ -291,7 +299,13 @@ document.addEventListener('sc:ready', () => {
   /* ---------- Booking summary (sidebar + mobile bar) ---------- */
   const allGuests = () => state.rooms.reduce((t, r) => ({ adult: t.adult + r.guests.adult, child: t.child + r.guests.child, infant: t.infant + r.guests.infant }), { adult: 0, child: 0, infant: 0 });
   const missingRoom = () => state.rooms.findIndex((r) => !r.cabinId);
+  // Every change of cabin, guests, cabins or date ends in renderSummary: keep it for a refresh / language switch
+  const saveDraft = () => SC.session.set(DRAFT, {
+    cruiseId: cruise.id, sailingId: sailing.id, active: state.active,
+    rooms: state.rooms.map((r) => ({ cabinId: r.cabinId || null, guests: { ...r.guests } }))
+  });
   const renderSummary = () => {
+    saveDraft();
     if (state.rooms.length > 1) return renderRoomsSummary();
     const g = state.guests;
     const ret = SC.addDays(sailing.departure, cruise.nights);
@@ -322,7 +336,7 @@ document.addEventListener('sc:ready', () => {
         </div>
       </div>
       <div class="sum-foot">
-        ${q ? SC.ui.netTotal(q.total) : ''}
+        ${q ? SC.ui.netTotal(q.total, { saving: SC.quoteSaving(q), agent: !!q.agent }) : ''}
         <button class="btn btn-accent w-full ${q ? 'mt-4' : ''}" data-continue ${q ? '' : 'disabled'}>${SC.t('ui.details.continue_guests')}</button>
         ${q ? `<button type="button" class="btn btn-ghost btn-sm w-full mt-1.5" data-room-add>${SC.icon('plus', 'w-4 h-4')} ${SC.t('ui.details.add_cabin')}</button>` : ''}
       </div>`;
@@ -368,7 +382,7 @@ document.addEventListener('sc:ready', () => {
       </div>
       </div>
       <div class="sum-foot">
-        ${q ? SC.ui.netTotal(q.total) : ''}
+        ${q ? SC.ui.netTotal(q.total, { saving: SC.quoteSaving(q), agent: !!q.agent }) : ''}
         <button class="btn btn-accent w-full ${q ? 'mt-4' : ''}" data-continue ${q ? '' : 'disabled'}>${SC.t('ui.details.continue_guests')}</button>
       </div>`;
     $('#m-total').textContent = q ? SC.money(q.total) : SC.t('ui.details.choose_cabin');

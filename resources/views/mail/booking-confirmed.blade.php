@@ -84,4 +84,7 @@
 
   <p style="margin:20px 0 0;font-size:13px;color:#5B6B7C;">{{ __('emails.next_documents') }}</p>
   <p style="margin:8px 0 0;font-size:13px;color:#5B6B7C;">{{ __('emails.questions') }}</p>
+
+  {{-- Last, right before the footer (step 43) --}}
+  @include('mail.partials.cancellation-policy')
 @endsection

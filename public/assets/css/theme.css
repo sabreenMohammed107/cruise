@@ -133,17 +133,49 @@ select.field {
 .perf-x::before { left: -26px; }
 .perf-x::after { right: -26px; }
 /* Price summary in a sticky sidebar (cruise page: details.js, booking page: booking.js): never taller than the
-   screen. The middle (.sum-body) scrolls on its own; the total (.sum-foot) stays pinned at the bottom of the card.
+   screen, so the net total and the button always show. The middle (.sum-body) scrolls with a visible thin
+   scrollbar; a white fade at its foot says there is more until the end is reached (.is-end); the foot keeps the
+   green "commission & discounts" total and a "Scroll down" pill (.sum-cue) — all wired by wireSummary in core.js.
    The card shows as flex through its Tailwind classes (flex / lg:flex), so "hidden" still works on phones.
    --sum-offset: the room kept above and below the card (sticky top + what follows it). */
 .summary-card { flex-direction: column; max-height: calc(100vh - var(--sum-offset, 200px)); }
 .summary-card > * { flex-shrink: 0; }
 .summary-card > .sum-body {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
-  overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #C9DCEC transparent;
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  scrollbar-width: auto; scrollbar-color: #5E93C4 #E4EEF7;
 }
+.summary-card > .sum-body::-webkit-scrollbar { width: 8px; }
+.summary-card > .sum-body::-webkit-scrollbar-track { background: #E4EEF7; border-radius: 999px; }
+.summary-card > .sum-body::-webkit-scrollbar-thumb { background: #5E93C4; border-radius: 999px; }
+.summary-card > .sum-body::-webkit-scrollbar-thumb:hover { background: var(--ocean-600); }
+.summary-card > .sum-body::after {
+  content: ''; display: block; position: sticky; bottom: 0; height: 64px; margin-top: -64px; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,.92) 60%, #fff);
+  transition: opacity .25s ease;
+}
+.summary-card > .sum-body.is-end::after { opacity: 0; }
 .sum-foot { padding: 1rem 1.25rem 1.25rem; border-top: 1px solid var(--line); background: #fff; }
 .summary-card > .sum-foot { box-shadow: 0 -12px 24px -20px rgba(12,45,78,.45); }
+/* "Scroll down" pill: wireSummary moves it into .sum-body, pinned over the fade at the bottom edge of the
+   scrolling part (a 0-high sticky row, so it adds no scroll length). Solid green, arrow bouncing. */
+.sum-cue-wrap { position: sticky; bottom: 12px; height: 0; z-index: 2; display: flex; justify-content: center; align-items: flex-start; }
+.sum-cue {
+  display: inline-flex; align-items: center; gap: .4rem; transform: translateY(-100%); max-width: calc(100% - 1.5rem);
+  padding: .45rem .95rem; border-radius: 999px; background: var(--success); color: #fff;
+  font-size: .78rem; font-weight: 700; line-height: 1.3; text-align: center; cursor: pointer;
+  box-shadow: 0 6px 18px -6px rgba(18,128,92,.6), 0 0 0 3px rgba(255,255,255,.9);
+}
+.sum-cue:hover { background: #0E6B4C; }
+.sum-cue:focus-visible { outline: 2px solid var(--ocean-500); outline-offset: 2px; }
+.sum-cue svg { animation: sum-cue-bounce 1.2s ease-in-out infinite; flex-shrink: 0; }
+.sum-cue[hidden] { display: none; }
+@keyframes sum-cue-bounce { 0%, 100% { transform: translateY(-1px); } 50% { transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .sum-cue svg { animation: none; } }
+/* Smooth accordion: the row grows from 0 to the content's height */
+.sum-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s ease, opacity .3s ease; opacity: 0; }
+.sum-fold > div { min-height: 0; overflow: hidden; }
+.sum-fold.is-open { grid-template-rows: 1fr; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .sum-fold { transition: none; } }
 .perf-y { position: relative; border-inline-start: 2px dashed var(--line); }
 .perf-y::before, .perf-y::after {
   content: ''; position: absolute; inset-inline-start: -12px; width: 22px; height: 22px; border-radius: 50%;

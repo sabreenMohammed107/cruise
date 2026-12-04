@@ -14,7 +14,7 @@
         <p class="text-sm text-muted no-print"><a href="{{ route('admin.reports.index') }}" class="hover:underline">Reports</a> /</p>
         <h1 class="font-display font-bold text-2xl sm:text-3xl">{{ $class::title() }}</h1>
         <p class="text-muted mt-1 text-sm">
-          <span class="font-semibold text-ink">{{ ReportFilters::label($filters->from, $filters->to) }}</span>
+          <span class="font-semibold text-ink">{{ $filters->periodLabel() }}</span>
           @if ($comparison) · compared with {{ ReportFilters::label(...$comparison) }} @endif
           · amounts in USD
         </p>
@@ -28,7 +28,7 @@
       </div>
       <div class="flex gap-2 no-print">
         <button type="button" onclick="window.print()" class="btn btn-outline btn-sm"><i data-icon="printer" class="w-4 h-4"></i> Print / PDF</button>
-        <a href="{{ route('admin.reports.export', [$class::key()] + $filters->query()) }}" class="btn btn-primary btn-sm"><i data-icon="download" class="w-4 h-4"></i> Export to Excel</a>
+        <a href="{{ route('admin.reports.export', [$class::key()] + $filters->query() + $report->extraQuery(request())) }}" class="btn btn-primary btn-sm"><i data-icon="download" class="w-4 h-4"></i> Export to Excel</a>
       </div>
     </div>
 
@@ -37,5 +37,5 @@
     @include($report->view())
   </div>
 
-  @include('admin.reports.partials.print', ['printTitle' => $class::title().' · '.ReportFilters::label($filters->from, $filters->to)])
+  @include('admin.reports.partials.print', ['printTitle' => $class::title().' · '.$filters->periodLabel()])
 @endsection
