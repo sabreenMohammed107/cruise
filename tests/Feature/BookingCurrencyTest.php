@@ -134,6 +134,24 @@ class BookingCurrencyTest extends TestCase
             ->assertSee('برنامج الرحلة يوماً بيوم')->assertSee('اليوم '.$last->day_number);
     }
 
+    public function test_the_voucher_pdf_is_named_after_the_reference_guest_and_departure_day(): void
+    {
+        $booking = $this->book();
+        $guest = $booking->primaryTraveller();
+        $expected = $booking->reference.' - '.trim($guest->first_name.' '.$guest->last_name).' - '.$booking->sailing->departure_date->format('d-m-Y');
+        $this->assertSame($expected, $booking->voucherFileName());
+
+        // The page hands that name to the download and to printing (step 47)
+        $this->get(BookingController::signedConfirmationUrl($booking))->assertOk()
+            ->assertSee('const fileName = '.json_encode($expected), false)
+            ->assertSee('id="voucher-download"', false);
+
+        // Characters file systems refuse are dropped; Arabic names stay
+        $guest->update(['first_name' => 'منى / "Mona"', 'last_name' => 'سلامة: <*?|>']);
+        $this->assertSame($booking->reference.' - منى Mona سلامة - '.$booking->sailing->departure_date->format('d-m-Y'),
+            $booking->fresh()->voucherFileName());
+    }
+
     public function test_the_voucher_is_pending_until_a_payment_is_recorded(): void
     {
         $booking = $this->book();

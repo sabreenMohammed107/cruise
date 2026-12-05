@@ -172,19 +172,26 @@
         </table>
       </article>
 
-      {{-- Printed voucher: A4 sheets built from #voucher just before printing (script below). Each sheet: header banner,
-           a small gap, its share of the content, the footer banner at the very bottom. Without the script, print
-           falls back to #voucher with its repeating table header / footer (theme.css "Print"). --}}
-      <div id="voucher-print" aria-hidden="true"></div>
+      {{-- Download (step 47): a real PDF file made in the browser, not the print dialog, so it is always exactly the
+           A4 sheets below (no blank pages, no browser date / URL, whatever the guest's paper size, margins or scale)
+           and is saved as "SC2701-WYK6E - Mona Salama - 19-01-2027.pdf" (Booking::voucherFileName()).
+           Each sheet: header banner, a small gap, its share of the content, the footer banner at the very bottom.
+           The sheets are built off screen from #voucher, turned into pictures by html-to-image (the browser draws
+           them itself, so Arabic text, fonts and icons come out exactly as on screen; html2canvas, tried first, broke
+           Arabic letters apart and drew all text a few px low), and put one per page with jsPDF.
+           Printing (button or Ctrl+P) prints #voucher itself, which the browser paginates (theme.css "Print"). --}}
       <script>
         (() => {
+          const fileName = @json($booking->voucherFileName());
           const voucher = document.getElementById('voucher');
-          const out = document.getElementById('voucher-print');
-          // A direct child of <body>, so printing leaves out everything else on the page (theme.css "Print")
-          document.body.append(out);
           const content = voucher.querySelector('.voucher-frame > tbody > tr > td');
           const head = voucher.querySelector('.voucher-banner-top').src;
           const foot = voucher.querySelector('.voucher-banner-bottom').src;
+
+          // Print / "Save as PDF" names the file after the page title: the same name as the download while printing
+          const pageTitle = document.title;
+          window.addEventListener('beforeprint', () => { document.title = fileName; });
+          window.addEventListener('afterprint', () => { document.title = pageTitle; });
 
           const sheet = () => {
             const s = document.createElement('section');
@@ -267,46 +274,90 @@
             return list;
           };
 
+          // A4 sheets in an off-screen box (drawn, so html-to-image can read it, but never seen): measured in a sheet
+          // of the real size, then filled in order; a piece that doesn't fit starts the next sheet.
           const build = () => {
-            // Measure in a hidden sheet of the real size, then fill sheets: a piece that doesn't fit starts the next
+            const out = document.createElement('div');
+            out.id = 'voucher-print';
+            out.setAttribute('aria-hidden', 'true');
+            document.body.append(out);
             const probe = sheet();
-            probe.classList.add('voucher-measure');
-            document.body.append(probe);
+            out.append(probe);
             const body = probe.querySelector('.voucher-sheet-body');
             const cs = getComputedStyle(body);
             const room = body.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
             const units = pieces(body, room).map((el) => ({ el, h: el.getBoundingClientRect().height }));
-            out.replaceChildren();
-            let page = null;
+            probe.remove();
+            const sheets = [];
             let used = 0;
             for (const { el, h } of units) {
-              if (!page || (used > 0 && used + h > room)) {
-                page = sheet();
-                out.append(page);
+              if (!sheets.length || (used > 0 && used + h > room)) {
+                sheets.push(sheet());
+                out.append(sheets.at(-1));
                 used = 0;
               }
-              page.querySelector('.voucher-sheet-body').append(el);
+              sheets.at(-1).querySelector('.voucher-sheet-body').append(el);
               used += h;
             }
-            probe.remove();
-            document.documentElement.classList.add('voucher-sheets');
+            return { out, sheets };
           };
 
-          // Built once, in advance, after the fonts and both banners have loaded: built at the moment of printing, the
-          // new banner pictures were not drawn yet when the browser took its print snapshot, and the PDF came out
-          // without them. Printing before it is ready (the button straight away) builds it then.
-          let built = false;
-          const once = () => { if (!built) { build(); built = true; } };
-          const loaded = (src) => new Promise((done) => { const i = new Image(); i.onload = i.onerror = done; i.src = src; if (i.complete) done(); });
-          // (never waiting more than 4 seconds for them)
-          const ready = (...waits) => Promise.race([Promise.all(waits), new Promise((done) => setTimeout(done, 4000))]);
-          ready(document.fonts ? document.fonts.ready : null, loaded(head), loaded(foot)).then(once);
-          window.addEventListener('beforeprint', once);
+          const script = (src) => new Promise((done, fail) => {
+            const s = document.createElement('script');
+            s.src = src;
+            s.onload = done;
+            s.onerror = fail;
+            document.head.append(s);
+          });
+          const imagesIn = (el) => Promise.all([...el.querySelectorAll('img')].map((i) => i.complete ? null : new Promise((done) => { i.onload = i.onerror = done; })));
+          let libs = null;
+
+          const download = async (button) => {
+            const label = button.innerHTML;
+            button.disabled = true;
+            button.textContent = @json(__('site.confirmation.preparing'));
+            let built = null;
+            try {
+              libs ??= Promise.all([
+                window.htmlToImage || script('https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.11/html-to-image.min.js'),
+                window.jspdf || script('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'),
+              ]).catch((e) => { libs = null; throw e; });
+              await libs;
+              if (document.fonts) await document.fonts.ready;
+              built = build();
+              await imagesIn(built.out);
+              const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+              // The site's fonts, read once and embedded in every sheet's picture
+              const fontEmbedCSS = await window.htmlToImage.getFontEmbedCSS(built.sheets[0]);
+              for (const [i, s] of built.sheets.entries()) {
+                const canvas = await window.htmlToImage.toCanvas(s, { pixelRatio: 2, backgroundColor: '#ffffff', fontEmbedCSS });
+                if (i) pdf.addPage('a4', 'portrait');
+                // The sheet is 210 × 296 mm: the page is 297 mm, so 1 mm of white under the footer banner
+                pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 296, undefined, 'FAST');
+              }
+              pdf.setProperties({ title: fileName });
+              pdf.save(fileName + '.pdf');
+            } catch (e) {
+              // The libraries could not load (offline, blocked): the print dialog, with the same file name
+              console.error(e);
+              window.print();
+            } finally {
+              built?.out.remove();
+              button.disabled = false;
+              button.innerHTML = label;
+            }
+          };
+          // (the button comes after this script)
+          document.addEventListener('click', (e) => {
+            const button = e.target.closest('#voucher-download');
+            if (button && !button.disabled) download(button);
+          });
         })();
       </script>
 
       <div class="mt-8 flex flex-wrap justify-center gap-3 no-print">
-        <button class="btn btn-accent" onclick="window.print()"><i data-icon="download" class="w-5 h-5"></i> {{ __('site.confirmation.download') }}</button>
+        <button type="button" id="voucher-download" class="btn btn-accent"><i data-icon="download" class="w-5 h-5"></i> {{ __('site.confirmation.download') }}</button>
+        <button type="button" class="btn btn-outline" onclick="window.print()"><i data-icon="printer" class="w-5 h-5"></i> {{ __('site.confirmation.print') }}</button>
         <a href="{{ route('account') }}#bookings" class="btn btn-outline">{{ __('site.confirmation.view_in_account') }}</a>
         <a href="{{ route('home') }}" class="btn btn-ghost">{{ __('site.confirmation.home') }}</a>
       </div>

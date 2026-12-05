@@ -305,6 +305,9 @@ return [
         'cancelled' => 'Cancelled',
         'total' => 'Total',
         'download' => 'Download voucher',
+        // PDF made in the browser, and printing (step 47)
+        'print' => 'Print',
+        'preparing' => 'Preparing the file…',
         // Voucher (step 36)
         'itinerary' => 'Day-by-day itinerary',
         'day_n' => 'Day :n',

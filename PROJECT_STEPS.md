@@ -2713,3 +2713,51 @@ headless.
 `resources/views/admin/reports/sales-summary.blade.php`, `public/assets/js/pages/dashboard.js`,
 `lang/{en,ar}/admin_payments.php`, `lang/{en,ar}/site.php`, `lang/{en,ar}/emails.php`, then `php artisan migrate`,
 `config:clear`, `view:clear`, `route:clear`.
+
+### Step 47: Voucher PDF without blank pages, named after the booking (2026-12-05)
+
+The guest voucher (`/booking/{reference}/confirmation`) came out as 6 pages when printed or saved as PDF: every other
+page was empty except for the bottom of the footer banner (the "35 Abour Buildings…" line), the browser's date / URL
+were printed, and the file was always called "قسيمة الحجز Safer Cruise.pdf" (the page title).
+
+**Cause:** step 36 printed fixed A4 sheets of exactly 210 × 296 mm with `@page { margin: 0 }`. As soon as the print
+dialog used its own margins (a remembered "Margins" choice, headers and footers on), Letter paper or a scale below
+100 %, the printable area was smaller than a sheet, so each sheet ran over by 1–3 cm and its footer banner landed alone
+on the next page.
+
+- **"Download voucher" makes a real PDF file** (no print dialog): the sheets are still built from `#voucher` (header
+  banner, content in pieces that never split, footer banner at the very bottom), but off screen and only while the
+  file is made. Each sheet becomes a picture with **html-to-image 1.11.11** (the browser draws it itself through SVG
+  `foreignObject`, with the site's fonts embedded), one sheet per A4 page with **jsPDF 2.5.1**, both loaded from
+  cdnjs only on the first click. So the file always has exactly as many pages as sheets (2 for the seeded bookings,
+  3 for long itineraries / many guests), no browser date / URL, whatever the guest's print settings. The button shows
+  "Preparing the file…" meanwhile. If the libraries cannot load, it falls back to the print dialog.
+  Tried and dropped: html2canvas 1.4.1 (it draws text with letter-spacing letter by letter, which broke the Arabic
+  cruise name apart, drew all text a few px low and left out the badge icons).
+- **File name:** `Booking::voucherFileName()`: `{reference} - {primary guest} - {departure d-m-Y}`, e.g.
+  `SC2701-WYK6E - Mona Salama - 19-01-2027.pdf`. Characters that Windows / macOS refuse in file names
+  (`\ / : * ? " < > |`, control characters) are dropped; Arabic names are kept. The download uses it, and so does
+  printing: the page title is switched to it on `beforeprint` and back on `afterprint`, so Chrome's "Save as PDF"
+  suggests the same name (the Print button and Ctrl+P alike).
+- **New "Print" button** next to "Download voucher" (strings `site.confirmation.print`, `site.confirmation.preparing`
+  in en / ar).
+- **Printing (`public/assets/css/theme.css`, "Print"):** prints `#voucher` as one flowing block that the browser
+  paginates itself, so it fits any paper, margins and scale, and no page holds only a footer. The banners are the
+  print frame's `thead` / `tfoot`, repeated at the top and bottom of every page (on the last page the footer follows
+  the content). `@page { size: A4; margin: 0 }` stays: a non-zero page margin (e.g. 10 mm 12 mm) is exactly where
+  Chrome prints its date / URL / page number when "Headers and footers" is ticked; the content keeps 12 mm at the
+  sides inside the page. Nothing splits across pages (blue bar, trip details, fare lists, a traveller row, an
+  itinerary day, a section title with what follows), and no page break is forced. Everything outside `<main>` (site
+  header / footer, agent bar, status message, assistant) is hidden.
+- Removed: the print-only sheet rules (`html.voucher-sheets`, `.voucher-measure`); sheets are no longer printed.
+- **Checked headless (Chromium), English and Arabic, bookings with 2 and 4 guests and 6 / 8 itinerary days:** the
+  downloaded PDF has 2 full pages, the right file name, Arabic text, badges and icons as on screen, nothing left on
+  the page afterwards and no horizontal scroll; printing gives 2 pages on A4 and also on Letter with 10 mm margins
+  and the browser's header / footer on, banners on every page, no blank page, nothing over the footer.
+- **Tests:** `BookingCurrencyTest::test_the_voucher_pdf_is_named_after_the_reference_guest_and_departure_day` (the
+  name, that the page passes it on, and the cleaning of refused characters with an Arabic name). Full suite: 463
+  passed.
+
+**Deploy:** `app/Models/Booking.php`, `resources/views/booking/confirmation.blade.php`, `public/assets/css/theme.css`,
+`lang/en/site.php`, `lang/ar/site.php`; then `php artisan view:clear`. No migration. Needs cdnjs.cloudflare.com (as
+the phone widget and charts already do).

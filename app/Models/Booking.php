@@ -239,6 +239,24 @@ class Booking extends Model
         return $this->travellers->firstWhere('is_primary', true) ?? $this->travellers->first();
     }
 
+    /**
+     * Name of the downloaded / printed voucher PDF, without ".pdf" (step 47):
+     * "SC2701-WYK6E - Mona Salama - 19-01-2027" (reference, primary guest, departure day). Characters that file
+     * systems refuse (\ / : * ? " < > |, control characters) are dropped; Arabic names are kept as they are.
+     */
+    public function voucherFileName(): string
+    {
+        $guest = $this->primaryTraveller();
+        $parts = [
+            $this->reference,
+            $guest ? trim($guest->first_name.' '.$guest->last_name) : '',
+            $this->sailing?->departure_date?->format('d-m-Y') ?? '',
+        ];
+        $clean = fn (string $s) => trim(preg_replace('/\s+/u', ' ', preg_replace('/[\\\\\/:*?"<>|\x00-\x1F\x7F]+/u', ' ', $s)), " .\t");
+
+        return implode(' - ', array_filter(array_map($clean, $parts), 'strlen'));
+    }
+
     /** Booked while the website showed another currency than USD (EGP): guest screens show that currency. */
     public function inDisplayCurrency(): bool
     {
