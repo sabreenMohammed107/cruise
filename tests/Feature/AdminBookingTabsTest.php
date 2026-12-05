@@ -51,7 +51,7 @@ class AdminBookingTabsTest extends TestCase
 
         $this->get(route('admin.bookings.index', ['stage' => 'confirmed']))->assertOk()
             ->assertSee(self::PAID)->assertDontSee(self::NEW)->assertDontSee(self::CANCELLED)
-            ->assertSeeInOrder([self::PAID, '<span class="tag tag-lagoon">Confirmed</span>', '<span class="tag tag-lagoon">Paid</span>'], false);
+            ->assertSeeInOrder([self::PAID, '<span class="tag tag-lagoon">Confirmed</span>', '<span class="tag tag-lagoon">Paid in full</span>'], false);
         $this->get(route('admin.bookings.index', ['stage' => 'cancelled']))->assertOk()
             ->assertSee(self::CANCELLED)->assertDontSee(self::NEW)->assertDontSee(self::PAID);
         $this->get(route('admin.bookings.index', ['stage' => 'all']))->assertOk()

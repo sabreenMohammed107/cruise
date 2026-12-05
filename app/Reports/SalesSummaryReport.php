@@ -17,7 +17,8 @@ use Illuminate\Support\Str;
  * - The period is the sale date (bookings.confirmed_at).
  * - Figures leave out cancelled bookings; cancellations are counted on their own.
  * - Net revenue is grand_total. The bridge: public fare (fare_total + agent_discount_total, since fare_total is
- *   already the agent's fare) − agent discount + fees − promo codes − offers = grand_total (PricingService).
+ *   already the agent's fare) − agent discount + fees − promo codes − offers = the price at booking (PricingService),
+ *   − admin discounts given after booking (admin_discount_amount, step 46) = grand_total.
  * - "Paid" is amount_paid on these bookings (payments less refunds), so a collection rate for what was sold;
  *   the cash received day by day is the payments ledger (report 4).
  * - All amounts are USD, as stored. The other currency (EGP) uses each booking's own rate of the booking day.
@@ -81,6 +82,7 @@ class SalesSummaryReport extends Report
             COALESCE(SUM(fees_total), 0) as fees,
             COALESCE(SUM(discount_total), 0) as promo,
             COALESCE(SUM(offer_discount_total), 0) as offers,
+            COALESCE(SUM(admin_discount_amount), 0) as admin_discount,
             COALESCE(SUM(grand_total), 0) as revenue,
             COALESCE(SUM(amount_paid), 0) as collected,
             COALESCE(SUM(CASE WHEN grand_total > amount_paid THEN grand_total - amount_paid ELSE 0 END), 0) as outstanding
@@ -241,6 +243,7 @@ class SalesSummaryReport extends Report
             ['+ Fees and port taxes', $c['fees']],
             ['− Promo codes', -$c['promo']],
             ['− Offers', -$c['offers']],
+            ['− Admin discounts', -$c['admin_discount']],
         ] as [$label, $amount]) {
             $xlsx->row([$label, [(float) $amount, 'money']]);
         }

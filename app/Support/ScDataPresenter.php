@@ -174,6 +174,8 @@ class ScDataPresenter
             ])->values()->all(),
             'amountDue' => (float) $booking->grand_total,
             'amountPaid' => (float) $booking->amount_paid,
+            // A discount the team gave after booking (step 46): a line under the saved price, amountDue is after it
+            'adminDiscount' => (float) $booking->admin_discount_amount,
             // USD amounts above, shown in the currency booked in at that day's rate (dashboard.js, like the voucher)
             'displaySymbol' => app(CurrencyService::class)->symbol($booking->display_currency ?: CurrencyService::BASE),
             'exchangeRate' => (float) $booking->exchange_rate ?: 1.0,

@@ -362,6 +362,7 @@ return [
         'booking_title' => 'الحجز :ref',
         'price' => 'السعر',
         'discount' => 'الخصم',
+        'admin_discount' => 'خصم خاص',
         'paid_so_far' => 'المدفوع حتى الآن',
         'cancellation_policy' => 'سياسة الإلغاء',
         'voucher' => 'القسيمة',

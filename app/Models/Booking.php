@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AdminDiscountType;
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
@@ -35,8 +36,15 @@ class Booking extends Model
             'offer_discount_total' => 'decimal:2',
             // What the agent rate took off the public fare (fare_total is already the agent fare)
             'agent_discount_total' => 'decimal:2',
+            // The net total: after the admin discount below (step 46), like the offers and promo code
             'grand_total' => 'decimal:2',
             'amount_paid' => 'decimal:2',
+            // A manual discount given in the panel after booking (App\Services\BookingPayments, step 46). Set with
+            // forceFill only: never from a request's mass assignment
+            'admin_discount_type' => AdminDiscountType::class,
+            'admin_discount_value' => 'decimal:2',
+            'admin_discount_amount' => 'decimal:2',
+            'admin_discounted_at' => 'datetime',
             'exchange_rate' => 'decimal:4',
             'price_snapshot' => 'array',
             'confirmed_at' => 'datetime',
@@ -133,6 +141,12 @@ class Booking extends Model
     {
         // grouped by cabin (step 15), then adults, children, infants
         return $this->hasMany(BookingTraveller::class)->orderBy('booking_cabin_id')->orderByRaw("CASE band WHEN 'adult' THEN 1 WHEN 'child' THEN 2 ELSE 3 END")->orderBy('slot');
+    }
+
+    /** The staff member who gave the admin discount (step 46). */
+    public function adminDiscountedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'admin_discounted_by');
     }
 
     public function payments(): HasMany
@@ -276,9 +290,27 @@ class Booking extends Model
             ->where('amount_paid', '<=', 0);
     }
 
+    /** What is left to pay: the net total (after the admin discount) less what was received, net of refunds. */
     public function amountDue(): float
     {
-        return max(0, (float) $this->grand_total - (float) $this->amount_paid);
+        return max(0, round((float) $this->grand_total - (float) $this->amount_paid, 2));
+    }
+
+    /** The total before the admin discount (step 46): the price at booking, after offers and promo code. */
+    public function totalBeforeAdminDiscount(): float
+    {
+        return round((float) $this->grand_total + (float) $this->admin_discount_amount, 2);
+    }
+
+    public function hasAdminDiscount(): bool
+    {
+        return (float) $this->admin_discount_amount > 0;
+    }
+
+    /** Nothing left to pay and something was due: no more payments can be recorded (BookingPayments::record()). */
+    public function isPaidInFull(): bool
+    {
+        return $this->amountDue() <= 0 && (float) $this->grand_total > 0;
     }
 
     /**
@@ -290,12 +322,13 @@ class Booking extends Model
         $payments = $this->payments()->get();
         $paid = (float) $payments->where('type', PaymentType::Payment)->sum('amount');
         $refunded = (float) $payments->where('type', PaymentType::Refund)->sum('amount');
-        $net = $paid - $refunded;
+        // To the cent, so 1970 received + a 30 discount on 2000 is "paid" (no float leftovers)
+        $net = round($paid - $refunded, 2);
 
         $status = match (true) {
             // Fully refunded, or a cancelled booking refunded minus the cancellation penalty.
             $refunded > 0 && ($net <= 0 || $this->status === BookingStatus::Cancelled) => PaymentStatus::Refunded,
-            $net >= (float) $this->grand_total => PaymentStatus::Paid,
+            $net >= round((float) $this->grand_total, 2) => PaymentStatus::Paid,
             $net > 0 => PaymentStatus::Partial,
             default => PaymentStatus::Unpaid,
         };

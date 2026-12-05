@@ -132,11 +132,12 @@ class PaymentReceiptTest extends TestCase
     {
         $this->actingAs($this->staff('admin@safercruise.test'), 'admin');
 
-        $this->record(['type' => 'refund', 'receipts' => [$this->pdf()]])->assertSessionHas('status', 'Refund of $1,000.00 recorded with 1 receipt.');
-        $this->assertCount(1, $this->lastPayment()->receipts);
-
         $this->record()->assertSessionHasNoErrors()->assertSessionHas('status', 'Payment of $1,000.00 recorded.');
         $this->assertCount(0, $this->lastPayment()->receipts);
+
+        // A refund (at most what was received, step 46)
+        $this->record(['type' => 'refund', 'receipts' => [$this->pdf()]])->assertSessionHas('status', 'Refund of $1,000.00 recorded with 1 receipt.');
+        $this->assertCount(1, $this->lastPayment()->receipts);
 
         // A scan of 8 MB (over the 5 MB photo limit elsewhere) is fine for a receipt
         $this->record(['receipts' => [UploadedFile::fake()->create('big scan.pdf', 8 * 1024, 'application/pdf')]])

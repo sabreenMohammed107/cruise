@@ -74,6 +74,8 @@ return [
     'tax_included' => 'Tax included',
     'discount' => 'Discount',
     'discount_code' => 'Discount (:code)',
+    // Given by the team after booking (step 46)
+    'admin_discount' => 'Special discount',
     'offer' => 'Offer: :name', // time-limited offers (Admin → Offers)
     'agent_discount' => 'Agent commission', // agent bookings: already in the fare
     'agent_saved' => ':amount saved',

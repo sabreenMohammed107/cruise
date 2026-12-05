@@ -2629,3 +2629,87 @@ summary really took the discount off (the server already refused such a date for
 
 **Deploy:** `public/assets/js/core.js`, `app/Models/Offer.php`, `app/Services/PricingService.php` (no migration;
 `@asset` versions `core.js` by its file time, so browsers load the new one).
+
+### Step 46: Payments never go past the total; admin discount on a booking (2026-12-05)
+
+The project has no separate `invoices` table: **the booking is the invoice** (`grand_total`, `amount_paid`,
+`payment_status`, its `payments`). Both changes are on Admin → Bookings → a booking.
+
+**Totals (one place: `App\Services\BookingPayments`):**
+
+    total before discount = the price at booking (after offers and promo code) = grand_total + admin_discount_amount
+    net total             = total before discount − admin discount             = grand_total
+    received              = payments − refunds                                 = amount_paid
+    still due             = net total − received                               = Booking::amountDue()
+
+`grand_total` stays the net total, as it already was after offers and promo codes. Everything that reads it follows
+the discount without changes: still due, the receivables report, the dashboard's "outstanding", the guest voucher,
+"My bookings" and the reports' net revenue.
+
+**1. Overpayment protection**
+- `BookingPayments::record()` (used by `BookingController::storePayment()`): in `DB::transaction()` the booking row is
+  read again with `lockForUpdate()`, and the amount is checked on that locked row. A **payment** must be > 0 and
+  ≤ still due, and is refused once the booking is paid in full. A **refund** must be ≤ what was received (before,
+  any amount was accepted: a test was paying $315 over the total). Two staff members recording at the same moment:
+  the second waits for the lock, then sees the first payment and is refused if it would go over. The payment, its
+  receipts and `syncPaymentTotals()` (unpaid / partial / paid / refunded, `paid_at`) are saved in the same
+  transaction. If a payment is refused, its uploaded receipt files are deleted. Amounts compare to the cent.
+- **Page**: the amount field has `max` = still due (= received when "Refund sent" is chosen; switched by a small
+  script) and a line "At most $X (still due)". When paid in full: a green **"Paid in full"** badge, the form becomes
+  "Record a refund" (no "Payment received" option) with a note. The payment-status badge everywhere (list, booking
+  page, Excel) now reads "Paid in full" (`Format::badge`).
+- The status values stay `unpaid` / `partial` / `paid` / `refunded` (the brief's `partially_paid` is the existing
+  `partial`, so saved bookings and filters keep working).
+
+**2. Admin discount**
+- **Migration** `2026_12_05_000001_add_admin_discount_to_bookings` (on `bookings`): `admin_discount_type`
+  (`fixed` / `percentage`, enum `AdminDiscountType`), `admin_discount_value` (what was typed: 30 or 5),
+  `admin_discount_amount` (USD taken off, default 0), `admin_discount_reason` (≤ 500), `admin_discounted_by`
+  (users, null on delete), `admin_discounted_at`.
+- **Rules** (`BookingPayments::applyDiscount()`, on the locked row): a percentage is of the **total before discount**
+  (changing 5% to 10% gives 10% of the original, never a discount on the discount), rounded to the cent. A fixed
+  amount is taken as typed. Refused if: ≤ 0; percentage > 100; it takes the whole total or more (cancel the booking
+  instead); the net total would fall **below what was already received** (the message gives the largest discount
+  allowed, or says to refund the difference first); the booking is cancelled; no reason is given. Then `grand_total`
+  = net, `syncPaymentTotals()` runs again ($2,000 with $1,970 received + $30 off → paid, nothing due), and a line
+  goes into the team notes (the history of every change). "Remove discount" puts the total back.
+- **Who**: admins and the super admin (new gate `discount-bookings`, also on the routes
+  `PUT/DELETE admin/bookings/{ref}/discount`). Supervisors and sellers don't see the button.
+- **Page**: in the Payment card, "Total before discount", "Admin discount (5%)", "Net total", received, still due.
+  Below them, a green box with the amount (e.g. "5% of $2,000.00 = $100.00"), the reason and "by <name>, <date>"
+  (the hidden super admin shows as "an administrator"). The button "Add admin discount" / "Edit admin discount"
+  opens a native `<dialog>` with the type (fixed / %), value and reason, plus a **live preview**: discount, new net
+  total, received, still due or "Paid in full". The preview shows the same refusals as the server and disables Save.
+  After a refused save the dialog opens again with the message. "Price at booking" shows the discount line before
+  the net total.
+- **Guest side**: "My bookings" (`ScDataPresenter::booking()['adminDiscount']`, `pages/dashboard.js`) and the booking
+  email (`BookingEmailData`) show a "Special discount / خصم خاص" line. The guest never sees the reason. The voucher
+  shows the net total.
+- **Sales summary report**: the revenue bridge has a new "Admin discounts" line (screen + Excel), so it still adds up
+  to net revenue.
+
+**Words**: `lang/en/admin_payments.php` and `lang/ar/admin_payments.php` (same keys, checked by a test), plus
+`site.account.admin_discount` and `emails.admin_discount` in both languages. The panel itself stays English
+(`SetLocale`); the views use logical sides (`ms-/me-`, `text-start/end`).
+
+**Tests**: `BookingPaymentsTest` (7):
+- payments capped and none once paid in full, and the page shows that;
+- refunds capped;
+- the check runs again on the locked row (a second staff member with the old figures is refused);
+- $30 settles $1,970 of $2,000, shown with its reason and author;
+- percentages on the total before discount, changed and removed;
+- never below what was received, plus every refusal;
+- admins only, and never on a cancelled booking;
+- en / ar keys.
+
+`AdminPanelTest` and `PaymentReceiptTest` now pay the exact remainder and refund only after a payment.
+`AdminBookingTabsTest` now expects the "Paid in full" badge. Full suite: 462 passed. The preview script was also run
+headless.
+
+**Deploy:** the migration, `app/Services/BookingPayments.php`, `app/Enums/AdminDiscountType.php`,
+`app/Models/Booking.php`, `app/Http/Controllers/Admin/BookingController.php`, `routes/admin.php`,
+`app/Providers/AppServiceProvider.php`, `app/Support/Format.php`, `app/Support/ScDataPresenter.php`,
+`app/Mail/BookingEmailData.php`, `app/Reports/SalesSummaryReport.php`, `resources/views/admin/bookings/show.blade.php`,
+`resources/views/admin/reports/sales-summary.blade.php`, `public/assets/js/pages/dashboard.js`,
+`lang/{en,ar}/admin_payments.php`, `lang/{en,ar}/site.php`, `lang/{en,ar}/emails.php`, then `php artisan migrate`,
+`config:clear`, `view:clear`, `route:clear`.

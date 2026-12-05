@@ -60,6 +60,9 @@ Route::middleware('can:manage-content')->group(function () {
     // Restoring a cancelled booking to confirmed: the same people as cancelling
     Route::post('bookings/{booking:reference}/restore', [BookingController::class, 'restore'])->name('bookings.restore')->middleware('can:cancel-bookings');
     Route::delete('bookings/{booking:reference}/payments/{payment}', [BookingController::class, 'destroyPayment'])->name('bookings.payments.destroy');
+    // The admin discount on a booking (step 46): admins only (gate discount-bookings)
+    Route::put('bookings/{booking:reference}/discount', [BookingController::class, 'applyDiscount'])->name('bookings.discount.apply')->middleware('can:discount-bookings');
+    Route::delete('bookings/{booking:reference}/discount', [BookingController::class, 'removeDiscount'])->name('bookings.discount.remove')->middleware('can:discount-bookings');
     Route::patch('bookings/{booking:reference}/seller', [BookingController::class, 'assignSeller'])->name('bookings.seller')->middleware('can:assign-bookings');
 
     // Sailings already back (return date before today), a year at a time; the cruises list keeps the rest

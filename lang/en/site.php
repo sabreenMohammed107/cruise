@@ -378,6 +378,7 @@ return [
         'booking_title' => 'Booking :ref',
         'price' => 'Price',
         'discount' => 'Discount',
+        'admin_discount' => 'Special discount',
         'paid_so_far' => 'Paid so far',
         'cancellation_policy' => 'Cancellation policy',
         'voucher' => 'Voucher',

@@ -6,6 +6,24 @@
   $cruise = $sailing->cruise;
   $quote = $booking->price_snapshot ?? [];
   $cancelled = $booking->status === \App\Enums\BookingStatus::Cancelled;
+  // Payments and the admin discount (step 46): words in lang/{en,ar}/admin_payments.php
+  $pt = fn (string $k, array $r = []) => __("admin_payments.$k", $r);
+  $due = $booking->amountDue();
+  $paidInFull = $booking->isPaidInFull();
+  $percent = $booking->admin_discount_type === \App\Enums\AdminDiscountType::Percentage;
+  // " (5%)" after "Admin discount" for a percentage
+  $discountLabel = $booking->hasAdminDiscount() && $percent ? ' ('.rtrim(rtrim(number_format((float) $booking->admin_discount_value, 2), '0'), '.').'%)' : '';
+  $canDiscount = ! $cancelled && auth()->user()->can('discount-bookings');
+  // Payments are refused once paid in full; refunds stay possible (BookingPayments::record())
+  $refundOnly = $paidInFull && ! $cancelled;
+  // The discount dialog's preview messages (same words as BookingPayments)
+  $discountWords = [
+      'paid' => $pt('discount.preview_paid'),
+      'positive' => $pt('errors.discount_positive'),
+      'percent' => $pt('errors.percent_max'),
+      'whole' => $pt('errors.discount_too_much', ['total' => '__TOTAL__']),
+      'below' => $pt('errors.below_received', ['net' => '__NET__', 'received' => '__RECEIVED__', 'max' => '__MAX__']),
+  ];
 @endphp
 
 @section('title', 'Booking '.$booking->reference)
@@ -147,7 +165,12 @@
             @if ((float) $booking->discount_total)
               <tr class="border-b border-line text-[#12805C]"><td class="py-2">Discount ({{ $quote['promo']['code'] ?? $booking->promoCode?->code }})</td><td></td><td class="text-end font-bold">− {{ Format::money($booking->discount_total) }}</td></tr>
             @endif
-            <tr><td class="pt-3 font-bold text-base">Total @if ((float) $booking->fees_total <= 0)<span class="block text-xs font-semibold text-lagoon-600">Tax included</span>@endif</td><td></td><td class="pt-3 text-end font-display font-bold text-xl text-ocean-800">{{ Format::money($booking->grand_total) }}</td></tr>
+            {{-- Admin discount given after booking (step 46): the total before it, the discount, then the net total --}}
+            @if ($booking->hasAdminDiscount())
+              <tr class="border-b border-line"><td class="py-2 font-bold">{{ $pt('total_before') }}</td><td></td><td class="text-end font-bold">{{ Format::money($booking->totalBeforeAdminDiscount(), 2) }}</td></tr>
+              <tr class="border-b border-line text-[#12805C]" data-admin-discount-line><td class="py-2">{{ $pt('admin_discount') }}{{ $discountLabel }} <span class="block text-xs">{{ $booking->admin_discount_reason }}</span></td><td></td><td class="text-end font-bold">− {{ Format::money($booking->admin_discount_amount, 2) }}</td></tr>
+            @endif
+            <tr><td class="pt-3 font-bold text-base">{{ $booking->hasAdminDiscount() ? $pt('net_total') : $pt('total') }} @if ((float) $booking->fees_total <= 0)<span class="block text-xs font-semibold text-lagoon-600">Tax included</span>@endif</td><td></td><td class="pt-3 text-end font-display font-bold text-xl text-ocean-800">{{ Format::money($booking->grand_total, $booking->hasAdminDiscount() ? 2 : 0) }}</td></tr>
           </tbody>
         </table>
         @if ($booking->inDisplayCurrency())
@@ -189,14 +212,50 @@
 
       <section class="card overflow-hidden">
         <div class="p-5">
-          <h2 class="font-display font-semibold text-lg">Payment</h2>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-display font-semibold text-lg">{{ $pt('title') }}</h2>
+            @if ($paidInFull && ! $cancelled)
+              <span class="tag tag-lagoon inline-flex items-center gap-1" data-paid-in-full><i data-icon="check" class="w-3.5 h-3.5"></i>{{ $pt('paid_in_full') }}</span>
+            @endif
+          </div>
           <dl class="mt-4 grid gap-2 text-sm tabular">
-            <div class="flex justify-between"><dt class="text-muted">Total</dt><dd class="font-bold">{{ Format::money($booking->grand_total, 2) }}</dd></div>
-            <div class="flex justify-between"><dt class="text-muted">Received (net of refunds)</dt><dd class="font-bold">{{ Format::money($booking->amount_paid, 2) }}</dd></div>
+            @if ($booking->hasAdminDiscount())
+              <div class="flex justify-between gap-3"><dt class="text-muted">{{ $pt('total_before') }}</dt><dd class="font-bold">{{ Format::money($booking->totalBeforeAdminDiscount(), 2) }}</dd></div>
+              <div class="flex justify-between gap-3 text-[#12805C]"><dt>{{ $pt('admin_discount') }}{{ $discountLabel }}</dt><dd class="font-bold">− {{ Format::money($booking->admin_discount_amount, 2) }}</dd></div>
+              <div class="flex justify-between gap-3"><dt class="text-muted">{{ $pt('net_total') }}</dt><dd class="font-bold" data-net-total>{{ Format::money($booking->grand_total, 2) }}</dd></div>
+            @else
+              <div class="flex justify-between gap-3"><dt class="text-muted">{{ $pt('total') }}</dt><dd class="font-bold" data-net-total>{{ Format::money($booking->grand_total, 2) }}</dd></div>
+            @endif
+            <div class="flex justify-between gap-3"><dt class="text-muted">{{ $pt('received') }}</dt><dd class="font-bold">{{ Format::money($booking->amount_paid, 2) }}</dd></div>
             @unless ($cancelled)
-              <div class="flex justify-between pt-2 border-t border-line"><dt class="font-bold">Still due</dt><dd class="font-display font-bold text-lg text-ocean-800">{{ Format::money($booking->amountDue(), 2) }}</dd></div>
+              <div class="flex justify-between gap-3 pt-2 border-t border-line"><dt class="font-bold">{{ $pt('still_due') }}</dt><dd class="font-display font-bold text-lg {{ $paidInFull ? 'text-[#12805C]' : 'text-ocean-800' }}" data-still-due>{{ Format::money($due, 2) }}</dd></div>
             @endunless
           </dl>
+
+          {{-- The admin discount (step 46): what, why, who; admins change or remove it (gate discount-bookings) --}}
+          @if ($booking->hasAdminDiscount())
+            <div class="mt-4 rounded-xl border border-[#CDEBDC] bg-[#F3FBF7] p-3 text-xs" data-admin-discount>
+              <p class="font-bold text-[#12805C]">{{ $pt('admin_discount') }}:
+                {{ $percent ? $pt('discount.percent_of', ['value' => trim($discountLabel, ' ()%'), 'base' => Format::money($booking->totalBeforeAdminDiscount(), 2)]).' = ' : '' }}{{ Format::money($booking->admin_discount_amount, 2) }}</p>
+              <p class="mt-1 text-ink break-words">{{ $booking->admin_discount_reason }}</p>
+              <p class="mt-1 text-muted">{{ $pt('discount.by', [
+                  'name' => $booking->adminDiscountedBy ? ($booking->adminDiscountedBy->isSuperAdmin() ? $pt('an_administrator') : $booking->adminDiscountedBy->name) : '—',
+                  'date' => Format::date($booking->admin_discounted_at, 'j M Y, H:i'),
+              ]) }}</p>
+            </div>
+          @endif
+          @if ($canDiscount)
+            <div class="mt-3 flex flex-wrap gap-2">
+              <button type="button" class="btn btn-outline btn-sm" data-discount-open><i data-icon="tag" class="w-4 h-4"></i> {{ $booking->hasAdminDiscount() ? $pt('discount.edit') : $pt('discount.add') }}</button>
+              @if ($booking->hasAdminDiscount())
+                <form method="POST" action="{{ route('admin.bookings.discount.remove', $booking) }}" onsubmit="return confirm(@js($pt('discount.remove_confirm', ['amount' => Format::money($booking->admin_discount_amount, 2), 'base' => Format::money($booking->totalBeforeAdminDiscount(), 2)])))">
+                  @csrf @method('DELETE')
+                  <button class="btn btn-ghost btn-sm text-[#C42F2F]">{{ $pt('discount.remove') }}</button>
+                </form>
+              @endif
+            </div>
+          @endif
+          @error('discount_value')<p class="err show mt-2" data-discount-error>{{ $message }}</p>@enderror
         </div>
 
         @if ($booking->payments->isNotEmpty())
@@ -244,7 +303,11 @@
 
         <form method="POST" action="{{ route('admin.bookings.payments.store', $booking) }}" enctype="multipart/form-data" class="border-t border-line p-5 grid gap-3 bg-page/60">
           @csrf
-          <h3 class="font-bold">Record a payment or refund</h3>
+          <h3 class="font-bold">{{ $refundOnly ? $pt('form_title_refund') : $pt('form_title') }}</h3>
+          @if ($refundOnly)
+            {{-- Paid in full: "Payment received" is gone (BookingPayments::record() refuses it too) --}}
+            <p class="rounded-xl border border-[#CDEBDC] bg-white p-3 text-xs font-semibold text-[#12805C]" role="note" data-paid-in-full-note>{{ $pt('paid_in_full_note') }}</p>
+          @endif
           @if ($cancelled)
             {{-- A guest who pays after the automatic cancellation: the payment alone doesn't bring the booking back --}}
             <p class="rounded-xl border border-sun-600/30 bg-white p-3 text-xs font-semibold text-sun-600" role="note" data-restore-reminder>
@@ -254,10 +317,13 @@
           @endif
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="label" for="type">Type</label>
+              <label class="label" for="type">{{ $pt('type') }}</label>
+              @php($defaultType = old('type', $cancelled || $refundOnly ? 'refund' : 'payment'))
               <select id="type" name="type" class="field !py-2">
-                <option value="payment" @selected(old('type', $cancelled ? 'refund' : 'payment') === 'payment')>Payment received</option>
-                <option value="refund" @selected(old('type', $cancelled ? 'refund' : 'payment') === 'refund')>Refund sent</option>
+                @unless ($refundOnly)
+                  <option value="payment" @selected($defaultType === 'payment')>{{ $pt('type_payment') }}</option>
+                @endunless
+                <option value="refund" @selected($defaultType === 'refund')>{{ $pt('type_refund') }}</option>
               </select>
             </div>
             <div>
@@ -269,14 +335,21 @@
               </select>
             </div>
             <div>
-              <label class="label" for="amount">Amount ($)</label>
-              <input id="amount" name="amount" type="number" step="0.01" min="0.01" class="field !py-2 tabular" value="{{ old('amount', $cancelled ? '' : ($booking->amountDue() ?: '')) }}">
+              <label class="label" for="amount">{{ $pt('amount') }}</label>
+              {{-- max: what is still due for a payment, what was received for a refund (switched by the type below;
+                   checked again on the locked booking, BookingPayments::record()) --}}
+              @php($received = max(0, round((float) $booking->amount_paid, 2)))
+              <input id="amount" name="amount" type="number" step="0.01" min="0.01" class="field !py-2 tabular"
+                     max="{{ $defaultType === 'refund' ? $received : $due }}" data-max-payment="{{ $due }}" data-max-refund="{{ $received }}"
+                     value="{{ old('amount', $defaultType === 'refund' ? '' : ($due ?: '')) }}">
             </div>
             <div>
               <label class="label" for="received_at">Date</label>
               <input id="received_at" name="received_at" type="date" class="field !py-2" value="{{ old('received_at', today()->toDateString()) }}" max="{{ today()->toDateString() }}">
             </div>
           </div>
+          <p class="text-xs font-semibold text-muted -mt-1 tabular" id="amount-limit" data-text-payment="{{ $pt('max_payment', ['amount' => Format::money($due, 2)]) }}" data-text-refund="{{ $pt('max_refund', ['amount' => Format::money($received, 2)]) }}">{{ $defaultType === 'refund' ? $pt('max_refund', ['amount' => Format::money($received, 2)]) : $pt('max_payment', ['amount' => Format::money($due, 2)]) }}</p>
+          @error('amount')<p class="err show" data-amount-error>{{ $message }}</p>@enderror
           <div>
             <label class="label" for="reference">Reference</label>
             <input id="reference" name="reference" class="field !py-2" value="{{ old('reference') }}" placeholder="Transfer or receipt number">
@@ -302,7 +375,7 @@
               @foreach ((array) $messages as $message)<p class="text-xs text-[#C42F2F] mt-1">{{ $message }}</p>@endforeach
             @endforeach
           </div>
-          <button class="btn btn-primary btn-sm">Record</button>
+          <button class="btn btn-primary btn-sm" data-record-payment>{{ $pt('record') }}</button>
         </form>
       </section>
 
@@ -313,8 +386,117 @@
     </aside>
   </div>
 
+  {{-- Admin discount dialog (step 46): type, value, reason, with a live preview of the new net total and what is
+       still due. The server works it out again on the locked booking (BookingPayments::applyDiscount()). --}}
+  @if ($canDiscount)
+    @php($base = $booking->totalBeforeAdminDiscount())
+    @php($discountOpen = $errors->hasAny(['discount_type', 'discount_value', 'discount_reason']))
+    <dialog id="discount-dialog" class="w-[min(92vw,460px)] rounded-2xl p-0 shadow-xl backdrop:bg-ink/40" aria-labelledby="discount-title" @if ($discountOpen) data-open-on-load @endif>
+      <form method="POST" action="{{ route('admin.bookings.discount.apply', $booking) }}" class="p-5 sm:p-6 grid gap-4 text-sm"
+            data-base="{{ $base }}" data-received="{{ round((float) $booking->amount_paid, 2) }}">
+        @csrf @method('PUT')
+        <div class="flex items-start justify-between gap-3">
+          <h2 id="discount-title" class="font-display font-semibold text-lg">{{ $pt('discount.dialog_title') }}</h2>
+          <button type="button" class="text-muted hover:text-ink" data-discount-close aria-label="{{ $pt('discount.cancel') }}"><i data-icon="x" class="w-5 h-5"></i></button>
+        </div>
+        <p class="text-muted -mt-2">{{ $pt('discount.dialog_intro', ['base' => Format::money($base, 2)]) }}</p>
+
+        <fieldset>
+          <legend class="label">{{ $pt('discount.type') }}</legend>
+          @php($oldType = old('discount_type', $booking->admin_discount_type?->value ?? 'fixed'))
+          <div class="grid grid-cols-2 gap-2">
+            @foreach (['fixed', 'percentage'] as $type)
+              <label class="flex items-center gap-2 rounded-xl border border-line px-3 py-2 cursor-pointer has-[:checked]:border-ocean-600 has-[:checked]:bg-ocean-50">
+                <input type="radio" name="discount_type" value="{{ $type }}" @checked($oldType === $type)> <span class="font-semibold">{{ $pt("discount.$type") }}</span>
+              </label>
+            @endforeach
+          </div>
+          @error('discount_type')<p class="err show">{{ $message }}</p>@enderror
+        </fieldset>
+
+        <div>
+          <label class="label" for="discount_value">{{ $pt('discount.value') }}</label>
+          <input id="discount_value" name="discount_value" type="number" step="0.01" min="0.01" required class="field !py-2 tabular"
+                 value="{{ old('discount_value', $booking->hasAdminDiscount() ? rtrim(rtrim(number_format((float) $booking->admin_discount_value, 2, '.', ''), '0'), '.') : '') }}">
+          @error('discount_value')<p class="err show">{{ $message }}</p>@enderror
+        </div>
+
+        <div>
+          <label class="label" for="discount_reason">{{ $pt('discount.reason') }}</label>
+          <textarea id="discount_reason" name="discount_reason" rows="2" maxlength="500" required class="field" placeholder="{{ $pt('discount.reason_placeholder') }}">{{ old('discount_reason', $booking->admin_discount_reason) }}</textarea>
+          @error('discount_reason')<p class="err show">{{ $message }}</p>@enderror
+        </div>
+
+        <div class="rounded-xl border border-line bg-page/60 p-3 tabular" data-discount-preview aria-live="polite">
+          <p class="text-xs font-bold text-muted mb-2">{{ $pt('discount.preview') }}</p>
+          <dl class="grid gap-1.5">
+            <div class="flex justify-between gap-3"><dt class="text-muted">{{ $pt('total_before') }}</dt><dd class="font-bold">{{ Format::money($base, 2) }}</dd></div>
+            <div class="flex justify-between gap-3 text-[#12805C]"><dt>{{ $pt('discount.preview_discount') }}</dt><dd class="font-bold" data-preview-discount>—</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-muted">{{ $pt('discount.preview_net') }}</dt><dd class="font-bold" data-preview-net>—</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-muted">{{ $pt('received') }}</dt><dd class="font-bold">{{ Format::money($booking->amount_paid, 2) }}</dd></div>
+            <div class="flex justify-between gap-3 pt-1.5 border-t border-line"><dt class="font-bold">{{ $pt('discount.preview_due') }}</dt><dd class="font-display font-bold text-base text-ocean-800" data-preview-due>—</dd></div>
+          </dl>
+          <p class="mt-2 text-xs font-semibold text-[#C42F2F]" data-preview-error hidden></p>
+          @if ((float) $booking->amount_paid > 0)
+            <p class="mt-2 text-xs text-muted">{{ $pt('discount.received_note', ['amount' => Format::money($booking->amount_paid, 2)]) }}</p>
+          @endif
+        </div>
+
+        <div class="flex flex-wrap justify-end gap-2">
+          <button type="button" class="btn btn-ghost btn-sm" data-discount-close>{{ $pt('discount.cancel') }}</button>
+          <button class="btn btn-primary btn-sm" data-discount-save>{{ $pt('discount.save') }}</button>
+        </div>
+      </form>
+    </dialog>
+  @endif
+
   @push('scripts')
     <script>
+      // Payment form: the amount's limit follows the type (payment: still due; refund: received)
+      (function () {
+        var type = document.getElementById('type'), amount = document.getElementById('amount'), hint = document.getElementById('amount-limit');
+        if (!type || !amount) return;
+        type.addEventListener('change', function () {
+          var refund = this.value === 'refund';
+          amount.max = refund ? amount.dataset.maxRefund : amount.dataset.maxPayment;
+          if (hint) hint.textContent = refund ? hint.dataset.textRefund : hint.dataset.textPayment;
+          if (!refund && !amount.value && +amount.dataset.maxPayment > 0) amount.value = amount.dataset.maxPayment;
+        });
+      })();
+
+      // Admin discount dialog (step 46): open / close, and the live preview (same sums as BookingPayments)
+      (function () {
+        var dialog = document.getElementById('discount-dialog');
+        if (!dialog) return;
+        var form = dialog.querySelector('form'), base = +form.dataset.base, received = +form.dataset.received;
+        var value = form.querySelector('#discount_value'), out = function (k) { return form.querySelector('[data-preview-' + k + ']'); };
+        var T = @json($discountWords);
+        var cents = function (n) { return Math.round(n * 100) / 100; };
+        var money = function (n) { return '$' + cents(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+        var update = function () {
+          var percent = (form.querySelector('[name=discount_type]:checked') || {}).value === 'percentage';
+          var v = parseFloat(value.value);
+          value.max = percent ? 100 : '';
+          var amount = isNaN(v) ? 0 : cents(percent ? base * v / 100 : v), net = cents(base - amount), error = '';
+          if (!isNaN(v) && v <= 0) error = T.positive;
+          else if (percent && v > 100) error = T.percent;
+          else if (amount >= base) error = T.whole.replace('__TOTAL__', money(base));
+          else if (net < received) error = T.below.replace('__NET__', money(net)).replace('__RECEIVED__', money(received)).replace('__MAX__', money(base - received));
+          out('discount').textContent = amount > 0 ? '− ' + money(amount) : '—';
+          out('net').textContent = amount > 0 && !error ? money(net) : '—';
+          var due = cents(net - received);
+          out('due').textContent = amount > 0 && !error ? (due <= 0 ? T.paid + ' · ' + money(0) : money(due)) : '—';
+          out('error').textContent = error; out('error').hidden = !error;
+          form.querySelector('[data-discount-save]').disabled = !!error || !(amount > 0);
+        };
+        form.addEventListener('input', update);
+        form.addEventListener('change', update);
+        document.querySelectorAll('[data-discount-open]').forEach(function (b) { b.addEventListener('click', function () { update(); dialog.showModal(); value.focus(); }); });
+        dialog.querySelectorAll('[data-discount-close]').forEach(function (b) { b.addEventListener('click', function () { dialog.close(); }); });
+        update();
+        if (dialog.hasAttribute('data-open-on-load')) dialog.showModal();
+      })();
+
       // Receipts: list the chosen files, and refuse too many / too large before uploading (the server checks again)
       (function () {
         var input = document.getElementById('receipts'), list = document.getElementById('receipts-chosen');

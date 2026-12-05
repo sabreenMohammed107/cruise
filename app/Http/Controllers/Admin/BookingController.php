@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\AdminDiscountType;
 use App\Enums\BookingStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
@@ -13,6 +14,7 @@ use App\Models\Booking;
 use App\Models\Payment;
 use App\Models\PaymentReceipt;
 use App\Models\User;
+use App\Services\BookingPayments;
 use App\Services\BookingService;
 use App\Services\StaffNotifier;
 use App\Support\MediaLibrary;
@@ -113,7 +115,7 @@ class BookingController extends Controller
     {
         $this->visible($booking);
         Gate::authorize('view-booking', $booking);
-        $booking->load(['sailing.cruise.ship', 'cabinCategory', 'cabins.cabinCategory', 'cabins.travellers', 'travellers', 'payments.recordedBy', 'payments.receipts', 'promoCode', 'user', 'seller', 'agent', 'agentTier']);
+        $booking->load(['sailing.cruise.ship', 'cabinCategory', 'cabins.cabinCategory', 'cabins.travellers', 'travellers', 'payments.recordedBy', 'payments.receipts', 'adminDiscountedBy', 'promoCode', 'user', 'seller', 'agent', 'agentTier']);
 
         return view('admin.bookings.show', [
             'booking' => $booking,
@@ -226,7 +228,7 @@ class BookingController extends Controller
             : "Booking {$booking->reference} is no longer assigned to a seller.");
     }
 
-    public function storePayment(Request $request, Booking $booking): RedirectResponse
+    public function storePayment(Request $request, Booking $booking, BookingPayments $payments): RedirectResponse
     {
         $this->visible($booking);
         Gate::authorize('view-booking', $booking);
@@ -241,6 +243,7 @@ class BookingController extends Controller
             'receipts' => ['nullable', 'array', 'max:'.PaymentReceipt::MAX_FILES],
             'receipts.*' => ['file', 'mimes:'.implode(',', PaymentReceipt::TYPES), 'max:'.intdiv(PaymentReceipt::maxBytes(), 1024)],
         ], [
+            'amount.min' => __('admin_payments.errors.amount_positive'),
             'receipts.max' => 'Attach at most '.PaymentReceipt::MAX_FILES.' receipts at a time.',
             'receipts.*.mimes' => 'Receipt :position must be a photo (JPG, PNG, WebP) or a PDF.',
             // "uploaded": PHP refused it before Laravel saw it, almost always because of its size
@@ -256,20 +259,15 @@ class BookingController extends Controller
                 $stored[] = PaymentReceipt::store($file, $booking);
             }
 
-            DB::transaction(function () use ($booking, $data, $request, $stored) {
-                $payment = $booking->payments()->create($data + [
-                    'currency' => $booking->currency,
-                    'recorded_by' => $request->user()->id,
-                ]);
-                $payment->receipts()->createMany($stored);
-            });
+            // Locked, checked again on the locked booking (at most what is still due / received), totals and status
+            // updated: step 46. Over the limit → a ValidationException on "amount", the files go below
+            $payments->record($booking, $data, $request->user(), $stored);
         } catch (Throwable $e) {
             foreach ($stored as $receipt) {
                 Storage::disk(PaymentReceipt::DISK)->delete($receipt['path']);
             }
             throw $e;
         }
-        $booking->syncPaymentTotals();
 
         $what = $data['type'] === PaymentType::Refund->value ? 'Refund' : 'Payment';
         $with = match (count($stored)) {
@@ -284,6 +282,53 @@ class BookingController extends Controller
             : '';
 
         return back()->with('status', "{$what} of ".config('cruise.currency_symbol').number_format($data['amount'], 2).' recorded'.$with.$still);
+    }
+
+    /**
+     * Give or change the booking's admin discount (step 46): a fixed USD amount or a percent of the total before
+     * it, with a reason. Admins only (gate discount-bookings, also on the route). The limits are checked on the locked
+     * booking in BookingPayments::applyDiscount().
+     */
+    public function applyDiscount(Request $request, Booking $booking, BookingPayments $payments): RedirectResponse
+    {
+        $this->visible($booking);
+        Gate::authorize('discount-bookings');
+        $data = $request->validate([
+            'discount_type' => ['required', Rule::enum(AdminDiscountType::class)],
+            'discount_value' => ['required', 'numeric', 'gt:0', 'max:1000000', Rule::when($request->input('discount_type') === AdminDiscountType::Percentage->value, ['max:100'])],
+            'discount_reason' => ['required', 'string', 'max:500'],
+        ], [
+            'discount_value.gt' => __('admin_payments.errors.discount_positive'),
+            'discount_value.max' => $request->input('discount_type') === AdminDiscountType::Percentage->value
+                ? __('admin_payments.errors.percent_max')
+                : __('validation.max.numeric', ['attribute' => __('admin_payments.discount.value'), 'max' => '1,000,000']),
+            'discount_reason.required' => __('admin_payments.errors.reason_required'),
+        ], [
+            'discount_type' => __('admin_payments.discount.type'),
+            'discount_value' => __('admin_payments.discount.value'),
+            'discount_reason' => __('admin_payments.discount.reason'),
+        ]);
+
+        $had = $booking->hasAdminDiscount();
+        $payments->applyDiscount($booking, AdminDiscountType::from($data['discount_type']), (float) $data['discount_value'], trim($data['discount_reason']), $request->user());
+
+        return redirect()->route('admin.bookings.show', $booking)->with('status', __($had ? 'admin_payments.discount.updated' : 'admin_payments.discount.saved', [
+            'amount' => config('cruise.currency_symbol').number_format((float) $booking->admin_discount_amount, 2),
+            'net' => config('cruise.currency_symbol').number_format((float) $booking->grand_total, 2),
+            'due' => config('cruise.currency_symbol').number_format($booking->amountDue(), 2),
+        ]));
+    }
+
+    /** Take the admin discount off (step 46): same people as giving it. */
+    public function removeDiscount(Request $request, Booking $booking, BookingPayments $payments): RedirectResponse
+    {
+        $this->visible($booking);
+        Gate::authorize('discount-bookings');
+        $payments->removeDiscount($booking, $request->user());
+
+        return redirect()->route('admin.bookings.show', $booking)->with('status', __('admin_payments.discount.removed', [
+            'net' => config('cruise.currency_symbol').number_format((float) $booking->grand_total, 2),
+        ]));
     }
 
     /**

@@ -87,7 +87,9 @@ document.addEventListener('sc:ready', () => {
     const discounts = [
       ...SC.agentDiscount(q.agent, money).map((a) => ({ label: a.name, amount: a.amount })),
       ...(q.offers || []).map((o) => ({ label: SC.t('booking.offer', { name: (SC.lang() === 'ar' && o.nameAr) || o.name }), amount: o.discount })),
-      ...(q.discount ? [{ label: (q.promo && q.promo.code) ? SC.t('booking.discount', { code: q.promo.code }) : t('discount'), amount: q.discount }] : [])
+      ...(q.discount ? [{ label: (q.promo && q.promo.code) ? SC.t('booking.discount', { code: q.promo.code }) : t('discount'), amount: q.discount }] : []),
+      // Given by the team after booking (step 46): not in the saved price, so the net total comes down by it
+      ...(q.adminDiscount > 0 ? [{ label: t('admin_discount'), amount: q.adminDiscount }] : [])
     ];
     const subtotal = (q.agent ? q.agent.publicFare : q.fare) + (q.fees || 0);
     return `<dl class="grid gap-1.5 text-sm tabular">
@@ -96,14 +98,14 @@ document.addEventListener('sc:ready', () => {
         ${discounts.length ? line(SC.t('ui.details.charges_subtotal'), money(subtotal), 'pt-2 mt-1 border-t border-line font-bold') : ''}
         ${discounts.map((d) => line(SC.esc(d.label), `− ${money(d.amount)}`, 'text-[#12805C]')).join('')}
         ${discounts.length ? line(SC.t('ui.details.offers_saving'), `− ${money(discounts.reduce((s, d) => s + d.amount, 0))}`, 'text-[#12805C] font-bold') : ''}
-        ${line(`${SC.t('ui.details.net_total')}<span class="block text-xs font-semibold text-lagoon-600">${SC.t('ui.details.tax_included')}</span>`, money(q.total), 'pt-2 mt-1 border-t border-line font-bold text-base')}
+        ${line(`${SC.t('ui.details.net_total')}<span class="block text-xs font-semibold text-lagoon-600">${SC.t('ui.details.tax_included')}</span>`, money(q.total - (q.adminDiscount || 0)), 'pt-2 mt-1 border-t border-line font-bold text-base')}
       </dl>`;
   };
 
   /* Booking detail modal */
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-booking]'); if (!btn) return;
-    const b = bookings.find((x) => x.ref === btn.dataset.booking); const cab = SC.getCabin(b.cabinId); const q = b.quote;
+    const b = bookings.find((x) => x.ref === btn.dataset.booking); const cab = SC.getCabin(b.cabinId); const q = { ...b.quote, adminDiscount: b.adminDiscount || 0 };
     const several = roomsOf(b).length > 1; const money = bookedMoney(b);
     const body = SC.ensureModal('booking-modal', { title: t('booking_title', { ref: b.ref }), width: '720px' });
     body.innerHTML = `

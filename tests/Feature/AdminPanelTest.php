@@ -120,13 +120,14 @@ class AdminPanelTest extends TestCase
     public function test_recording_payments_updates_the_booking(): void
     {
         $this->actingAs($this->admin(), 'admin');
-        $booking = Booking::where('reference', 'SC2611-K4P2Q')->firstOrFail(); // $4,155 due
+        $booking = Booking::where('reference', 'SC2611-K4P2Q')->firstOrFail(); // nothing paid yet
 
         $this->post("/admin/bookings/{$booking->reference}/payments", ['type' => 'payment', 'method' => 'bank_transfer', 'amount' => 1000, 'received_at' => today()->toDateString()])
             ->assertSessionHasNoErrors();
         $this->assertSame(PaymentStatus::Partial, $booking->fresh()->payment_status);
 
-        $this->post("/admin/bookings/{$booking->reference}/payments", ['type' => 'payment', 'method' => 'cash', 'amount' => 3155, 'received_at' => today()->toDateString()]);
+        // The rest, exactly what is still due (more is refused since step 46)
+        $this->post("/admin/bookings/{$booking->reference}/payments", ['type' => 'payment', 'method' => 'cash', 'amount' => $booking->fresh()->amountDue(), 'received_at' => today()->toDateString()])->assertSessionHasNoErrors();
         $booking->refresh();
         $this->assertSame(PaymentStatus::Paid, $booking->payment_status);
         $this->assertSame(0.0, $booking->amountDue());

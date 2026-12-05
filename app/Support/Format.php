@@ -49,7 +49,7 @@ final class Format
             BookingStatus::Cancelled => ['tag-sun', 'Cancelled'],
             PaymentStatus::Unpaid => ['tag-sun', 'Unpaid'],
             PaymentStatus::Partial => ['tag-sun', 'Part paid'],
-            PaymentStatus::Paid => ['tag-lagoon', 'Paid'],
+            PaymentStatus::Paid => ['tag-lagoon', __('admin_payments.paid_in_full')], // step 46
             PaymentStatus::Refunded => ['tag-ocean', 'Refunded'],
             SailingStatus::Open => ['tag-lagoon', 'Open'],
             SailingStatus::Closed => ['tag-ocean', 'Closed'],

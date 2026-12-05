@@ -7,7 +7,7 @@
   $chg = fn (string $k) => $p ? SalesSummaryReport::change($c[$k], $p[$k]) : null;
   $prevMoney = fn (string $k) => $p ? Format::money($p[$k]) : null;
   $prevNum = fn (string $k) => $p ? number_format($p[$k]) : null;
-  $bridgeGap = round($c['revenue'] - ($c['public_fare'] - $c['agent_discount'] + $c['fees'] - $c['promo'] - $c['offers']), 2);
+  $bridgeGap = round($c['revenue'] - ($c['public_fare'] - $c['agent_discount'] + $c['fees'] - $c['promo'] - $c['offers'] - ($c['admin_discount'] ?? 0)), 2);
   $chRevenue = max(1, $c['revenue']);
 @endphp
 
@@ -52,6 +52,8 @@
           ['Fees and port taxes', $c['fees'], ''],
           ['Promo codes', -$c['promo'], ''],
           ['Offers', -$c['offers'], 'Time-limited offers'],
+          // Given in the panel after booking (step 46)
+          ['Admin discounts', -($c['admin_discount'] ?? 0), 'Manual discounts given on bookings after they were made'],
       ] as [$label, $amount, $title])
         <div class="flex justify-between gap-4 py-2" @if ($title) title="{{ $title }}" @endif>
           <dt class="{{ $amount < 0 ? 'text-muted' : '' }}">{{ $amount < 0 ? '−' : '+' }} {{ $label }}</dt>
