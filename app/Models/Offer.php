@@ -146,6 +146,16 @@ class Offer extends Model
         return ($this->min_age === null || $years >= $this->min_age) && ($this->max_age === null || $years <= $this->max_age);
     }
 
+    /**
+     * A children's offer (step 45): an age offer whose ages are all under the adult age, e.g. "children under 12 free"
+     * (2–11). Only guests booked as children get it, never an adult (PricingService::selectOffers()), and the screens
+     * list it as waiting only for a cabin with a child (SC.childOffer in core.js).
+     */
+    public function isForChildren(int $adultMinYears): bool
+    {
+        return $this->target === OfferTarget::Age && $this->max_age !== null && $this->max_age < $adultMinYears;
+    }
+
     /** Age offers: the guest's place among the paying guests of the cabin (1-based, adults first, then children). */
     public function fitsPosition(int $position): bool
     {

@@ -375,8 +375,9 @@
         if (!t.dob || !/^\d{4}-\d{2}-\d{2}$/.test(t.dob)) continue;
         const years = SC.ageAt(t.dob, sailing.departure).years;
         // Every age offer the guest fits (the same position repeated); minPosition 3 = only the 3rd guest and later
+        // A children's offer never goes to an adult (step 45), whatever date of birth was typed
         orderOffers(ageOffers.filter((x) => (x.minAge == null || years >= x.minAge) && (x.maxAge == null || years <= x.maxAge)
-          && (x.minPosition == null || position >= x.minPosition) && fitsNationalities(x, [t.nationality])))
+          && (x.minPosition == null || position >= x.minPosition) && !(band === 'adult' && SC.childOffer(x)) && fitsNationalities(x, [t.nationality])))
           .forEach((o) => { age.push(o); agePositions.push(position); });
       }
       const of = (target) => orderOffers(whole.filter((o) => o.target === target));
@@ -494,6 +495,10 @@
   };
   // Offers of a sailing that wait for the travellers (age or nationality): shown as a note until they are entered
   SC.ageOffers = (sailing) => (sailing.offers || []).filter((o) => o.target === 'age' || o.nationalities);
+  /* Step 45: a children's offer = an age offer whose ages are all under the adult age (SC_DATA.ageBands.adult.minYears,
+     18), e.g. "children under 12 free" (2–11). Only a child can get it (Offer::isForChildren()): never an adult, and
+     it is not listed as waiting for a cabin without children. */
+  SC.childOffer = (o) => o.target === 'age' && o.maxAge != null && o.maxAge < (((D.ageBands || {}).adult || {}).minYears || 18);
   /* Several cabins in one booking (step 15; PricingService::quoteBooking): every cabin priced on its own
      (tiers, tax included), then the offers, then the promo once on what is left. rooms = [{ cabinId, guests, travellers? }, …] */
   SC.quoteRooms = ({ cruise, sailing, rooms, promoCode }) => {
@@ -829,11 +834,19 @@
     const used = q.offers || [];
     const usedIds = new Set(used.map((o) => o.id));
     const byId = new Map((sailing.offers || []).map((o) => [o.id, o]));
-    // An offer from the 3rd guest on only waits for a cabin with that many paying guests (a room without its guests
-    // counts as big enough)
+    // An offer from the 3rd guest on only waits for a cabin with that many paying guests; a children's offer
+    // (SC.childOffer, step 45) only for a cabin with at least one child: 3 adults never show "children under 12
+    // free". Children come after the adults, so the last child is at place `paying`. A room without its guests
+    // counts as big enough, with children.
     const paying = (r) => (r.guests ? (r.guests.adult || 0) + (r.guests.child || 0) : Infinity);
-    const waiting = pending ? SC.ageOffers(sailing).filter((o) => !usedIds.has(o.id) && ((!o.cabins && o.minPosition == null) || rooms.some((r) => (!o.cabins || o.cabins.includes(r.cabinId))
-      && (o.minPosition == null || paying(r) >= o.minPosition)))) : [];
+    const children = (r) => (r.guests ? r.guests.child || 0 : Infinity);
+    const waiting = pending ? SC.ageOffers(sailing).filter((o) => {
+      if (usedIds.has(o.id)) return false;
+      const kids = SC.childOffer(o);
+      if (!o.cabins && o.minPosition == null && !kids) return true;
+      return rooms.some((r) => (!o.cabins || o.cabins.includes(r.cabinId))
+        && (o.minPosition == null || paying(r) >= o.minPosition) && (!kids || children(r) > 0));
+    }) : [];
     if (!used.length && !lead.length && !extras.length && !waiting.length) return '';
 
     // What a waiting offer gives, e.g. "خصم 50% · للأعمار 0–11"

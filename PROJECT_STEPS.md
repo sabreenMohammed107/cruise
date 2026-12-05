@@ -2598,3 +2598,34 @@ Agents: it lists the agents' emails and phones).
 `resources/views/admin/reports/partials/agents-filters.blade.php`, `resources/views/admin/reports/partials/filters.blade.php`,
 `resources/views/admin/reports/show.blade.php`, `lang/en/admin_reports.php`, `lang/ar/admin_reports.php`, then
 `php artisan view:clear` (and `config:clear` if config is cached).
+
+### Step 45: "Children under 12 free" only when the booking has children (2026-12-05)
+
+Bug: on the cruise page, 3 adults and no child showed the offer **"الأطفال أصغر من 12 عام مجانًا"** in the trip
+summary ("رحلتك" / "Your sailing"), in the green discounts box next to "إجمالي التوفير" / "إجمالي الخصومات". On the
+live site that offer is an **age offer, 2–11, "3rd guest and later only"** (step 38), on balcony / junior / suite.
+The box listed an age offer as *waiting for the travellers* whenever a cabin had enough paying guests (3 adults = 3),
+without asking whether any of them is a child. And if an adult's date of birth was typed as a child's, the browser
+summary really took the discount off (the server already refused such a date for an adult band).
+
+**Rule now — a children's offer** = an age offer whose ages are all under the adult age (`max_age` below
+`ageBands.adult.minYears`, 18), e.g. 2–11:
+
+- **Summary (`SC.ui.offersBox`, `core.js`)**: listed as waiting only for a cabin of its cabin types that has at least
+  one child (`guests.child > 0`) and, with "3rd guest and later", at least that many paying guests (children come
+  after the adults, so the last child is at that place). 3 adults, 2 adults, 2 adults + infant → hidden; 2 adults +
+  1 child, 1 adult + 2 children → shown; 1 adult + 1 child → hidden (the child is the 2nd guest). Several cabins:
+  shown only if one eligible cabin has a child. The page re-renders the summary on every counter click, so it
+  appears / disappears at once. Waiting offers never counted in the savings; the applied ones and the total are
+  unchanged.
+- **Pricing (`SC.selectOffers` and `PricingService::selectOffers()`)**: a children's offer never applies to a guest
+  booked as an adult, whatever date of birth is sent. New `SC.childOffer(o)`, `Offer::isForChildren($adultMinYears)`,
+  `PricingService::adultMinYears()` (adult age band, 18 by default). Other age offers (e.g. seniors 60+) unchanged.
+- No new words: the box uses the existing keys in `lang/{en,ar}/ui.php`, so Arabic and English behave the same.
+- **Tests**: `OffersTest::test_a_childrens_offer_never_applies_without_children` (3 adults → nothing off, offer not
+  counted; an adult with a child's date of birth → nothing; 2 adults + 1 child → 1680 → 100). Full suite: 455 passed.
+  The summary was also run headless on the live offers (sailing 08-DEC-2026-4N, balcony): the cases above, before and
+  after the fix.
+
+**Deploy:** `public/assets/js/core.js`, `app/Models/Offer.php`, `app/Services/PricingService.php` (no migration;
+`@asset` versions `core.js` by its file time, so browsers load the new one).

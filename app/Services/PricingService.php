@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\OfferTarget;
 use App\Enums\PromoType;
 use App\Enums\TravellerBand;
+use App\Models\AgeBand;
 use App\Models\Cruise;
 use App\Models\Offer;
 use App\Models\PromoCode;
@@ -281,7 +282,8 @@ class PricingService
      *   second   every fitting offer, per cabin with two paying guests or more
      *   age      every fitting offer, per paying guest (adults, then children) with a date of birth, whose age on the
      *            departure date is in range, whose own nationality fits and whose place is at least the offer's
-     *            min_guest_position (e.g. 3: a child with 2 adults, not with 1); infants are free, so they get none
+     *            min_guest_position (e.g. 3: a child with 2 adults, not with 1); infants are free, so they get none;
+     *            a children's offer (all its ages under the adult age, Offer::isForChildren()) never goes to an adult
      *
      * Nationalities and ages come from the travellers: without them (before the travellers step) those offers wait.
      *
@@ -325,6 +327,7 @@ class PricingService
             $ageOffers = $here->where('target', OfferTarget::Age);
             if ($ageOffers->isNotEmpty()) {
                 $departure ??= $cabin['price']->sailing->departure_date;
+                $adultMinYears ??= self::adultMinYears();
                 $position = 0;
                 foreach (['adult', 'child'] as $band) {
                     for ($n = 1; $n <= (int) ($cabin['guests'][$band] ?? 0); $n++) {
@@ -334,7 +337,9 @@ class PricingService
                             continue;
                         }
                         $years = self::yearsOn($t['dob'], $departure);
-                        $fits = $ageOffers->filter(fn (Offer $o) => $o->fitsAge($years) && $o->fitsPosition($position) && $o->fitsNationalities([$t['nationality'] ?? null]));
+                        // A children's offer never goes to an adult (step 45), whatever date of birth was sent
+                        $fits = $ageOffers->filter(fn (Offer $o) => $o->fitsAge($years) && $o->fitsPosition($position)
+                            && ! ($band === 'adult' && $o->isForChildren($adultMinYears)) && $o->fitsNationalities([$t['nationality'] ?? null]));
                         foreach ($ordered($fits) as $offer) {
                             $age[] = $offer;
                             $agePositions[] = $position;
@@ -489,6 +494,14 @@ class PricingService
         $months = ($on->year - $born->year) * 12 + ($on->month - $born->month) - ($on->day < $born->day ? 1 : 0);
 
         return (int) floor($months / 12);
+    }
+
+    /** The adult age band's lowest age in years (Admin → Age bands; 18), as SC_DATA.ageBands.adult.minYears. */
+    public static function adultMinYears(): int
+    {
+        $months = AgeBand::where('key', TravellerBand::Adult->value)->value('min_months');
+
+        return $months === null ? 18 : intdiv((int) $months, 12);
     }
 
     /** To the cent, rounding halves up — the same float steps as cents() in core.js, so both give the same amount. */

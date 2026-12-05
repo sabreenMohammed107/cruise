@@ -246,6 +246,37 @@ class OffersTest extends TestCase
         $this->assertSame('3540.00', $this->book(['contact' => ['email' => 'any@example.com'], 'guests' => ['adult' => 1, 'child' => 1], 'travellers' => ['adult-2' => null]])->offer_discount_total);
     }
 
+    public function test_a_childrens_offer_never_applies_without_children(): void
+    {
+        // Step 45: "children under 12 free" as on the live site (2–11, 3rd guest and later), with a seniors offer
+        $kids = $this->offer(['name' => 'Kids under 12 free', 'target' => 'age', 'min_age' => 2, 'max_age' => 11, 'min_guest_position' => 3,
+            'type' => 'fixed_price', 'value' => 100]);
+        $seniors = $this->offer(['name' => 'Seniors', 'target' => 'age', 'min_age' => 60, 'value' => 30]);
+        $this->assertTrue($kids->isForChildren(18));
+        $this->assertFalse($seniors->isForChildren(18));
+        $this->assertFalse((new Offer(['target' => 'age', 'min_age' => 2, 'max_age' => 18]))->isForChildren(18));
+        $this->assertFalse((new Offer(['target' => 'fare']))->isForChildren(18));
+        $this->assertSame(18, \App\Services\PricingService::adultMinYears());
+
+        // 3 adults, no child: nothing off, at the 3rd-guest place too (double 7280 + 3rd guest 1680)
+        $adults = $this->book(['guests' => ['adult' => 3, 'child' => 0], 'travellers' => ['child-1' => null,
+            'adult-3' => ['first' => 'Omar', 'last' => 'Alqahtani', 'dob' => '1995-09-09', 'gender' => 'Male', 'nationality' => 'Saudi Arabia']]]);
+        $this->assertEquals([0, 8960], [(float) $adults->offer_discount_total, (float) $adults->grand_total]);
+        $this->assertSame([], $adults->price_snapshot['offers']);
+        $this->assertSame(0, $kids->fresh()->used_count);
+
+        // An adult guest whose date of birth reaches the pricing as a child's still never gets it
+        $pricing = app(\App\Services\PricingService::class);
+        $travellers = ['adult-1' => ['dob' => '1991-03-02'], 'adult-2' => ['dob' => '1988-07-19'], 'adult-3' => ['dob' => '2018-05-01']];
+        $quote = $pricing->quoteBooking([['price' => $this->cabinPrice('balcony'), 'guests' => ['adult' => 3], 'travellers' => $travellers]], null, Offer::all());
+        $this->assertSame([], $quote['offers']);
+
+        // Add a child (2 adults + 1 child): the child gets it at once (1680 → 100)
+        $family = $this->book(['contact' => ['email' => 'family@example.com']]);
+        $this->assertSame(['1580.00', '7380.00'], [$family->offer_discount_total, $family->grand_total]);
+        $this->assertSame([$kids->id], array_column($family->price_snapshot['offers'], 'id'));
+    }
+
     public function test_the_2nd_guest_offer_applies_even_when_the_single_costs_more_than_the_double(): void
     {
         // Single 7500 above the double 7280: the 2nd guest still gets $50 off their share (7280 ÷ 2)
