@@ -48,6 +48,11 @@ class Port extends Model
                 foreach (['departure_port', 'arrival_port'] as $column) {
                     Cruise::withTrashed()->where($column, $port->getOriginal('name_en'))->update([$column => $port->name_en]);
                 }
+                // So are the departure ports of offers (few rows: read and saved one by one)
+                Offer::whereNotNull('departure_ports')->get()
+                    ->filter(fn (Offer $o) => in_array($port->getOriginal('name_en'), $o->departure_ports ?? [], true))
+                    ->each(fn (Offer $o) => $o->update(['departure_ports' => array_values(array_unique(array_map(
+                        fn (string $p) => $p === $port->getOriginal('name_en') ? $port->name_en : $p, $o->departure_ports)))]));
             }
         });
     }

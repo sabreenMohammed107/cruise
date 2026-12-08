@@ -555,6 +555,105 @@ class OffersTest extends TestCase
         $this->assertNull(Offer::where('name', 'Any length')->sole()->cruise_nights);
     }
 
+    public function test_the_departure_port_condition_limits_the_offer_to_cruises_from_those_ports(): void
+    {
+        // RSD-261213 departs from Jeddah; "Winter Escape from Yanbu" from Yanbu
+        Offer::query()->delete();
+        $this->assertSame('Jeddah', $this->sailing()->cruise->departure_port);
+        $yanbu = $this->offer(['name' => 'Yanbu deal', 'cruise_id' => null, 'departure_ports' => ['Yanbu']]);
+        $jeddah = $this->offer(['name' => 'Jeddah deal', 'cruise_id' => null, 'departure_ports' => ['Jeddah']]);
+
+        $this->assertFalse($yanbu->covers($this->sailing()));
+        $this->assertTrue($jeddah->covers($this->sailing()));
+        $this->assertTrue($this->offer(['name' => 'Both', 'departure_ports' => ['Jeddah', 'Yanbu']])->covers($this->sailing()));
+        $this->assertTrue($this->offer(['name' => 'Any port'])->covers($this->sailing()));
+        $this->assertTrue((new Offer)->fitsPort(null)); // no condition: every port
+        $this->assertFalse($yanbu->fitsPort(null));
+        Offer::whereIn('name', ['Both', 'Any port'])->delete();
+
+        // Together with the other conditions: a port that fits but a length that doesn't
+        $this->assertFalse($this->offer(['name' => 'Jeddah 4 nights', 'cruise_id' => null, 'departure_ports' => ['Jeddah'], 'cruise_nights' => [4]])->covers($this->sailing()));
+        Offer::where('name', 'Jeddah 4 nights')->delete();
+
+        // The booking gets only the Jeddah offer: 10% of 8960
+        $booking = $this->book();
+        $this->assertSame(['896.00', '8064.00'], [$booking->offer_discount_total, $booking->grand_total]);
+        $this->assertSame(['Jeddah deal'], array_column($booking->price_snapshot['offers'], 'name'));
+
+        // Each sailing publishes only the offer of its cruise's departure port
+        $cruises = collect(app(ScDataPresenter::class)->make()['cruises']);
+        $this->assertTrue($cruises->contains('departurePort', 'Yanbu'));
+        foreach ($cruises as $cruise) {
+            $expected = match ($cruise['departurePort']) { 'Jeddah' => [$jeddah->id], 'Yanbu' => [$yanbu->id], default => [] };
+            foreach ($cruise['sailings'] as $sailing) {
+                $this->assertSame($expected, array_column($sailing['offers'], 'id'), $cruise['id']);
+            }
+        }
+
+        // Admin list shows the ports
+        $this->assertSame('All cruises · from Yanbu', $yanbu->scope_label);
+        $this->assertSame('All cruises · 4 nights · from Jeddah / Yanbu', Offer::make(['cruise_nights' => [4], 'departure_ports' => ['Jeddah', 'Yanbu']])->scope_label);
+    }
+
+    public function test_admin_sets_the_departure_port_condition(): void
+    {
+        $this->actingAs(User::where('email', 'admin@safercruise.test')->sole(), 'admin');
+        $form = ['name' => 'Yanbu deal', 'cruise_id' => '', 'sailing_id' => '', 'target' => 'fare', 'min_age' => '', 'max_age' => '', 'min_guest_position' => '',
+            'type' => 'percent', 'value' => 10, 'max_discount' => '', 'max_uses' => '', 'starts_on' => '', 'ends_on' => '2026-11-30',
+            'audience' => 'all', 'agent_mode' => 'stack', 'is_active' => 1];
+
+        // The switch and the departure ports of the cruises, in both languages
+        $this->get(route('admin.offers.create'))->assertOk()->assertSee('Only specific departure ports')
+            ->assertSee('Only cruises departing from these ports (e.g., Alexandria or Istanbul).')
+            ->assertSee('data-show-when="if_ports" data-show-values="1"', false)
+            ->assertSee('name="departure_ports[]" value="Jeddah"', false)->assertSee('name="departure_ports[]" value="Yanbu"', false)
+            ->assertSee('Jeddah · جدة')->assertSee('Yanbu · ينبع')
+            ->assertDontSee('name="departure_ports[]" value="Sokhna"', false); // an arrival port only
+
+        // Ticked: needs a port, and only ports cruises depart from
+        $this->post(route('admin.offers.store'), ['if_ports' => 1] + $form)->assertSessionHasErrors('if_ports');
+        $this->post(route('admin.offers.store'), ['if_ports' => 1, 'departure_ports' => ['Atlantis']] + $form)->assertSessionHasErrors('departure_ports.0');
+        $this->assertSame(0, Offer::count());
+
+        // Another field's error keeps the switch and the ports ticked
+        $this->from(route('admin.offers.create'))->followingRedirects()
+            ->post(route('admin.offers.store'), ['if_ports' => 1, 'departure_ports' => ['Yanbu'], 'name' => ''] + $form)
+            ->assertSee('name="if_ports" value="1" class="check" checked', false)
+            ->assertSee('name="departure_ports[]" value="Yanbu" class="check" checked', false)
+            ->assertDontSee('name="departure_ports[]" value="Jeddah" class="check" checked', false);
+
+        // Saved once each, A–Z; shown ticked when editing; unticked: cleared
+        $this->post(route('admin.offers.store'), ['if_ports' => 1, 'departure_ports' => ['Yanbu', 'Jeddah', 'Yanbu']] + $form)->assertSessionHasNoErrors();
+        $offer = Offer::sole();
+        $this->assertSame(['Jeddah', 'Yanbu'], $offer->departure_ports);
+        $this->get(route('admin.offers.edit', $offer))->assertOk()
+            ->assertSee('name="if_ports" value="1" class="check" checked', false)
+            ->assertSee('name="departure_ports[]" value="Yanbu" class="check" checked', false);
+        $this->get(route('admin.offers.index'))->assertOk()->assertSee('All cruises · from Jeddah / Yanbu');
+
+        $this->post(route('admin.offers.store'), ['name' => 'Any port', 'if_ports' => 0, 'departure_ports' => ['Yanbu']] + $form)->assertSessionHasNoErrors();
+        $this->assertNull(Offer::where('name', 'Any port')->sole()->departure_ports);
+
+        // Both languages have the words
+        $this->assertSame('موانئ مغادرة محددة فقط', trans('admin_offers.departure_ports.switch', [], 'ar'));
+        $this->assertSame(
+            array_keys(\Illuminate\Support\Arr::dot(require lang_path('en/admin_offers.php'))),
+            array_keys(\Illuminate\Support\Arr::dot(require lang_path('ar/admin_offers.php'))),
+        );
+    }
+
+    public function test_renaming_a_port_renames_it_in_the_offers(): void
+    {
+        $offer = $this->offer(['departure_ports' => ['Jeddah', 'Yanbu']]);
+        $other = $this->offer(['name' => 'Jeddah only', 'departure_ports' => ['Jeddah']]);
+
+        \App\Models\Port::where('name_en', 'Yanbu')->sole()->update(['name_en' => 'Yanbu Port']);
+
+        $this->assertSame(['Jeddah', 'Yanbu Port'], $offer->fresh()->departure_ports);
+        $this->assertSame(['Jeddah'], $other->fresh()->departure_ports);
+        $this->assertSame('Yanbu Port', \App\Models\Cruise::where('slug', 'yanbu-winter-escape')->value('departure_port'));
+    }
+
     public function test_admin_manages_offers(): void
     {
         $this->actingAs(User::where('email', 'admin@safercruise.test')->sole(), 'admin');

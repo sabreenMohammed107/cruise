@@ -3054,3 +3054,37 @@ Follow-up after the deploy: the cruise cards kept their original photos, since t
 minutes) stored whatever webUrl() returned when it was built, the original once the six copies of that request were
 used. The WebP swap of the card and gallery photos now runs after the cache (`ScDataPresenter::slim`), so each visit
 makes a few more copies until all exist.
+
+---
+
+## Step 55: Offers by departure port (2026-12-08)
+
+Client rule: an offer on every cruise leaving one port (e.g. all departures from Alexandria) meant picking each cruise
+under "Where and when". Made a fourth offer condition, next to cabin types, nationalities and cruise length:
+
+- **`offers.departure_ports`** (`JSON NULL`, migration `2026_12_08_000002_add_departure_ports_to_offers_table`): the
+  departure ports the offer is for, by English name as `cruises.departure_port` stores it, e.g. `["Alexandria"]` or
+  `["Alexandria", "Istanbul"]`. Empty = every port (existing offers unchanged).
+- **Checked with the sailing** in `Offer::covers()` → `Offer::fitsPort()`, next to the sailing window and the cruise
+  length. Every price reads offers through `OfferService::filter()` (website `SC_DATA`, `ConfirmBookingRequest`,
+  `BookingService`), so a cruise from another port simply doesn't get the offer, and all the other conditions
+  (cabin types, nationalities, ages, cruise / sailing, booking and sailing dates, audience) still apply as before:
+  no change to `PricingService` or `core.js`.
+- **Admin → Pricing & offers → Offers**: "Only specific departure ports" switch under Conditions ("Only cruises
+  departing from these ports (e.g., Alexandria or Istanbul)."), with a tick box per port the cruises depart from
+  (`CruiseFilters::ports()`), labelled in both languages from Admin → Route ports, e.g. "Jeddah · جدة". Ticked
+  without a port: error; a port no cruise departs from: error. Kept ticked after a validation error and when editing.
+  Saved once each, A–Z; unticked: cleared (`OfferResource::fill()`). The admin list shows it in "Applies to", e.g.
+  "All cruises · 4 nights · from Alexandria / Istanbul".
+- **Port renamed** in Admin → Route ports: offers' `departure_ports` follow, like the cruises (`Port::booted()`).
+- **Words**: `lang/en/admin_offers.php` and `lang/ar/admin_offers.php` (same keys; the panel shows in English, like
+  `admin_payments`).
+- **Tests**: `OffersTest::test_the_departure_port_condition_limits_the_offer_to_cruises_from_those_ports`,
+  `test_admin_sets_the_departure_port_condition`, `test_renaming_a_port_renames_it_in_the_offers`.
+
+Full suite: 493 passed.
+
+**Deploy:** upload the migration, `app/Models/Offer.php`, `app/Models/Port.php`,
+`app/Admin/Resources/OfferResource.php`, `lang/en/admin_offers.php`, `lang/ar/admin_offers.php`, then
+`php artisan migrate`, `config:clear`, `view:clear`. Then in the admin panel, edit or add the offer and tick "Only
+specific departure ports" → Alexandria.

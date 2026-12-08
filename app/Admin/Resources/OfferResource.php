@@ -12,6 +12,7 @@ use App\Enums\OfferTarget;
 use App\Enums\OfferType;
 use App\Models\CabinCategory;
 use App\Models\Offer;
+use App\Models\Port;
 use App\Models\Sailing;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -23,7 +24,8 @@ use Illuminate\Validation\Rule;
  * each choice shows only its own fields (Field::showWhen):
  *
  *   1. what the discount is on (OfferTarget) and how much (OfferType)
- *   2. conditions, each switched on by its own tick box: cabin types · nationalities · cruise length (nights)
+ *   2. conditions, each switched on by its own tick box: cabin types · nationalities · cruise length (nights) ·
+ *      departure ports
  *   3. where, when, how many and for whom: cruise / sailing, booking window (starts_on / ends_on: when the booking is
  *      made), sailing window (sailing_starts_on / sailing_ends_on: when the cruise departs), caps, customers / agents,
  *      promo codes
@@ -47,6 +49,7 @@ class OfferResource extends Resource
         'if_cabins' => ['cabin_categories'],
         'if_nationality' => ['nationalities'],
         'if_nights' => ['cruise_nights'],
+        'if_ports' => ['departure_ports'],
     ];
 
     public static function query(): Builder
@@ -128,6 +131,9 @@ class OfferResource extends Resource
             $switch('if_nights', 'Cruise length', 'Only cruises of these lengths. One offer per length gives each its own price, e.g. children $100 on 4 nights and, in another offer, $70 on 7 nights.'),
             Field::checkboxes('cruise_nights', 'Nights', collect(CruiseFilters::nights())->mapWithKeys(fn (int $n) => [$n => $n.' '.($n === 1 ? 'night' : 'nights')])->all())
                 ->showWhen('if_nights', '1'),
+            $switch('if_ports', __('admin_offers.departure_ports.switch'), __('admin_offers.departure_ports.help')),
+            Field::checkboxes('departure_ports', __('admin_offers.departure_ports.field'), self::departurePorts())
+                ->showWhen('if_ports', '1'),
 
             // ---- 3. Where, when, for whom ----
             Field::heading('Where and when'),
@@ -198,6 +204,7 @@ class OfferResource extends Resource
         $rules['if_cabins'][] = $needs('Tick the cabin types of this offer.', 'cabin_categories');
         $rules['if_nationality'][] = $needs('Tick the nationalities of this offer.', 'nationalities');
         $rules['if_nights'][] = $needs('Tick the cruise lengths of this offer.', 'cruise_nights');
+        $rules['if_ports'][] = $needs(__('admin_offers.departure_ports.required'), 'departure_ports');
 
         return $rules;
     }
@@ -241,5 +248,25 @@ class OfferResource extends Resource
         if ($record->cruise_nights) {
             $record->cruise_nights = collect($record->cruise_nights)->map(fn ($n) => (int) $n)->unique()->sort()->values()->all();
         }
+        // Departure ports once each, A–Z
+        if ($record->departure_ports) {
+            $record->departure_ports = collect($record->departure_ports)->map(fn ($p) => (string) $p)->unique()->sort()->values()->all();
+        }
+    }
+
+    /**
+     * The departure ports of the cruises (CruiseFilters::ports(), the English names cruises store) as tick boxes,
+     * labelled in both languages, e.g. "Alexandria" => "Alexandria · الإسكندرية" (Admin → Route ports).
+     *
+     * @return array<string, string>
+     */
+    private static function departurePorts(): array
+    {
+        $ports = CruiseFilters::ports();
+        $arabic = Port::whereIn('name_en', $ports)->pluck('name_ar', 'name_en');
+
+        return collect($ports)->mapWithKeys(fn (string $p) => [
+            $p => filled($arabic[$p] ?? null) && $arabic[$p] !== $p ? $p.' · '.$arabic[$p] : $p,
+        ])->all();
     }
 }

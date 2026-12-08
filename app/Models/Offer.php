@@ -26,6 +26,9 @@ use Illuminate\Support\Carbon;
  *                 nationalities     every traveller of the cabin for cabin offers, the guest's own for age offers
  *                 cruise_nights     only cruises of these lengths, e.g. [4]: checked with the sailing (covers()), so
  *                                   one offer per length gives each length its own price
+ *                 departure_ports   only cruises departing from these ports (English names, as
+ *                                   cruises.departure_port stores them), e.g. ["Alexandria"]: checked with the
+ *                                   sailing (covers()), like the lengths
  *   limits      max_discount (cap per booking) and / or max_uses (bookings)
  *   booking     starts_on (empty: now) to ends_on, both days included: when the booking is made (scopeLive())
  *   sailing     sailing_starts_on to sailing_ends_on, both optional and included: only sailings departing then
@@ -41,7 +44,7 @@ class Offer extends Model
 
     protected $fillable = [
         'name', 'cruise_id', 'sailing_id', 'target', 'min_age', 'max_age', 'min_guest_position', 'free_nights', 'upgrade_from', 'type', 'value', 'max_discount', 'max_uses',
-        'cabin_categories', 'nationalities', 'cruise_nights', 'starts_on', 'ends_on', 'sailing_starts_on', 'sailing_ends_on', 'audience', 'agent_mode', 'combinable', 'is_active',
+        'cabin_categories', 'nationalities', 'cruise_nights', 'departure_ports', 'starts_on', 'ends_on', 'sailing_starts_on', 'sailing_ends_on', 'audience', 'agent_mode', 'combinable', 'is_active',
     ];
 
     protected function casts(): array
@@ -62,6 +65,7 @@ class Offer extends Model
             'cabin_categories' => 'array',
             'nationalities' => 'array',
             'cruise_nights' => 'array',
+            'departure_ports' => 'array',
             'starts_on' => 'date',
             'ends_on' => 'date',
             'sailing_starts_on' => 'date',
@@ -98,8 +102,8 @@ class Offer extends Model
     }
 
     /**
-     * The offer's cruise / sailing, departing inside its sailing window, of one of its cruise lengths (the cruise is
-     * read only when the offer has lengths).
+     * The offer's cruise / sailing, departing inside its sailing window, of one of its cruise lengths and from one of
+     * its departure ports (the cruise is read only when the offer has lengths or ports).
      */
     public function covers(Sailing $sailing): bool
     {
@@ -108,7 +112,14 @@ class Offer extends Model
             1 => (int) $this->cruise_id === (int) $sailing->cruise_id,
             default => true,
         } && $this->departsInWindow($sailing->departure_date)
-            && (! $this->cruise_nights || $this->fitsNights($sailing->cruise?->nights));
+            && (! $this->cruise_nights || $this->fitsNights($sailing->cruise?->nights))
+            && (! $this->departure_ports || $this->fitsPort($sailing->cruise?->departure_port));
+    }
+
+    /** No departure port condition, or the cruise departs from one of its ports. */
+    public function fitsPort(?string $port): bool
+    {
+        return ! $this->departure_ports || ($port !== null && in_array($port, $this->departure_ports, true));
     }
 
     /** No cruise length condition, or the cruise's nights are one of its lengths. */
@@ -218,7 +229,7 @@ class Offer extends Model
     /**
      * Admin list: "Red Sea Discovery · RSD-261213", "Red Sea Discovery (all dates)", "All cruises", and with a sailing
      * window e.g. "All cruises · sailing 1 Nov 2026 – 1 Mar 2027" / "… · sailing from 1 Nov 2026" / "… until …",
-     * then the cruise lengths, e.g. "All cruises · 4 / 7 nights".
+     * then the cruise lengths and departure ports, e.g. "All cruises · 4 / 7 nights · from Alexandria / Istanbul".
      */
     public function getScopeLabelAttribute(): string
     {
@@ -234,11 +245,13 @@ class Offer extends Model
         $nights = collect($this->cruise_nights ?? [])->map(fn ($n) => (int) $n)->sort()->values();
         $lengths = $nights->isEmpty() ? '' : ' · '.$nights->implode(' / ').' '.($nights->count() === 1 && $nights[0] === 1 ? 'night' : 'nights');
 
+        $ports = $this->departure_ports ? ' · '.__('admin_offers.departure_ports.from', ['ports' => implode(' / ', $this->departure_ports)]) : '';
+
         return match ($this->level()) {
             2 => ($this->cruise?->name ?? '').' · '.($this->sailing?->code ?? ''),
             1 => ($this->cruise?->name ?? '').($window ?? ' (all dates)'),
             default => 'All cruises'.$window,
-        }.$lengths;
+        }.$lengths.$ports;
     }
 
     /** Admin list: what it takes off, e.g. "20% · Guests of an age range (2–5)". */
