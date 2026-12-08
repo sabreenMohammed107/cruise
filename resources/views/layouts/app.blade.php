@@ -10,9 +10,7 @@
   <meta name="description" content="@yield('description')">
   @endif
   @stack('head')
-  <!-- Tailwind (CDN) + brand theme, as in the template. Moves to a Vite build in phase 7. -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="@asset('assets/js/tailwind.config.js')"></script>
+  @include('partials.tailwind')
   <link rel="stylesheet" href="@asset('assets/css/theme.css')">
 </head>
 <body class="min-h-screen flex flex-col @yield('body_class')">

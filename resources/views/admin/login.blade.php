@@ -8,8 +8,7 @@
   <meta name="robots" content="noindex">
   <title>Admin sign in | Safer Cruise</title>
   @include('partials.favicon')
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="@asset('assets/js/tailwind.config.js')"></script>
+  @include('partials.tailwind')
   <link rel="stylesheet" href="@asset('assets/css/theme.css')">
 </head>
 <body class="min-h-screen flex flex-col items-center justify-center px-4 py-12">

@@ -2900,3 +2900,59 @@ booking" "Adult 1" at 186px under a header ending at 73px. No console errors.
 `public/assets/js/pages/booking.js`, `public/assets/js/pages/dashboard.js`, `resources/views/pages/cruise-show.blade.php`,
 `resources/views/booking/show.blade.php`, `resources/views/partials/footer.blade.php`,
 `resources/views/partials/assistant-widget.blade.php`, `lang/{en,ar}/site.php`; then `view:clear` (no migration).
+
+### Step 50: Cruise page photo gallery on phones as a sideways slider (2026-12-08)
+
+On iPhones the cruise page (`/cruises/{slug}`) still showed one photo and a large empty grey area above "All photos",
+the other photos only in the pop-up. The phone gallery is now a block of its own (`pages/cruise-show.blade.php`,
+`public/assets/js/pages/details.js`):
+
+- **Phones (below md):** `#gallery-m`, a box of a fixed height (`h-[260px] w-full overflow-hidden rounded-2xl`)
+  holding a sideways slider (`#gallery-strip`: `flex h-[260px] overflow-x-auto snap-x snap-mandatory`) with **every**
+  photo of the cruise, one photo wide (`h-[260px] w-full shrink-0 snap-center`, photo `block h-[260px] w-full
+  object-cover`), swiped left / right. No `min-h`, no grid rows: the block ends at the photo's lower edge. Every photo
+  loads straight away (`loading="eager"`; the first also `fetchpriority="high"`). Slides are `<div role="button"
+  tabindex="0">` (Enter / Space open them), not `<button>`s, which Safari sizes on their own.
+- **On the photo, bottom end corner** (bottom-left in Arabic, bottom-right in English): the counter (`1 / 6`,
+  following the swipe; `scrollLeft` is negative in RTL, its size is used) and **"All photos"**, which opens the
+  pop-up on the photo on screen. The page tabs follow 16px under the photo on phones (`mt-4 md:mt-8`).
+- **Desktop / tablet (md+):** the mosaic is unchanged (4 × 2 grid, 440px, up to 5 photos, its own "All photos"
+  button). With fewer than 5 photos the tiles now always fill the grid (1 = whole grid, 2 = halves, 3 = a half + two
+  stacked, 4 = a half + two tiles + one wide tile), so no empty cell is left.
+
+**Checked** (headless Chromium, throwaway SQLite copy) at 375, 414 and 430px, Arabic and English: the gallery block
+260px high, the slider 260px, 4 of 4 photos 260px and loaded, the desktop mosaic hidden; counter `1 / 4`, `3 / 4`
+after swiping to the third photo, which then fills the box; "All photos" inside the photo 12px from the bottom and
+from the end edge, opening the pop-up at "3 of 4"; desktop mosaic 440px filled, phone block hidden. Cruise page tests
+pass (77). No console errors.
+
+**Deploy:** `resources/views/pages/cruise-show.blade.php`, `public/assets/js/pages/details.js`; then `view:clear`.
+
+### Step 51: iOS Safari — classes drawn by the page scripts had no CSS (Tailwind CDN race) (2026-12-08)
+
+Tested as iOS: Playwright **WebKit** (Safari's engine) with the iPhone SE, iPhone 11 and iPhone 14 Pro Max profiles
+(viewport, touch, iOS user agent), Arabic and English. It showed what Chromium did not: on iPhones, Tailwind classes
+that only exist in HTML drawn by the page scripts got **no CSS at all**: the cabin photo boxes `h-[250px]` were 0px
+high, the date of birth lost `text-right` / `start-4`, the discounts box lost its colours (`text-[#12805C]`,
+`bg-[#F3FBF7]`, …). This is the cause behind the earlier iPhone reports (empty photo areas, black discounts).
+
+**Cause:** the Tailwind Play CDN (3.4.x) rebuilds its CSS after every DOM change. Each rebuild puts the classes it
+has just found in one shared global (`self["/template.html"]`), marks them as seen, and only reads that global later,
+asynchronously; rebuilds can run side by side. A rebuild that started in between replaced the global, so the first
+one's classes were never built and, being marked as seen, never tried again. WebKit's timing hit this on every page
+(the page scripts draw right after the HTML, then redraw on every change); Chromium's mostly did not.
+
+**Fix (`resources/views/partials/tailwind.blade.php`, used by `layouts/app`, `layouts/admin`, `admin/login`):** a small
+script before the CDN wraps the CDN's own `MutationObserver` (only the one created while the CDN script runs; every
+other observer is untouched) so its rebuilds run **one after the other**: changes that arrive during a rebuild are
+handed over right after it. The CDN is pinned to `https://cdn.tailwindcss.com/3.4.17`, since the guard relies on how
+that version rebuilds. (The real fix remains moving Tailwind to a build step, phase 7.)
+
+**Checked in WebKit** (3 iPhones × 2 languages, repeated): every class on the cruise and booking pages has its CSS;
+gallery 260px with 4/4 photos loaded, counter `1 / 4` → `2 / 4` on swipe, a tap opens the photo; cabin photos 250px
+and loaded; discounts `rgb(22,163,74)`; date of birth "يوم / شهر / سنة" RTL right-aligned with the icon on the right,
+`dd/mm/yyyy` LTR in English; WhatsApp 48px, above the booking bar, hidden over the net total and while typing; after
+"Review booking" "Adult 1" at 186px under a header ending at 73px. Full suite: 472 passed.
+
+**Deploy:** `resources/views/partials/tailwind.blade.php` (new), `resources/views/layouts/app.blade.php`,
+`resources/views/layouts/admin.blade.php`, `resources/views/admin/login.blade.php`; then `view:clear`.

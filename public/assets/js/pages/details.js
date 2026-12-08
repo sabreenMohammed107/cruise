@@ -73,16 +73,46 @@ document.addEventListener('sc:ready', () => {
 
   /* ---------- Gallery + lightbox ---------- */
   const imgs = cruise.gallery;
-  /* Step 49 (iOS Safari): the main photo loads first (eager + fetchpriority high, never lazy). The phone strip gives
-     every slide and photo an explicit height: a height that came only from aspect-ratio (a <button> stretched in a
-     flex row, the photo at h-full) was 0 in WebKit, so the gallery showed as an empty white band. */
+  /* Step 49/50 (iOS Safari): the photos have explicit heights, never only an aspect-ratio (WebKit could resolve such a
+     height to 0 and leave an empty band), and the main photo loads first (eager + fetchpriority high, never lazy). */
   const first = 'loading="eager" fetchpriority="high" decoding="async"';
-  $('#gallery-grid').innerHTML = imgs.slice(0, 5).map((src, i) => `
-    <button class="relative block img-zoom ${i === 0 ? 'col-span-2 row-span-2' : ''} ${imgs.length < 5 && i === imgs.length - 1 && i > 0 ? 'col-span-2' : ''}" data-photo="${i}" aria-label="${SC.t('ui.details.open_photo', { n: i + 1 })}">
-      <img src="${src}" alt="${SC.t('ui.details.photo_alt', { cruise: cruise.name, n: i + 1 })}" class="absolute inset-0 block w-full h-full object-cover" ${i ? 'loading="lazy" decoding="async"' : first}>
+  const alt = (i) => SC.esc(SC.t('ui.details.photo_alt', { cruise: cruise.name, n: i + 1 }));
+  const openLabel = (i) => SC.esc(SC.t('ui.details.open_photo', { n: i + 1 }));
+  /* Desktop / tablet mosaic (md+), up to 5 photos on 4 columns × 2 rows. With fewer photos the tiles are sized so the
+     grid is always filled (no empty cell): 1 = the whole grid, 2 = two halves, 3 = a half + two quarters stacked,
+     4 = a half + two tiles + one wide tile. */
+  const shown = imgs.slice(0, 5);
+  const tile = (i) => {
+    const n = shown.length;
+    if (i === 0) return n === 1 ? 'col-span-4 row-span-2' : 'col-span-2 row-span-2';
+    if (n === 2) return 'col-span-2 row-span-2';
+    if (n === 3) return 'col-span-2';
+    if (n === 4 && i === 3) return 'col-span-2';
+    return '';
+  };
+  $('#gallery-grid').innerHTML = shown.map((src, i) => `
+    <button type="button" class="relative block img-zoom ${tile(i)}" data-photo="${i}" aria-label="${openLabel(i)}">
+      <img src="${src}" alt="${alt(i)}" class="absolute inset-0 block w-full h-full object-cover" ${i ? 'loading="lazy" decoding="async"' : first}>
     </button>`).join('');
+  /* Phones (below md): every photo in a sideways slider, one photo wide, swiped with snap. The box, each slide and each
+     photo are 260px high, so the block ends at the photo's lower edge and the page tabs follow right after. All photos
+     load straight away (eager): WebKit otherwise drew a swiped-in photo late. Slides are <div role="button">, not
+     <button>s (Safari sizes a button's content on its own). */
   $('#gallery-strip').innerHTML = imgs.map((src, i) => `
-    <button class="relative block snap-start shrink-0 w-[85%] min-h-[240px] h-[250px] sm:h-[380px] rounded-2xl overflow-hidden bg-ocean-50" data-photo="${i}" aria-label="${SC.t('ui.details.open_photo', { n: i + 1 })}"><img src="${src}" alt="${i ? '' : SC.esc(SC.t('ui.details.photo_alt', { cruise: cruise.name, n: 1 }))}" class="block w-full min-h-[240px] h-[250px] sm:h-[380px] object-cover" ${i ? 'decoding="async"' : first}></button>`).join('');
+    <div class="relative block h-[260px] w-full shrink-0 snap-center snap-always cursor-pointer" role="button" tabindex="0" data-photo="${i}" data-slide="${i}" aria-label="${openLabel(i)}" aria-roledescription="slide">
+      <img src="${src}" alt="${alt(i)}" class="block h-[260px] w-full object-cover" draggable="false" ${i ? 'loading="eager" decoding="async"' : first}>
+    </div>`).join('');
+  // Counter "2 / 6" on the photo, following the swipe (scrollLeft is negative in RTL: its size counts)
+  const strip = $('#gallery-strip'), count = $('#gallery-count');
+  const paintCount = () => {
+    const w = strip.clientWidth || 1;
+    const i = Math.min(imgs.length - 1, Math.max(0, Math.round(Math.abs(strip.scrollLeft) / w)));
+    count.textContent = `${i + 1} / ${imgs.length}`;
+    return i;
+  };
+  if (imgs.length > 1) { count.classList.remove('hidden'); paintCount(); }
+  let countTick = false;
+  strip.addEventListener('scroll', () => { if (!countTick) { countTick = true; requestAnimationFrame(() => { countTick = false; paintCount(); }); } }, { passive: true });
 
   let photo = 0;
   const openLightbox = (i) => {
@@ -100,8 +130,15 @@ document.addEventListener('sc:ready', () => {
     $('#lb-next').onclick = () => { photo = (photo + 1) % imgs.length; show(); };
     show(); SC.modal.open('gallery-modal');
   };
-  $('#gallery').addEventListener('click', (e) => { const b = e.target.closest('[data-photo]'); if (b) openLightbox(Number(b.dataset.photo)); });
-  $('#gallery-all').addEventListener('click', () => openLightbox(0));
+  // A photo opens itself; "All photos" opens the one on screen (phones) or the first (desktop)
+  $('#gallery').addEventListener('click', (e) => {
+    if (e.target.closest('[data-gallery-all]')) return openLightbox(e.target.closest('#gallery-m') ? paintCount() : 0);
+    const b = e.target.closest('[data-photo]'); if (b) openLightbox(Number(b.dataset.photo));
+  });
+  $('#gallery-strip').addEventListener('keydown', (e) => {
+    const b = e.target.closest('[data-photo]');
+    if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openLightbox(Number(b.dataset.photo)); }
+  });
   document.addEventListener('keydown', (e) => {
     if (!$('#gallery-modal.open')) return;
     const rtl = document.documentElement.dir === 'rtl';

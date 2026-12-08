@@ -13,8 +13,7 @@
   <meta name="robots" content="noindex">
   <title>@yield('title') | Safer Cruise admin</title>
   @include('partials.favicon')
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="@asset('assets/js/tailwind.config.js')"></script>
+  @include('partials.tailwind')
   <link rel="stylesheet" href="@asset('assets/css/theme.css')">
   <style>
     /* Sidebar menu: visible thin scrollbar so it's clear the list scrolls */

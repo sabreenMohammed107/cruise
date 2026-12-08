@@ -36,18 +36,28 @@
         </div>
       </div>
 
-      <!-- Gallery: mosaic on desktop, swipe strip on mobile -->
-      <div id="gallery" class="mt-6 relative">
-        <div id="gallery-grid" class="hidden md:grid grid-cols-4 grid-rows-2 gap-3 h-[440px] rounded-[24px] overflow-hidden"></div>
-        <div id="gallery-strip" class="md:hidden flex items-start gap-3 min-h-[240px] overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4"></div>
-        <button class="btn btn-white btn-sm absolute bottom-4 end-4 shadow" id="gallery-all"><i data-icon="image" class="w-4 h-4"></i> {{ __('pages.cruise.all_photos') }}</button>
+      <!-- Gallery (details.js). Desktop / tablet (md+): the mosaic. Phones: every photo in a sideways slider, one photo
+           wide, in a box of a fixed height (260px) that ends at the photo's lower edge; "All photos" and the counter
+           ("1 / 6") sit on the photo, bottom end corner (step 50) -->
+      <div id="gallery" class="mt-6">
+        <div class="relative hidden md:block">
+          <div id="gallery-grid" class="grid grid-cols-4 grid-rows-2 gap-3 h-[440px] rounded-[24px] overflow-hidden"></div>
+          <button type="button" class="btn btn-white btn-sm absolute bottom-4 end-4 shadow" data-gallery-all><i data-icon="image" class="w-4 h-4"></i> {{ __('pages.cruise.all_photos') }}</button>
+        </div>
+        <div class="md:hidden relative block h-[260px] w-full rounded-2xl overflow-hidden bg-ocean-50" id="gallery-m">
+          <div id="gallery-strip" class="flex h-[260px] w-full overflow-x-auto overflow-y-hidden snap-x snap-mandatory no-scrollbar overscroll-x-contain" aria-roledescription="carousel"></div>
+          <div class="absolute bottom-3 end-3 z-10 flex items-center gap-2">
+            <span id="gallery-count" class="hidden rounded-full bg-ocean-900/75 px-2.5 py-1 text-xs font-bold text-white tabular" dir="ltr" aria-live="polite"></span>
+            <button type="button" class="btn btn-white btn-sm shadow" data-gallery-all><i data-icon="image" class="w-4 h-4"></i> {{ __('pages.cruise.all_photos') }}</button>
+          </div>
+        </div>
       </div>
     </section>
 
     <!-- =========================================================
          IN-PAGE NAV
          ========================================================= -->
-    <div class="sticky top-[72px] z-30 bg-white/95 backdrop-blur border-y border-line mt-8">
+    <div class="sticky top-[72px] z-30 bg-white/95 backdrop-blur border-y border-line mt-4 md:mt-8">
       <nav class="max-w-site mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto no-scrollbar" aria-label="{{ __('pages.cruise.sections') }}" id="subnav">
         <a href="#overview" class="shrink-0 px-4 py-3.5 font-semibold text-sm border-b-2 border-transparent hover:text-ocean-600">{{ __('pages.cruise.nav.overview') }}</a>
         <a href="#itinerary" class="shrink-0 px-4 py-3.5 font-semibold text-sm border-b-2 border-transparent hover:text-ocean-600">{{ __('pages.cruise.nav.itinerary') }}</a>
