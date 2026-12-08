@@ -34,10 +34,15 @@
 
   @include('partials.footer')
   @include('partials.assistant-widget')
+  {{-- Step 48: flash promo code pop-up + gift button, when one runs now for this visitor (FlashOfferService) --}}
+  @include('partials.flash-offer')
 
   <!-- Data for the template scripts, built from the database (App\Support\ScDataPresenter) -->
   <script>window.SC_DATA = @json($scData);</script>
   <script src="@asset('assets/js/core.js')"></script>
+  @if (! empty($flashOffer))
+  <script src="@asset('assets/js/flash-offer.js')"></script>
+  @endif
   @stack('scripts')
 </body>
 </html>

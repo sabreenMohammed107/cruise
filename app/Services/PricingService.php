@@ -99,7 +99,8 @@ class PricingService
         $portTax = self::portTaxPerGuest();
         $feesTotal = self::cents($portTax * ((int) ($guests['adult'] ?? 0) + (int) ($guests['child'] ?? 0)));
 
-        $discount = $promo ? $this->discount($promo, $fare) : 0.0;
+        // A code below its minimum booking amount (step 48) takes nothing off
+        $discount = $promo && $promo->meetsMinimum($fare) ? $this->discount($promo, $fare) : 0.0;
 
         return [
             'prices' => $tiers,
@@ -108,7 +109,7 @@ class PricingService
             'fees' => $feesTotal,
             'portTax' => $portTax,
             'discount' => $discount,
-            'promo' => $promo ? ['code' => $promo->code, 'type' => $promo->type->value, 'value' => (float) $promo->value, 'label' => $promo->label] : null,
+            'promo' => $promo?->snapshot(),
             'agent' => $agentPercent > 0 ? $this->agentSaving($agentPercent, $publicFare, $fare) : null,
             'total' => $fare + $feesTotal - $discount,
             'count' => $count,
@@ -150,8 +151,9 @@ class PricingService
      *   stacking     several offers of one kind (fare, 3rd guest, single, 2nd guest, age) all apply, one after the
      *                other on what the ones before left (most specific first, then the newest)
      *   per offer    summed over the booking, rounded to the cent, then capped at max_discount
-     *   promo        on fare − offers, and only when every offer used is combinable (otherwise left out:
-     *                ConfirmBookingRequest refuses that code first)
+     *   promo        on fare − offers, and only when every offer used is combinable and the code is stackable
+     *                (otherwise left out: ConfirmBookingRequest refuses that code first), and fare − offers reaches
+     *                the code's minimum booking amount (promoBelowMinimum otherwise)
      *   total        fare + fees − offers − promo (fees: port & departure taxes, never discounted)
      *
      * An offer marked "instead of the commission" drops the agent rate: the booking is priced at the public prices.
@@ -185,9 +187,15 @@ class PricingService
 
         $offerLines = array_map(fn ($l) => array_diff_key($l, ['offer' => true]), $used);
         $offerDiscount = self::cents(array_sum(array_column($offerLines, 'discount')));
-        // A promo code only with offers that allow it (among the ones that took something off)
-        $promoBlocked = $promo && collect($used)->contains(fn ($l) => ! $l['offer']->combinable);
+        // A promo code only with offers that allow it (among the ones that took something off), and a code that
+        // doesn't stack with offers (step 48) only when no offer took anything off
+        $promoBlocked = $promo && collect($used)->contains(fn ($l) => ! $l['offer']->combinable || ! $promo->stackable);
         if ($promoBlocked) {
+            $promo = null;
+        }
+        // Step 48: the fare after the offers must reach the code's minimum booking amount
+        $promoBelowMinimum = $promo && ! $promo->meetsMinimum($fare - $offerDiscount);
+        if ($promoBelowMinimum) {
             $promo = null;
         }
         $discount = $promo ? $this->discount($promo, $fare - $offerDiscount) : 0.0;
@@ -219,8 +227,9 @@ class PricingService
             'offers' => $offerLines,
             'offerDiscount' => $offerDiscount,
             'discount' => $discount,
-            'promo' => $promo ? ['code' => $promo->code, 'type' => $promo->type->value, 'value' => (float) $promo->value, 'label' => $promo->label] : null,
+            'promo' => $promo?->snapshot(),
             'promoBlocked' => $promoBlocked,
+            'promoBelowMinimum' => $promoBelowMinimum,
             'agent' => $agent,
             'total' => $fare + $fees - $offerDiscount - $discount,
             'count' => (int) array_sum(array_column($parts, 'count')),
@@ -531,7 +540,8 @@ class PricingService
     {
         return match ($promo->type) {
             PromoType::Percent => $this->round5($fare * (float) $promo->value / 100),
-            PromoType::Fixed => min((float) $promo->value, $fare),
+            // In USD: an EGP amount at today's rate (PromoCode::valueUsd())
+            PromoType::Fixed => min($promo->valueUsd(), $fare),
         };
     }
 

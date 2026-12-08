@@ -137,26 +137,48 @@ class ConfirmBookingRequest extends FormRequest
         }
 
         if ($this->filled('promoCode')) {
-            $this->promo = PromoCode::findRedeemable($this->input('promoCode'));
-            if (! $this->promo) {
-                $validator->errors()->add('promoCode', __('site.booking.errors.promo_invalid'));
-            } elseif ($validator->errors()->isEmpty() && ! $this->promoCombinable()) {
-                // An offer used by this booking (Admin → Offers, "Can be combined with promo codes" off)
-                $validator->errors()->add('promoCode', __('site.booking.errors.promo_not_combinable'));
-            }
+            $this->checkPromo($validator);
         }
     }
 
     /**
-     * Every offer that takes something off this booking allows a promo code (PricingService::quoteBooking(), checked
-     * again when the booking is saved).
+     * The code exists, is running now (its one-time period or weekly hours, Cairo time: a flash offer may have
+     * ended while the guest was filling in the form), is for this visitor (customers / agents), has uses left (in all
+     * and for this guest), and fits this booking: every offer that takes something off allows a promo code, the code
+     * stacks with offers if any does, and the fare reaches its minimum (PricingService::quoteBooking(), checked again
+     * when the booking is saved).
      */
-    private function promoCombinable(): bool
+    private function checkPromo(Validator $validator): void
     {
-        $offers = app(OfferService::class)->forSailing($this->sailing, $this->user('web'));
+        $promo = PromoCode::lookup($this->input('promoCode'));
+        $refusal = $promo ? $promo->refusal($this->user('web'), $this->input('contact.email')) : 'promo_invalid';
+        if ($refusal) {
+            $validator->errors()->add('promoCode', __('site.booking.errors.'.($refusal === 'promo_unknown' ? 'promo_invalid' : $refusal)));
 
-        return $offers->isEmpty()
-            || ! app(PricingService::class)->quoteBooking($this->cabins, $this->promo, $offers, $this->sailing->departure_date)['promoBlocked'];
+            return;
+        }
+        $this->promo = $promo;
+        if ($validator->errors()->isNotEmpty()) {
+            return;
+        }
+
+        $offers = app(OfferService::class)->forSailing($this->sailing, $this->user('web'));
+        $quote = app(PricingService::class)->quoteBooking($this->cabins, $promo, $offers, $this->sailing->departure_date);
+        if ($quote['promoBlocked']) {
+            // An offer used by this booking (Admin → Offers, "Can be combined with promo codes" off), or a code that
+            // doesn't stack with offers
+            $validator->errors()->add('promoCode', __('site.booking.errors.promo_not_combinable'));
+        } elseif ($quote['promoBelowMinimum']) {
+            $validator->errors()->add('promoCode', self::minimumMessage($promo));
+        }
+    }
+
+    /** "This code needs a booking of at least EGP 5,000 (cruise fare after offers)." */
+    public static function minimumMessage(PromoCode $promo): string
+    {
+        $currency = app(\App\Services\CurrencyService::class);
+
+        return __('site.booking.errors.promo_minimum', ['amount' => $currency->format((float) $promo->min_booking_amount, $promo->currency ?: 'USD', 1.0)]);
     }
 
     /**

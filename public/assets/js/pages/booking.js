@@ -74,11 +74,50 @@ document.addEventListener('sc:ready', () => {
     if (wrap) h = h.replace(/ ([−×=·]) /g, ' $1 ');
     return `<span class="block text-xs font-normal text-muted mt-0.5 leading-relaxed" data-offer-hint>${SC.esc(h)}</span>`;
   };
+  // r.data.message: why a code is refused (unknown, flash offer over, used up, …), kept for the promo form
+  let promoRefusal = '';
   const checkPromo = async (code) => {
     const r = await SC.api('POST', SC.route('bookingPromo'), { code, sailing: b.sailingId });
     if (r.ok) D.promos[r.data.code] = r.data;
+    promoRefusal = r.ok ? '' : (r.data && r.data.message) || '';
     return r.ok;
   };
+  // "This code needs a booking of at least EGP 5,000 …" (the code's own currency is in the server's message; here USD
+  // shown in the visitor's currency)
+  const minimumError = (code) => err('promo_minimum', { amount: SC.money((D.promos[code] || {}).minAmount || 0) });
+
+  /* ---------- Step 48: flash offer codes ----------
+     The code claimed in the pop-up (SC.flashClaim) is applied on its own when no other code is in, once the server
+     says it still works for this visitor. A code with a flash window is dropped when the window ends (the price is
+     shown again without it, and the server would refuse it anyway). */
+  let expiryTimer = null;
+  const dropPromo = (message) => {
+    if (!b.promoCode) return;
+    delete b.promoCode; save(); renderSummary(); if (location.hash === '#review') renderReview();
+    if (message) SC.toast(message, 'error');
+  };
+  const watchExpiry = () => {
+    clearTimeout(expiryTimer);
+    const ends = b.promoCode && (D.promos[b.promoCode] || {}).endsAt;
+    if (!ends) return;
+    const ms = Date.parse(ends) - Date.now() + 1000;
+    expiryTimer = setTimeout(() => dropPromo(err('promo_expired')), Math.min(Math.max(ms, 0), 2147483647));
+  };
+  const applyFlash = async (announce) => {
+    const c = SC.flashClaim.get();
+    if (!c || b.promoCode) return;
+    if (!(await checkPromo(c.code))) { SC.flashClaim.clear(); if (announce && promoRefusal) SC.toast(promoRefusal, 'error'); return; }
+    const q = quote(c.code);
+    if (q.promoBlocked || q.promoBelowMinimum) {
+      if (announce) SC.toast(q.promoBlocked ? err('promo_not_combinable') : minimumError(c.code), 'error');
+      return;
+    }
+    b.promoCode = c.code; save(); renderSummary(); if (location.hash === '#review') renderReview();
+    SC.toast(SC.t('flash.applied', { code: c.code }));
+    watchExpiry();
+  };
+  document.addEventListener('sc:flash-claimed', () => applyFlash(true));
+  document.addEventListener('sc:flash-ended', (e) => { if (b.promoCode === e.detail.code) dropPromo(err('promo_expired')); });
 
   /* ---------- Traveller slots per cabin: Adult 1, Adult 2, Child 1, Infant 1 ... ---------- */
   // key "r2-adult-1" = cabin 2, adult 1 (the server receives "adult-1" inside cabin 2). The primary guest is
@@ -436,7 +475,8 @@ document.addEventListener('sc:ready', () => {
           <input id="promo" class="field uppercase" placeholder="${t('promo_placeholder')}" value="${SC.esc(b.promoCode || '')}">
           ${b.promoCode ? `<button type="button" class="btn btn-outline shrink-0" id="promo-remove">${t('remove')}</button>` : `<button class="btn btn-outline shrink-0">${t('apply')}</button>`}
         </form>
-        <p class="err ${q.promoBlocked ? 'show' : ''}" id="promo-err">${q.promoBlocked ? err('promo_not_combinable') : t('promo_error')}</p>
+        <p class="err ${q.promoBlocked || q.promoBelowMinimum ? 'show' : ''}" id="promo-err">${q.promoBlocked ? err('promo_not_combinable') : q.promoBelowMinimum ? minimumError(b.promoCode) : t('promo_error')}</p>
+        ${q.promo && q.promo.endsAt ? `<p class="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-sun-600" data-flash-note>${SC.icon('clock', 'w-4 h-4')}${SC.esc(SC.t('flash.code_until', { time: new Date(q.promo.endsAt).toLocaleTimeString(SC.t('date_locale'), { hour: '2-digit', minute: '2-digit' }) }))}</p>` : ''}
 
         <div class="mt-6 rounded-2xl bg-ocean-50 p-5 flex flex-wrap items-end justify-between gap-3">
           <div><p class="font-bold">${t('net_total')} <span class="tag tag-lagoon ms-1 align-middle">${t('tax_included')}</span></p><p class="text-xs text-muted mt-1">${t(D.displayCurrency === 'EGP' ? 'total_note_egp' : 'total_note', { guests: several ? `${SC.tc('ui.details.cabins_count', rooms.length)}${comma}${SC.guestText(guestsTotal)}` : SC.guestText(guestsTotal) })}</p></div>
@@ -449,12 +489,17 @@ document.addEventListener('sc:ready', () => {
       const code = $('#promo').value.trim().toUpperCase();
       // Laravel: codes are checked on the server (they are not published in SC_DATA)
       const ok = code && await checkPromo(code);
-      if (!ok) { $('#promo-err').textContent = t('promo_error'); $('#promo').classList.add('is-invalid'); $('#promo-err').classList.add('show'); return; }
+      const refuse = (message) => { $('#promo-err').textContent = message; $('#promo').classList.add('is-invalid'); $('#promo-err').classList.add('show'); };
+      // Unknown, or (step 48) a flash offer that is over / not for this visitor / used up: the server says which
+      if (!ok) { refuse(promoRefusal && code ? promoRefusal : t('promo_error')); return; }
       // An offer of this booking can't be combined with a promo code (the server refuses it too)
-      if (quote(code).promoBlocked) { $('#promo-err').textContent = err('promo_not_combinable'); $('#promo').classList.add('is-invalid'); $('#promo-err').classList.add('show'); return; }
+      const check = quote(code);
+      if (check.promoBlocked) { refuse(err('promo_not_combinable')); return; }
+      if (check.promoBelowMinimum) { refuse(minimumError(code)); return; }
       b.promoCode = code; save(); renderReview(); renderSummary(); SC.toast(t('promo_applied', { code, label: D.promos[code].label }));
+      watchExpiry();
     });
-    $('#promo-remove')?.addEventListener('click', () => { delete b.promoCode; save(); renderReview(); renderSummary(); SC.toast(t('promo_removed')); });
+    $('#promo-remove')?.addEventListener('click', () => { delete b.promoCode; clearTimeout(expiryTimer); save(); renderReview(); renderSummary(); SC.toast(t('promo_removed')); });
     $$('[data-cabin-info]', $('#review')).forEach((btn) => btn.addEventListener('click', () => SC.ui.openCabin(btn.dataset.cabinInfo)));
   };
 
@@ -476,6 +521,14 @@ document.addEventListener('sc:ready', () => {
     });
     if (!r.ok) {
       btn.disabled = false; $('span', btn).textContent = t('confirm');
+      // Step 48: the code was refused at the last moment (a flash offer ended, its last use was taken, …): it is
+      // dropped and the price shown again without it, for the guest to confirm the new total
+      const promoError = r.status === 422 && r.data && r.data.errors && r.data.errors.promoCode;
+      if (promoError && b.promoCode) {
+        delete b.promoCode; clearTimeout(expiryTimer); save(); renderReview(); renderSummary();
+        SC.toast(`${promoError[0]} ${t('price_updated')}`, 'error');
+        return;
+      }
       SC.toast(SC.apiError(r, t('confirm_failed')), 'error');
       return;
     }
@@ -546,7 +599,9 @@ document.addEventListener('sc:ready', () => {
   show(location.hash.slice(1) || 'guests');
   // A code applied in an earlier visit is re-checked, since codes are not published in SC_DATA
   if (b.promoCode && !D.promos[b.promoCode]) checkPromo(b.promoCode).then((ok) => {
-    if (!ok) { delete b.promoCode; save(); }
+    if (!ok) { delete b.promoCode; save(); if (promoRefusal) SC.toast(promoRefusal, 'error'); }
     renderSummary(); if (location.hash === '#review') renderReview();
+    if (ok) watchExpiry(); else applyFlash(false);
   });
+  else applyFlash(false);
 });

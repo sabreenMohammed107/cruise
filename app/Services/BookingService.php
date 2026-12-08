@@ -68,10 +68,24 @@ class BookingService
                 $cabins = array_map(fn ($c) => $c + ['agentPercent' => $this->agents->percentFor($c['price'], $user)], $cabins);
             }
 
+            // The promo code again, locked: its flash window may have ended, or its last use been taken, since the
+            // request was checked (step 48). The guest is told and sees the price without it.
+            if ($promo) {
+                $promo = PromoCode::lockForUpdate()->find($promo->id);
+                $refusal = $promo ? $promo->refusal($user, $contact['email']) : 'promo_invalid';
+                if ($refusal) {
+                    throw ValidationException::withMessages(['promoCode' => __('site.booking.errors.'.($refusal === 'promo_unknown' ? 'promo_invalid' : $refusal))]);
+                }
+            }
+
             $quote = $this->pricing->quoteBooking($cabins, $promo, $offers, $sailing->departure_date, $agent);
             // An offer that can't be combined with a promo code started after the request was checked
             if ($quote['promoBlocked']) {
                 throw ValidationException::withMessages(['promoCode' => __('site.booking.errors.promo_not_combinable')]);
+            }
+            // At the agent rate the fare may fall below the code's minimum
+            if ($quote['promoBelowMinimum']) {
+                throw ValidationException::withMessages(['promoCode' => \App\Http\Requests\ConfirmBookingRequest::minimumMessage($promo)]);
             }
             $first = $cabins[0]['price'];
             $sum = fn (string $band) => array_sum(array_map(fn ($c) => $c['guests'][$band], $cabins));

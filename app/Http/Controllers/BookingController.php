@@ -7,6 +7,7 @@ use App\Models\Booking;
 use App\Models\HomeSection;
 use App\Models\PromoCode;
 use App\Services\BookingService;
+use App\Services\FlashOfferService;
 use App\Support\ScDataPresenter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,23 +35,37 @@ class BookingController extends Controller
     }
 
     /**
-     * Checks a discount code. Codes are not published in SC_DATA, so booking.js asks here.
+     * Checks a discount code. Codes are not published in SC_DATA, so booking.js asks here. Step 48: also its window
+     * (Cairo time), audience and uses; the answer has what SC.quoteRooms needs (value and minAmount in USD, stackable,
+     * endsAt of a flash window). "reason" says why a code is refused (e.g. promo_expired).
      */
     public function promo(Request $request): JsonResponse
     {
         $request->validate(['code' => ['required', 'string', 'max:40']]);
-        $promo = PromoCode::findRedeemable($request->input('code'));
+        $promo = PromoCode::lookup($request->input('code'));
+        $refusal = $promo ? $promo->refusal($request->user('web')) : 'promo_unknown';
 
-        if (! $promo) {
-            return response()->json(['message' => __('site.booking.errors.promo_unknown')], 422);
+        if ($refusal) {
+            return response()->json(['message' => __('site.booking.errors.'.$refusal), 'reason' => $refusal], 422);
         }
 
-        return response()->json([
-            'code' => $promo->code,
-            'type' => $promo->type->value,
-            'value' => (float) $promo->value,
-            'label' => $promo->tr('label'),
-        ]);
+        return response()->json($promo->toScript());
+    }
+
+    /**
+     * "Claim" in the flash offer pop-up (step 48): the code is kept in the session for the booking pages, and its
+     * pricing data returned for the browser (localStorage) and the summary card.
+     */
+    public function claimFlash(Request $request, FlashOfferService $flash): JsonResponse
+    {
+        $request->validate(['code' => ['required', 'string', 'max:40']]);
+        $promo = $flash->claim($request->user('web'), $request->input('code'));
+
+        if (! $promo) {
+            return response()->json(['message' => __('site.flash.ended'), 'reason' => 'promo_expired'], 422);
+        }
+
+        return response()->json($promo->toScript() + ['message' => __('site.flash.claimed')]);
     }
 
     public function confirm(ConfirmBookingRequest $request, BookingService $bookings): JsonResponse

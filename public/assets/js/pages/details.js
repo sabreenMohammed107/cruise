@@ -304,6 +304,13 @@ document.addEventListener('sc:ready', () => {
     cruiseId: cruise.id, sailingId: sailing.id, active: state.active,
     rooms: state.rooms.map((r) => ({ cabinId: r.cabinId || null, guests: { ...r.guests } }))
   });
+  /* Step 48: the flash offer code claimed in the pop-up (SC.flashClaim) is in the price right away, as the booking
+     page will apply it (not when an offer refuses codes, or below its minimum: then the price stays without it) */
+  D.promos = D.promos || {};
+  const flashCode = () => { const c = SC.flashClaim.get(); if (c) D.promos[c.code] = c; return c ? c.code : null; };
+  const flashExtras = (q) => (q && q.discount ? [{ name: SC.t('booking.discount', { code: q.promo.code }), amount: q.discount, detail: q.promo.label }] : []);
+  document.addEventListener('sc:flash-claimed', () => renderSummary());
+  document.addEventListener('sc:flash-ended', () => renderSummary());
   const renderSummary = () => {
     saveDraft();
     if (state.rooms.length > 1) return renderRoomsSummary();
@@ -311,8 +318,8 @@ document.addEventListener('sc:ready', () => {
     const ret = SC.addDays(sailing.departure, cruise.nights);
     const cab = state.cabinId && SC.getCabin(state.cabinId);
     // Through quoteRooms (one cabin) so the sailing's offers are in the total (step 26)
-    const qr = cab && SC.quoteRooms({ cruise, sailing, rooms: [{ cabinId: cab.id, guests: g }] });
-    const q = qr && { ...qr.rooms[0], offers: qr.offers, total: qr.total };
+    const qr = cab && SC.quoteRooms({ cruise, sailing, rooms: [{ cabinId: cab.id, guests: g }], promoCode: flashCode() });
+    const q = qr && { ...qr.rooms[0], offers: qr.offers, discount: qr.discount, promo: qr.promo, total: qr.total };
     $('#summary').innerHTML = `
       <div class="bg-ocean-700 text-white p-5">
         <p class="text-xs text-ocean-200 font-semibold">${SC.t('ui.details.your_sailing')}</p>
@@ -331,7 +338,7 @@ document.addEventListener('sc:ready', () => {
         <div class="perf-x"></div>
         <div class="p-5">
           ${q ? /* As everywhere (SC.ui.priceSummary): public prices, taxes, subtotal, every discount (agents: their commission first) */
-            SC.ui.priceSummary(q, sailing, { charges: SC.chargeLines(SC.publicLines(q)), rooms: [{ cabinId: cab.id, guests: g }] })
+            SC.ui.priceSummary(q, sailing, { charges: SC.chargeLines(SC.publicLines(q)), rooms: [{ cabinId: cab.id, guests: g }], extras: flashExtras(q) })
             : `<p class="text-sm text-muted">${SC.t('ui.details.choose_to_see_total')}</p>`}
         </div>
       </div>
@@ -348,7 +355,7 @@ document.addEventListener('sc:ready', () => {
   const renderRoomsSummary = () => {
     const ret = SC.addDays(sailing.departure, cruise.nights);
     const ready = missingRoom() < 0;
-    const q = ready && SC.quoteRooms({ cruise, sailing, rooms: state.rooms });
+    const q = ready && SC.quoteRooms({ cruise, sailing, rooms: state.rooms, promoCode: flashCode() });
     $('#summary').innerHTML = `
       <div class="bg-ocean-700 text-white p-5">
         <p class="text-xs text-ocean-200 font-semibold">${SC.t('ui.details.your_sailing')}</p>
@@ -377,7 +384,7 @@ document.addEventListener('sc:ready', () => {
       <div class="p-5">
         ${q ? `<div class="flex justify-between gap-3 text-sm mb-3"><span class="text-muted">${SC.t('ui.details.guests')}</span><span class="font-bold text-end">${SC.guestText(allGuests())}</span></div>
           ${/* The cabins (listed above, at the public price) in one row, then as everywhere (SC.ui.priceSummary) */
-            SC.ui.priceSummary(q, sailing, { charges: [{ label: SC.tc('ui.details.cabins_count', state.rooms.length), amount: q.agent ? q.agent.publicFare : q.fare }], rooms: state.rooms })}`
+            SC.ui.priceSummary(q, sailing, { charges: [{ label: SC.tc('ui.details.cabins_count', state.rooms.length), amount: q.agent ? q.agent.publicFare : q.fare }], rooms: state.rooms, extras: flashExtras(q) })}`
           : `<p class="text-sm text-muted">${SC.t('ui.details.choose_cabin_n', { n: missingRoom() + 1 })}</p>`}
       </div>
       </div>

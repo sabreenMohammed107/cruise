@@ -62,6 +62,9 @@ class ScDataPresenter
             'maxCabinsPerBooking' => (int) config('cruise.max_cabins_per_booking'),
             // Promo codes are checked on the server (POST /booking/promo), never published here.
             'promos' => (object) [],
+            // Step 48: the flash offer code this visitor claimed (session), while it still works for them: the cruise
+            // and booking pages apply it on their own (booking.js, details.js)
+            'flashPromo' => rescue(fn () => app(\App\Services\FlashOfferService::class)->claimed($user)?->toScript(), null, false),
             'ships' => $this->ships(),
             'cabins' => $this->cabins(),
             // Agents get their agent rates here, so every card, cruise page and quote shows them (AgentPricing)
@@ -204,6 +207,7 @@ class ScDataPresenter
             'details' => route('cruises.show', ['cruise' => '__cruise__']),
             'booking' => route('booking.show'),
             'bookingPromo' => route('booking.promo'),
+            'flashClaim' => route('flash.claim'),
             'bookingConfirm' => route('booking.confirm'),
             'newsletter' => route('newsletter.store'),
             'login' => route('login'),

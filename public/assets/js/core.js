@@ -318,12 +318,15 @@
     const fare = lines.reduce((s, l) => s + l.total, 0);
     const portTax = D.portTax || 0;
     const fees = cents(portTax * ((guests.adult || 0) + (guests.child || 0))); // port & departure taxes
-    const promo = promoCode && D.promos[promoCode.toUpperCase()];
+    const found = promoCode && D.promos[promoCode.toUpperCase()];
+    // A code below its minimum booking amount takes nothing off (step 48)
+    const promo = found && fare + 0.005 >= (found.minAmount || 0) ? found : null;
     const discount = SC.promoDiscount(promo, fare);
     const agent = prices.agentPercent ? SC.agentSaving(prices.agentPercent, SC.fareLines(prices.public, guests).reduce((s, l) => s + l.total, 0), fare) : null;
     return { prices, lines, fare, fees, portTax, discount, promo: promo ? { code: promoCode.toUpperCase(), ...promo } : null, agent, total: fare + fees - discount, count: bands.reduce((s, b) => s + (guests[b] || 0), 0) };
   };
-  // Laravel: percent codes are rounded to $5; fixed codes take at most the fare (PricingService::discount)
+  // Laravel: percent codes are rounded to $5; fixed codes take at most the fare (PricingService::discount). value is
+  // always USD: an EGP code comes already converted at today's rate (POST /booking/promo, PromoCode::toScript)
   SC.promoDiscount = (promo, fare) => (!promo ? 0 : promo.type === 'fixed' ? Math.min(promo.value, fare) : r5(fare * promo.value / 100));
   /* Laravel (step 26): time-limited offers, Admin → Pricing & offers → Offers. sailing.offers holds the live offers of
      this sailing for this visitor (customer or agent, ScDataPresenter); the rest is PricingService::selectOffers() /
@@ -525,9 +528,11 @@
     const offers = used.map(({ offer, ...line }) => line);
     const offerDiscount = cents(offers.reduce((s, o) => s + o.discount, 0));
     const promoFound = promoCode && D.promos[promoCode.toUpperCase()];
-    // A promo code only with offers that allow it (among the ones that took something off)
-    const promoBlocked = !!promoFound && used.some((l) => !l.offer.combinable);
-    const promo = promoBlocked ? null : promoFound;
+    // A promo code only with offers that allow it (among the ones that took something off), and a code that doesn't
+    // stack with offers only when none took anything off; then fare − offers must reach its minimum (step 48)
+    const promoBlocked = !!promoFound && used.some((l) => !l.offer.combinable || promoFound.stackable === false);
+    const promoBelowMinimum = !!promoFound && !promoBlocked && fare - offerDiscount + 0.005 < (promoFound.minAmount || 0);
+    const promo = promoBlocked || promoBelowMinimum ? null : promoFound;
     const discount = SC.promoDiscount(promo, fare - offerDiscount);
     // Agent saving over every cabin; one percent only if all cabins had the same rate (as PricingService::quoteBooking)
     const percents = [...new Set(parts.map((p) => (p.agent ? p.agent.percent : 0)))];
@@ -536,7 +541,7 @@
       : null;
     return {
       rooms: parts, lines: parts.flatMap((p) => p.lines.map((l) => ({ ...l, cabin: p.position }))), fare, fees, portTax: D.portTax || 0, offers, offerDiscount, discount,
-      promo: promo ? { code: promoCode.toUpperCase(), ...promo } : null, promoBlocked, agent,
+      promo: promo ? { code: promoCode.toUpperCase(), ...promo } : null, promoBlocked, promoBelowMinimum, agent,
       total: fare + fees - offerDiscount - discount, count: parts.reduce((s, p) => s + p.count, 0)
     };
   };
@@ -609,6 +614,20 @@
     }
   };
   SC.trips = { all: () => SC.local.get('sc_trips', []), add(t) { const l = this.all(); l.unshift(t); SC.local.set('sc_trips', l); } };
+  /* Laravel (step 48): the flash offer code claimed in the pop-up (assets/js/flash-offer.js), as POST /booking/promo
+     gives it ({ code, type, value, minAmount, stackable, endsAt, … }): SC_DATA.flashPromo (the session, checked by the
+     server) or this browser's copy, while its window runs. The cruise and booking pages apply it on their own. */
+  SC.flashClaim = {
+    KEY: 'sc_flash_claim',
+    get() {
+      const c = D.flashPromo || SC.local.get(this.KEY, null);
+      if (!c || !c.code) return null;
+      if (c.endsAt && Date.parse(c.endsAt) <= Date.now()) { this.clear(); return null; }
+      return c;
+    },
+    set(c) { SC.local.set(this.KEY, c); },
+    clear() { SC.local.remove(this.KEY); D.flashPromo = null; }
+  };
 
   /* ------------------------------------------------------------------
      7. LAYOUT — header, footer, mobile drawer, WhatsApp button

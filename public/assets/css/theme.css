@@ -374,3 +374,63 @@ input[type="range"] { accent-color: var(--ocean-600); width: 100%; }
   .hero-portrait .hero-shade-bottom { display: none; }
   section.hero-portrait-search { margin-top: -3rem; }
 }
+
+/* ---------- Flash offer pop-up & gift button (step 48, partials/flash-offer.blade.php, js/flash-offer.js) ---------- */
+.flash-offer.modal { align-items: center; padding: 1.25rem; } /* a small centred card, phones included */
+.flash-panel { overflow: hidden auto; max-width: var(--modal-w); border-radius: 18px; }
+.flash-close {
+  position: absolute; top: .5rem; inset-inline-end: .5rem; z-index: 2; display: grid; place-items: center;
+  width: 1.85rem; height: 1.85rem; border-radius: 999px; color: #fff; background: rgba(255,255,255,.16); transition: background .2s;
+}
+.flash-close:hover { background: rgba(255,255,255,.3); }
+.flash-hero {
+  position: relative; text-align: center; color: #fff; padding: 1.25rem 1rem 1.2rem;
+  background: radial-gradient(120% 90% at 50% 0%, var(--ocean-500) 0%, var(--ocean-700) 55%, var(--ocean-900) 100%);
+}
+.flash-hero::after { /* a wave edge into the white body */
+  content: ''; position: absolute; inset-inline: 0; bottom: -1px; height: 12px; background: #fff;
+  -webkit-mask: radial-gradient(10px 8px at 50% 0, transparent 98%, #000) 0 0 / 20px 12px repeat-x;
+          mask: radial-gradient(10px 8px at 50% 0, transparent 98%, #000) 0 0 / 20px 12px repeat-x;
+}
+.flash-gift {
+  display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: .8rem; color: #2A1800;
+  background: var(--sun); box-shadow: 0 8px 18px -8px rgba(247,148,29,.7); animation: flash-wiggle 2.4s ease-in-out infinite;
+}
+.flash-title { margin-top: .55rem; font-weight: 600; font-size: .8rem; color: #CFE3F5; }
+.flash-headline { margin-top: .2rem; font-family: 'Sora', 'IBM Plex Sans Arabic', sans-serif; font-weight: 800; font-size: 1.6rem; line-height: 1.15; color: #FFC778; letter-spacing: -.01em; }
+.flash-desc { margin-top: .35rem; font-size: .8rem; line-height: 1.45; color: #E6F0FA; }
+.flash-body { padding: .9rem 1.1rem 1.1rem; }
+.flash-timer { text-align: center; }
+.flash-timer-label { font-size: .7rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.flash-clock { margin-top: .4rem; display: flex; justify-content: center; align-items: flex-start; gap: .3rem; }
+.flash-unit { display: grid; justify-items: center; min-width: 2.75rem; padding: .35rem .3rem .3rem; border-radius: .6rem; background: var(--ocean-50); border: 1px solid var(--line); }
+.flash-unit b { font-family: 'Sora', sans-serif; font-size: 1.15rem; line-height: 1; color: var(--ocean-900); font-variant-numeric: tabular-nums; }
+.flash-unit small { margin-top: .2rem; font-size: .6rem; font-weight: 600; color: var(--muted); }
+.flash-sep { padding-top: .3rem; font-weight: 800; font-size: 1.05rem; color: var(--sun-600); }
+.flash-timer.is-urgent .flash-unit b { color: var(--danger); }
+.flash-coupon {
+  margin-top: .8rem; display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+  padding: .5rem .8rem; border: 1.5px dashed var(--sun); border-radius: .75rem; background: #FFF8EE;
+}
+.flash-coupon-label { font-size: .72rem; font-weight: 600; color: var(--muted); }
+.flash-coupon-code { font-family: 'Sora', monospace; font-weight: 800; font-size: .98rem; letter-spacing: .06em; color: var(--ink); }
+.flash-terms { margin-top: .7rem; font-size: .68rem; line-height: 1.5; color: var(--muted); text-align: center; }
+.flash-offer .flash-later { color: var(--ink); }
+.flash-offer [data-flash-claim].is-claimed { background: var(--success); color: #fff; }
+
+.flash-chip {
+  position: fixed; z-index: 45; bottom: 6rem; inset-inline-start: 1rem; display: inline-flex; align-items: center; gap: .6rem;
+  padding: .45rem .9rem .45rem .45rem; border-radius: 999px; color: #fff; background: var(--ocean-700);
+  box-shadow: 0 12px 28px -10px rgba(9,30,52,.6); transition: transform .2s, background .2s; animation: rise .3s ease;
+}
+[dir="rtl"] .flash-chip { padding: .45rem .45rem .45rem .9rem; }
+.flash-chip:hover { transform: translateY(-2px); background: var(--ocean-900); }
+.flash-chip[hidden] { display: none; }
+.flash-chip-icon { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border-radius: 999px; background: var(--sun); color: #2A1800; animation: flash-wiggle 2.4s ease-in-out infinite; }
+.flash-chip-text { display: grid; text-align: start; line-height: 1.15; }
+.flash-chip-title { font-weight: 700; font-size: .82rem; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flash-chip-time { font-family: 'Sora', sans-serif; font-size: .8rem; font-weight: 700; color: #FFC778; font-variant-numeric: tabular-nums; }
+@media (min-width: 768px) { .flash-chip { bottom: 1.25rem; inset-inline-start: 1.25rem; } }
+@keyframes flash-wiggle { 0%, 80%, 100% { transform: rotate(0); } 85% { transform: rotate(-10deg); } 90% { transform: rotate(9deg); } 95% { transform: rotate(-5deg); } }
+@media (prefers-reduced-motion: reduce) { .flash-gift, .flash-chip-icon { animation: none; } }
+@media print { .flash-offer, .flash-chip { display: none !important; } }

@@ -2761,3 +2761,88 @@ on the next page.
 **Deploy:** `app/Models/Booking.php`, `resources/views/booking/confirmation.blade.php`, `public/assets/css/theme.css`,
 `lang/en/site.php`, `lang/ar/site.php`; then `php artisan view:clear`. No migration. Needs cdnjs.cloudflare.com (as
 the phone widget and charts already do).
+
+### Step 48: Flash promo codes & time-limited offers ("happy hours") with a pop-up (2026-12-08)
+
+Promo codes (Admin → Pricing & offers → **Promo codes & flash offers**) can now run as flash offers: for a set period
+or every week at set hours, for everyone / customers only / agents only, and announced by a pop-up with a live
+countdown and a "Claim" button. Built on the existing `promo_codes` table and promo flow (no second system): existing
+codes keep working exactly as before (one period with no dates = always, everyone, stacking, no pop-up).
+
+**Admin (`app/Admin/Resources/PromoCodeResource.php`)**, each choice shows only its own fields:
+- **Code & discount:** code (empty = generated, e.g. `FLASH7KQ2MX`), percent or fixed amount, **currency of a fixed
+  amount (USD or EGP)**, minimum booking amount (cruise fare after offers, before port taxes, in that currency; empty /
+  0 = none), label, maximum uses in all and **per guest** (per account, or per contact email for guests not signed
+  in; cancelled bookings not counted), **"Can be used with the automatic offers"** (off: refused on a booking that
+  gets an offer, same message as offers that refuse codes).
+- **Who:** everyone (B2C & B2B) · customers and guests only (B2C) · travel agents only (B2B).
+- **When (Africa/Cairo):** one period (`starts_at` → `ends_at`, date + time typed in Cairo time, saved in the app's
+  timezone — new `Field::datetime($name, $label, $timezone)` and `Field::time()`), or **every week** on chosen days
+  from `daily_start_time` to `daily_end_time` (an end before the start runs past midnight, e.g. 22:00–02:00),
+  optionally between `valid_from` and `valid_until`.
+- **Pop-up:** on/off and its copy in English and Arabic (top line, discount headline, short description, terms note).
+  Empty lines get standard text ("Wait! Here is an amazing offer", "EGP 150 OFF" / "خصم 150 جنيه مصري",
+  "no minimum spend" or the minimum).
+- The list shows the discount ("EGP 150", "10%"), the schedule ("Weekly Mon 18:00–20:00") and the status
+  ("Live now (until Mon 20:00)", "Next: Mon 15 Dec 18:00", "Ended", "Used up", "Off").
+- Arabic twin fields now follow their English field's `showWhen` (`Field::arabicTwin()`).
+
+**Model (`app/Models/PromoCode.php`):** `windowAt()` (the current window in Cairo time, or null), `endsAtNow()`,
+`nextStart()`, `hasEnded()`, `isFor($agent)`, `usesBy($user, $email)`, `refusal($user, $email)` (why a visitor can't
+use it now: `promo_unknown`, `promo_expired`, `promo_used_up`, `promo_used_by_you`), `valueUsd()` / `minimumUsd()`
+(EGP turned into USD at today's rate, `CurrencyService::rate('EGP')`: bookings stay in USD), `toScript()` (what the
+page scripts need) and `snapshot()` (kept on the booking). Migration
+`2026_12_08_000001_add_flash_offers_to_promo_codes_table` (new enum `App\Enums\PromoSchedule`; audience reuses
+`OfferAudience`).
+
+**Website:**
+- `App\Services\FlashOfferService` (scoped per request) finds the code to announce now: active, pop-up on, inside its
+  window, for this visitor, uses left (several: the one ending first). `layouts.app` gets it through the view composer
+  (`rescue()`d, so a missing migration never breaks a page) and includes `partials/flash-offer.blade.php` +
+  `assets/js/flash-offer.js` only when there is one.
+- Pop-up in the site's style (ocean gradient, sun accent, wave edge; a bottom sheet on mobile; RTL / LTR): headline,
+  **countdown HH : MM : SS** (days from 24 h; red in the last 10 minutes) to the end of the window on the **server's
+  clock** (the page keeps the difference with the browser's), the code in a dashed coupon, **Claim** / **Leave** / ×.
+- Opens by itself once per tab session and per window (`sessionStorage`), never over another pop-up and not after
+  the code was claimed; then a **floating gift button** (bottom start corner, clear of the assistant and WhatsApp
+  buttons) with a mini countdown reopens it. At zero both disappear and the claimed copy is dropped.
+- **Claim** → `POST /flash-offer/claim` (`BookingController::claimFlash`, route `flash.claim`) keeps the code in the
+  session (`SC_DATA.flashPromo` on the booking pages) and the browser (`SC.flashClaim`, localStorage), copies it to
+  the clipboard and toasts "Offer activated! The discount will be applied automatically when you book."
+- The cruise page's **"Your trip"** summary shows the claimed code's discount right away (`details.js`); the booking
+  page **applies it on its own** when no other code is in, after the server confirms it (`booking.js`
+  `applyFlash`). The code can still be typed by hand in the discount code box. The review step shows "Flash offer:
+  book before HH:MM…", and the code is dropped (toast) when its window ends while the page is open.
+- `SC.quoteRooms` / `SC.quote` (core.js) mirror the new rules: `stackable`, `minAmount` (`promoBelowMinimum`).
+
+**Server checks:** `POST /booking/promo` now checks window, audience and uses, and says why a code is refused
+(`reason`). `ConfirmBookingRequest::checkPromo()` checks window, audience, uses in all and per guest, stacking and the
+minimum. `BookingService::confirm()` reads the code again **locked** inside the transaction and checks it once more
+(a flash window may end, or the last use go, while the guest confirms). When the code is refused at that point,
+booking.js removes it, redraws the price without it and says "…The price has been updated: check the new total,
+then confirm again." `PricingService::quoteBooking()` returns `promoBelowMinimum`; fixed EGP codes are priced in USD.
+
+**Records:** `price_snapshot.promo` keeps code, type, value, **currency, valueUsd, flash**; `promo_code_id` and
+`discount_total` as before. Admin → Booking shows a "Flash offer" badge on the discount line, and for an EGP code what
+it was worth at booking (e.g. "EGP 150 = $3 at booking"). Voucher and emails show "Discount (CODE)" as before.
+
+**Strings:** `site.flash.*`, `site.booking.errors.promo_expired / promo_used_up / promo_used_by_you / promo_minimum`,
+`site.booking.price_updated` in `lang/{en,ar}/site.php`.
+
+**Tests:** `tests/Feature/FlashPromoCodesTest.php` (9): weekly windows in Cairo time (edges, past midnight,
+valid_until); admin form saving Cairo times and generating a code; pop-up only in the window and for its audience;
+claim → session → `SC_DATA.flashPromo`; booking with an EGP code ($10 at 50); refused after the window; audience,
+minimum and limit per guest; non-stackable with an offer; existing codes unchanged. Full suite: 472 passed. Also
+checked headless (Chromium) on a throwaway SQLite copy: pop-up in Arabic on desktop and mobile, countdown ticking,
+claim + toast + gift button, discount in the cruise page summary and auto-applied on the booking page, no console
+errors.
+
+**Deploy:** the migration, `app/Enums/PromoSchedule.php`, `app/Models/PromoCode.php`,
+`app/Services/FlashOfferService.php`, `app/Services/PricingService.php`, `app/Services/BookingService.php`,
+`app/Http/Controllers/BookingController.php`, `app/Http/Requests/ConfirmBookingRequest.php`,
+`app/Admin/Field.php`, `app/Admin/Resources/PromoCodeResource.php`, `app/Providers/AppServiceProvider.php`,
+`app/Support/ScDataPresenter.php`, `routes/web.php`, `resources/views/partials/flash-offer.blade.php`,
+`resources/views/layouts/app.blade.php`, `resources/views/admin/bookings/show.blade.php`,
+`public/assets/js/flash-offer.js`, `public/assets/js/core.js`, `public/assets/js/pages/booking.js`,
+`public/assets/js/pages/details.js`, `public/assets/css/theme.css`, `lang/{en,ar}/site.php`; then
+`php artisan migrate`, `config:clear`, `view:clear`, `route:clear`.

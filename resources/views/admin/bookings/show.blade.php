@@ -163,7 +163,12 @@
               <tr class="border-b border-line text-[#12805C]"><td class="py-2">Offer: {{ $offer['name'] }} <span class="block text-xs">{{ \App\Enums\OfferTarget::tryFrom($offer['target'] ?? 'fare')?->label() }}</span></td><td></td><td class="text-end font-bold">− {{ Format::money($offer['discount']) }}</td></tr>
             @endforeach
             @if ((float) $booking->discount_total)
-              <tr class="border-b border-line text-[#12805C]"><td class="py-2">Discount ({{ $quote['promo']['code'] ?? $booking->promoCode?->code }})</td><td></td><td class="text-end font-bold">− {{ Format::money($booking->discount_total) }}</td></tr>
+              {{-- Step 48: a flash offer / happy-hour code is marked, with what it gave (e.g. EGP 150 at the booking's rate) --}}
+              @php($promoSnap = $quote['promo'] ?? [])
+              <tr class="border-b border-line text-[#12805C]"><td class="py-2">Discount ({{ $promoSnap['code'] ?? $booking->promoCode?->code }})
+                @if (! empty($promoSnap['flash']))<span class="ms-1 inline-flex items-center rounded-full bg-[#FFF4E5] px-2 py-0.5 text-[11px] font-bold text-[#DD7A06]" data-flash-promo>Flash offer</span>@endif
+                @if (($promoSnap['currency'] ?? 'USD') !== 'USD' && ($promoSnap['type'] ?? '') === 'fixed')<span class="block text-xs">{{ $promoSnap['currency'] }} {{ rtrim(rtrim(number_format((float) $promoSnap['value'], 2), '0'), '.') }} = {{ Format::money($promoSnap['valueUsd'] ?? 0) }} at booking</span>@endif
+              </td><td></td><td class="text-end font-bold">− {{ Format::money($booking->discount_total) }}</td></tr>
             @endif
             {{-- Admin discount given after booking (step 46): the total before it, the discount, then the net total --}}
             @if ($booking->hasAdminDiscount())

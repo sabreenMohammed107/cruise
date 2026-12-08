@@ -165,6 +165,7 @@ return [
         'confirm' => 'Confirm booking',
         'confirming' => 'Confirming…',
         'confirm_failed' => 'We could not confirm your booking. Please try again.',
+        'price_updated' => 'The price has been updated: check the new total, then confirm again.',
         'summary' => 'Booking summary',
 
         // Traveller forms
@@ -279,7 +280,35 @@ return [
             'promo_invalid' => "That code isn't valid for this sailing. Remove it and try again.",
             'promo_not_combinable' => "This discount code can't be combined with the current offer. Remove the code to keep the offer price.",
             'promo_unknown' => "That code isn't valid for this sailing.",
+            // Step 48: flash promo codes (App\Models\PromoCode::refusal())
+            'promo_expired' => 'This time-limited offer has ended, so its discount is no longer applied.',
+            'promo_used_up' => 'This code has been used the maximum number of times.',
+            'promo_used_by_you' => "You've already used this code the maximum number of times.",
+            'promo_minimum' => 'This code needs a booking of at least :amount (cruise fare after offers, before port taxes).',
         ],
+    ],
+
+    // Step 48: the flash offer pop-up (partials/flash-offer.blade.php, assets/js/flash-offer.js)
+    'flash' => [
+        'default_title' => 'Wait! Here is an amazing offer',
+        'percent_off' => ':value% OFF',
+        'amount_off' => ':amount OFF',
+        'min_spend' => 'On all cruises, for bookings from :amount',
+        'no_min_spend' => 'On all cruises, no minimum spend',
+        'ends_in' => 'Offer ends in',
+        'days' => 'Days',
+        'hours' => 'Hours',
+        'minutes' => 'Minutes',
+        'seconds' => 'Seconds',
+        'your_code' => 'Your code',
+        'claim' => 'Claim',
+        'claimed_button' => 'Claimed ✓',
+        'later' => 'Leave',
+        'reopen' => 'Open the offer',
+        'claimed' => 'Offer activated! The discount will be applied automatically when you book. (Code copied)',
+        'applied' => 'Flash offer :code applied to your trip.',
+        'ended' => 'Sorry, this offer has just ended.',
+        'code_until' => 'Flash offer: book before :time to keep this discount.',
     ],
 
     // Values of the traveller forms: the stored value (English) is the key, the text shown is the value

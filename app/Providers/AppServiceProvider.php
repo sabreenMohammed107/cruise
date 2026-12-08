@@ -27,6 +27,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(AgentPricing::class);
         // Live offers load once per request, like the agent rates
         $this->app->scoped(\App\Services\OfferService::class);
+        // The flash offer pop-up (step 48): read once per request (layout + SC_DATA)
+        $this->app->scoped(\App\Services\FlashOfferService::class);
 
         // php artisan serve on Windows: the variable is "SystemRoot", but Laravel only passes through "SYSTEMROOT"
         // (case-sensitive), so the server process loses it, can't open a socket and fails with "Failed to listen (reason: ?)".
@@ -92,6 +94,11 @@ class AppServiceProvider extends ServiceProvider
         View::composer('layouts.app', function ($view) {
             if (! array_key_exists('scData', $view->getData())) {
                 $view->with('scData', app(ScDataPresenter::class)->minimal(auth('web')->user()));
+            }
+            // Step 48: the flash offer pop-up running now for this visitor (partials/flash-offer.blade.php)
+            if (! array_key_exists('flashOffer', $view->getData())) {
+                // Never breaks the page (e.g. deployed before its migration ran): reported, and no pop-up
+                $view->with('flashOffer', rescue(fn () => app(\App\Services\FlashOfferService::class)->popup(auth('web')->user())));
             }
         });
 

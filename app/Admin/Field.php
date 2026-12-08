@@ -38,6 +38,9 @@ final class Field
     /** Right-to-left input (the Arabic twin). */
     public bool $rtl = false;
 
+    /** Date and time fields: the timezone the admin types in (e.g. Africa/Cairo); saved in the app's timezone. */
+    public ?string $timezone = null;
+
     /**
      * Shown only while another field has one of these values, e.g. ['target', ['age']] (admin form script in
      * admin/resources/form.blade.php). Hidden fields aren't sent, so they save empty.
@@ -105,6 +108,24 @@ final class Field
     public static function date(string $name, string $label): self
     {
         return new self($name, $label, 'date');
+    }
+
+    /**
+     * A date and time, typed in $timezone (e.g. Africa/Cairo for promo codes) and saved in the app's timezone, so
+     * the moment is the same whatever the server's zone.
+     */
+    public static function datetime(string $name, string $label, ?string $timezone = null): self
+    {
+        $field = new self($name, $label, 'datetime-local');
+        $field->timezone = $timezone;
+
+        return $field;
+    }
+
+    /** A time of day "HH:MM" (stored as typed). */
+    public static function time(string $name, string $label): self
+    {
+        return new self($name, $label, 'time');
     }
 
     /** JSON list edited as one item per line (features, highlights, route, story paragraphs). */
@@ -260,6 +281,7 @@ final class Field
         $twin->options = $this->options;
         $twin->wide = $this->wide;
         $twin->rtl = true;
+        $twin->showWhen = $this->showWhen;
         $twin->help = 'Leave empty to show the English text.';
 
         return $twin;
@@ -324,6 +346,9 @@ final class Field
             'lines' => array_values(array_filter(array_map('trim', preg_split('/\R/u', (string) $raw)), 'strlen')),
             'images' => array_values(array_unique(array_filter((array) $raw))),
             'checkboxes' => array_values((array) ($raw ?? [])),
+            'datetime-local' => ($raw === '' || $raw === null) ? $this->default
+                : \Illuminate\Support\Carbon::parse($raw, $this->timezone ?? config('app.timezone'))->setTimezone(config('app.timezone')),
+            'time' => ($raw === '' || $raw === null) ? $this->default : substr((string) $raw, 0, 5),
             // Empty input falls back to the field default (e.g. sort_order 0 for NOT NULL columns)
             default => ($raw === '' || $raw === null) ? $this->default : $raw,
         };
@@ -341,6 +366,9 @@ final class Field
         return match ($this->type) {
             'lines' => is_array($value) ? implode("\n", $value) : $value,
             'date' => $value instanceof \DateTimeInterface ? $value->format('Y-m-d') : $value,
+            'datetime-local' => $value instanceof \DateTimeInterface
+                ? \Illuminate\Support\Carbon::instance($value)->setTimezone($this->timezone ?? config('app.timezone'))->format('Y-m-d\TH:i') : $value,
+            'time' => $value ? substr((string) $value, 0, 5) : $value,
             'password' => null,
             default => $value instanceof \BackedEnum ? $value->value : $value,
         };
