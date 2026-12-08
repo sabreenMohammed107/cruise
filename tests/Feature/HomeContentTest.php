@@ -112,7 +112,10 @@ class HomeContentTest extends TestCase
         $this->assertNull(HomeSection::youtubeId('https://evil.example/watch?v=P-Vzn04vPEQ'));
 
         $this->get('/')->assertOk()
-            ->assertSee('src="https://www.youtube-nocookie.com/embed/P-Vzn04vPEQ?rel=0&amp;mute=1"', false)
+            // the player loads on play (home.js); until then a still of the video
+            ->assertSee('data-video-src="https://www.youtube-nocookie.com/embed/P-Vzn04vPEQ?rel=0&amp;mute=1&amp;autoplay=1"', false)
+            ->assertSee('src="https://i.ytimg.com/vi/P-Vzn04vPEQ/hqdefault.jpg"', false)
+            ->assertDontSee('<iframe', false)
             ->assertSee('Take a look on board AROYA');
 
         $video = HomeSection::where('page', 'home')->where('key', 'video')->firstOrFail();

@@ -702,7 +702,7 @@
   // --- Drawer
   SC.drawer = {
     open(id) { const d = document.getElementById(id); if (!d) return; d.classList.add('open'); d.setAttribute('aria-hidden', 'false'); document.body.classList.add('no-scroll'); },
-    close(d) { (d || SC.$('.drawer.open'))?.classList.remove('open'); if (!SC.$('.modal.open')) document.body.classList.remove('no-scroll'); }
+    close(d) { d = d || SC.$('.drawer.open'); if (d) { d.classList.remove('open'); d.setAttribute('aria-hidden', 'true'); } if (!SC.$('.modal.open')) document.body.classList.remove('no-scroll'); }
   };
 
   // --- Toast

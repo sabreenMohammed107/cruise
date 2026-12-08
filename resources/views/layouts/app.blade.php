@@ -32,7 +32,11 @@
   @endif
   <meta name="twitter:card" content="{{ $seoImage ? 'summary_large_image' : 'summary' }}">
   @stack('head')
-  @include('partials.tailwind')
+  @include('partials.fonts')
+  {{-- Tailwind built ahead of time (npm run build:css → assets/css/site.css; tailwind.site.config.cjs), not the Play
+       CDN: the CDN is a 126 KB script that makes the CSS in the browser before anything can be drawn. The admin
+       pages still use the CDN (partials.tailwind). --}}
+  <link rel="stylesheet" href="@asset('assets/css/site.css')">
   <link rel="stylesheet" href="@asset('assets/css/theme.css')">
 </head>
 <body class="min-h-screen flex flex-col @yield('body_class')">

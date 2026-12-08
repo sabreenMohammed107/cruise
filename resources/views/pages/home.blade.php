@@ -153,9 +153,18 @@
             @endif
           </div>
         @endif
-        <div class="max-w-5xl mx-auto rounded-[28px] overflow-hidden bg-ocean-900 aspect-video shadow-[0_30px_60px_-30px_rgba(12,45,78,.45)]">
-          <iframe src="{{ $videoEmbed }}" title="{{ $video->filledBi('title') ? $video->tr('title') : 'YouTube' }}" class="w-full h-full" loading="lazy"
-                  allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        {{-- The YouTube player (about 1 MB of scripts, and YouTube's cookies) loads only when the visitor presses play:
+             until then a still from i.ytimg.com stands in its place. --}}
+        @php($videoTitle = $video->filledBi('title') ? $video->tr('title') : 'YouTube')
+        <div class="max-w-5xl mx-auto rounded-[28px] overflow-hidden bg-ocean-900 aspect-video shadow-[0_30px_60px_-30px_rgba(12,45,78,.45)]" id="video-box">
+          <button type="button" class="group relative block w-full h-full" data-video-src="{{ $videoEmbed.'&autoplay=1' }}" data-video-title="{{ $videoTitle }}"
+                  aria-label="{{ __('pages.home.play_video', ['title' => $videoTitle]) }}">
+            <img src="https://i.ytimg.com/vi/{{ \App\Models\HomeSection::youtubeId($video->video_url) }}/hqdefault.jpg" alt="" width="480" height="360" loading="lazy" decoding="async"
+                 class="absolute inset-0 w-full h-full object-cover opacity-90 transition group-hover:opacity-100">
+            <span class="absolute inset-0 m-auto w-20 h-20 rounded-full bg-white/95 text-ocean-800 grid place-items-center shadow-lg transition group-hover:scale-105">
+              <svg viewBox="0 0 24 24" class="w-9 h-9 ml-1" fill="currentColor" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14Z"/></svg>
+            </span>
+          </button>
         </div>
       </section>
     @endif
@@ -234,7 +243,7 @@
         <!-- Gallery: photo at a fixed ratio, thumbnails in a row underneath (never on top of the photo) -->
         <div class="flex flex-col gap-3 min-w-0">
           <div class="group relative rounded-3xl overflow-hidden bg-ocean-900 aspect-[3/2] shadow-[0_24px_48px_-28px_rgba(12,45,78,.45)]" id="cs-stage">
-            <img id="cs-main" src="" alt="" class="absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-500 group-hover:scale-[1.02]">
+            <img id="cs-main" alt="" class="absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-500 group-hover:scale-[1.02]">
             <div class="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-ocean-900/50 to-transparent pointer-events-none"></div>
             <span id="cs-badge" class="absolute top-4 start-4 tag tag-sun shadow-sm hidden"></span>
             <span id="cs-count" class="absolute bottom-4 end-4 rounded-full bg-ocean-900/70 backdrop-blur text-white text-xs font-bold px-3 py-1.5 tabular" dir="ltr"></span>

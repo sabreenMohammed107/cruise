@@ -1,0 +1,6 @@
+/* Tailwind for the public site, built into public/assets/css/site.css by `npm run build:css`
+   (tailwind.site.config.cjs). Replaces the Play CDN on the public pages: no 126 KB script that builds the CSS in
+   the browser before the page can be drawn. Run the build again after adding Tailwind classes to a view or script. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

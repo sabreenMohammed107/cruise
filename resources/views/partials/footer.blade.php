@@ -74,4 +74,4 @@
     </div>
   </div>
 </footer>
-<a id="wa-fab" href="{{ $wa }}" target="_blank" rel="noopener" class="fixed z-40 h-12 w-12 sm:h-14 sm:w-auto sm:ps-4 sm:pe-5 rounded-full bg-[#1FAF5A] text-white font-bold shadow-lg shadow-black/20 inline-flex items-center justify-center gap-2 hover:bg-[#178A47]" aria-label="{{ __('site.footer.chat_label') }}"><i data-icon="chat" class="w-6 h-6"></i><span class="hidden sm:inline">@bi('site.footer.chat')</span></a>
+<a id="wa-fab" href="{{ $wa }}" target="_blank" rel="noopener" class="fixed z-40 h-12 w-12 sm:h-14 sm:w-auto sm:ps-4 sm:pe-5 rounded-full bg-[#12803F] text-white font-bold shadow-lg shadow-black/20 inline-flex items-center justify-center gap-2 hover:bg-[#0F6B35]" aria-label="{{ __('site.footer.chat_label') }}"><i data-icon="chat" class="w-6 h-6"></i><span class="hidden sm:inline">@bi('site.footer.chat')</span></a>

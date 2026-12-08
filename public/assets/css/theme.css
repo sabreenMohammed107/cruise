@@ -3,7 +3,7 @@
    Tailwind handles layout; this file holds reusable components that
    would otherwise repeat long class strings on every page.
    ===================================================================== */
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
+/* Fonts: resources/views/partials/fonts.blade.php (a <link> in <head>, not an @import here) */
 
 :root {
   /* ---- Brand tokens (keep in sync with tailwind.config.js) ---- */
@@ -14,7 +14,7 @@
   --ocean-50:  #EEF6FC;
   --lagoon:    #12A9C2;
   --sun:       #F7941D;
-  --sun-600:   #DD7A06;
+  --sun-600:   #B45F04; /* darker than the template's #DD7A06: white text on it reads (WCAG AA) */
   --ink:       #0F2A44;
   --muted:     #5B6B7F;
   --line:      #E2EAF2;

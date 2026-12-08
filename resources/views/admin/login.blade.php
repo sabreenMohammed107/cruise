@@ -8,6 +8,7 @@
   <meta name="robots" content="noindex">
   <title>Admin sign in | Safer Cruise</title>
   @include('partials.favicon')
+  @include('partials.fonts')
   @include('partials.tailwind')
   <link rel="stylesheet" href="@asset('assets/css/theme.css')">
 </head>

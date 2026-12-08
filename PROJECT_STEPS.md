@@ -2996,3 +2996,30 @@ Full suite: 486 passed.
 deploy run `php artisan config:cache`, `route:cache`, `view:cache`, `event:cache` on the **live server only** (never
 on a machine where tests run: a cached config makes tests use the real database). No `env()` call outside `config/`,
 so caching the config is safe.
+
+---
+
+## Step 53: Lighthouse: performance, accessibility, best practices (2026-12-08)
+
+Live Lighthouse (mobile) before: Performance 56, Accessibility 88, Best Practices 77, SEO 100.
+
+**Performance**
+- The public pages load a Tailwind file built ahead of time (`public/assets/css/site.css`, 53 KB, about 10 KB
+  compressed) instead of the Play CDN (a 126 KB script that made the CSS in the browser before the page could be
+  drawn, and logged "should not be used in production"). Build: `npm run build:css` (Tailwind 3.4.17 through npx,
+  `tailwind.site.config.cjs`, which reads the theme from `public/assets/js/tailwind.config.js`). **Run it again
+  after adding Tailwind classes to a public view or script**, and upload `site.css` with them. Admin pages keep the
+  CDN (`partials.tailwind`).
+- Google Fonts: a `<link>` in `<head>` that does not block the first paint (`partials/fonts`), not an `@import` in
+  theme.css.
+- Homepage video: a still from YouTube with a play button; the YouTube player (about 1 MB, and YouTube's cookies)
+  loads only when pressed (`home.js`).
+
+**Accessibility / best practices**
+- Colour contrast (WCAG AA): `lagoon-600` #0E8AA0 → #0A7587, `lagoon-400` #2BC4D9 → #4FD1E2, `sun-600` #DD7A06 →
+  #B45F04 (tailwind.config.js and theme.css), the logo's "Cruise" uses lagoon-600, WhatsApp button #1FAF5A → #12803F.
+- No `<img src="">` (cabin showcase), the menu drawer is `aria-hidden` again when closed, every form field has a name.
+
+Full suite: 489 passed.
+
+**Deploy:** upload the files of this commit (except `tests/`), run `php artisan view:clear`, then Lighthouse again.

@@ -243,4 +243,17 @@ document.addEventListener('sc:ready', () => {
       SC.toast(SC.t('ui.home.subscribed'));
     });
   });
+
+  // Video: the YouTube player replaces the still only when the visitor presses play (home.blade.php #video-box)
+  const videoBtn = document.querySelector('#video-box [data-video-src]');
+  if (videoBtn) videoBtn.addEventListener('click', () => {
+    const frame = document.createElement('iframe');
+    frame.src = videoBtn.dataset.videoSrc;
+    frame.title = videoBtn.dataset.videoTitle;
+    frame.className = 'w-full h-full';
+    frame.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen';
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    videoBtn.replaceWith(frame);
+    frame.focus();
+  });
 });

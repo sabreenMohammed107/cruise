@@ -41,7 +41,7 @@ document.addEventListener('sc:ready', () => {
   /* ---------- Build filter controls ---------- */
   const checkbox = (group, value, label, count) => `
     <label class="flex items-center gap-3 text-sm cursor-pointer">
-      <input type="checkbox" class="check" data-group="${group}" value="${value}" ${state[group].includes(value) ? 'checked' : ''}>
+      <input type="checkbox" class="check" name="${group}" data-group="${group}" value="${value}" ${state[group].includes(value) ? 'checked' : ''}>
       <span class="flex-1">${label}</span>${count != null ? `<span class="text-xs text-muted tabular">${count}</span>` : ''}
     </label>`;
 

@@ -97,7 +97,7 @@
       <div class="relative mt-6">
         <i data-icon="search" class="w-5 h-5 text-muted absolute top-1/2 -translate-y-1/2 start-4 pointer-events-none"></i>
         <input type="search" class="field ps-12" aria-label="{{ __('pages.guide.search_label') }}" placeholder="{{ __('pages.guide.search_label') }}"
-               data-faq-search="#ship-faq" data-faq-empty="#ship-faq-empty" autocomplete="off">
+               name="faq" data-faq-search="#ship-faq" data-faq-empty="#ship-faq-empty" autocomplete="off">
       </div>
       <div id="ship-faq" class="mt-6 grid gap-3" data-accordion="single"></div>
       <p id="ship-faq-empty" class="hidden mt-6 text-center text-muted" role="status">{{ __('pages.guide.no_results') }}</p>

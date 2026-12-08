@@ -324,7 +324,7 @@
         <div class="relative mt-6">
           <i data-icon="search" class="w-5 h-5 text-muted absolute top-1/2 -translate-y-1/2 start-4 pointer-events-none"></i>
           <input type="search" class="field ps-12" aria-label="{{ __('pages.guide.search_label') }}" placeholder="{{ $s['faq']->tr('caption_label') ?: __('pages.guide.search_label') }}"
-                 data-faq-search="#guide-faq" data-faq-empty="#guide-faq-empty" autocomplete="off">
+                 name="faq" data-faq-search="#guide-faq" data-faq-empty="#guide-faq-empty" autocomplete="off">
         </div>
         <div id="guide-faq" class="mt-6 grid gap-3" data-accordion="single">
           @foreach ($faqs as $faq)

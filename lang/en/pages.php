@@ -27,6 +27,7 @@ return [
         'description' => 'Book AROYA cruises from Alexandria and Istanbul to Türkiye, Greece and Italy, 4 to 14 nights, with clear prices for adults, children and infants and a team that answers on WhatsApp.',
         'search_button' => 'Search cruises',
         'cabin_categories' => 'Cabin categories',
+        'play_video' => 'Play video: :title',
         'previous_photo' => 'Previous photo',
         'next_photo' => 'Next photo',
         'previous_destinations' => 'Previous destinations',

@@ -234,4 +234,15 @@ class SeoTest extends TestCase
         $this->assertMatchesRegularExpression('#^Disallow: /admin$#m', $robots);
         $this->assertDoesNotMatchRegularExpression('#^Disallow: /booking#m', $robots);
     }
+
+    public function test_public_pages_use_the_built_tailwind_css_not_the_cdn(): void
+    {
+        $this->assertFileExists(public_path('assets/css/site.css'));
+
+        $this->get('/')->assertOk()
+            ->assertSee('assets/css/site.css', false)
+            ->assertDontSee('cdn.tailwindcss.com', false)
+            // fonts are a <link> that does not hold up the first paint
+            ->assertSee('media="print" onload="this.media=\'all\'"', false);
+    }
 }
