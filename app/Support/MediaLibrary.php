@@ -87,7 +87,8 @@ class MediaLibrary
             $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
             foreach ($iterator as $file) {
                 $path = $folder.'/'.str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
-                if ($file->isFile() && static::isLibraryPath($path)) {
+                // "-og.jpg": link-preview copies made by App\Support\Seo::shareImage, not photos to pick
+                if ($file->isFile() && static::isLibraryPath($path) && ! str_ends_with($path, '-og.jpg')) {
                     $files[] = ['path' => $path, 'mtime' => $file->getMTime()];
                 }
             }

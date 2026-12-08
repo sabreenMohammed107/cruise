@@ -195,6 +195,37 @@ class SeoTest extends TestCase
         return $copy;
     }
 
+    public function test_big_library_photos_get_a_small_jpeg_for_link_previews(): void
+    {
+        $dir = public_path("uploads/media");
+        @mkdir($dir, 0777, true);
+        $image = imagecreatetruecolor(2400, 1600);
+        for ($i = 0; $i < 4000; $i++) { // noise, so the JPEG is big
+            imagesetpixel($image, random_int(0, 2399), random_int(0, 1599), random_int(0, 0xFFFFFF));
+        }
+        imagejpeg($image, $dir."/seo-test-photo.jpg", 100);
+        try {
+            $this->assertGreaterThan(300000, filesize($dir."/seo-test-photo.jpg"));
+            $this->assertSame(asset("uploads/media/seo-test-photo-og.jpg"), \App\Support\Seo::shareImage(asset("uploads/media/seo-test-photo.jpg")));
+            $this->assertSame(1200, getimagesize($dir."/seo-test-photo-og.jpg")[0]);
+            $this->assertNotContains("uploads/media/seo-test-photo-og.jpg", array_column(\App\Support\MediaLibrary::items("seo-test"), "value"));
+        } finally {
+            foreach (glob($dir."/seo-test-photo*") as $file) {
+                @unlink($file);
+            }
+        }
+    }
+
+    public function test_arabic_port_names_drop_the_country_in_titles(): void
+    {
+        \App\Models\Port::where("name_en", "Jeddah")->update(["name_ar" => "جدة - السعودية"]);
+        $html = $this->get("/cruises/red-sea-discovery?lang=ar")->assertOk()->getContent();
+
+        preg_match("#<title>(.*?)</title>#u", $html, $title);
+        $this->assertStringContainsString("من جدة", $title[1]);
+        $this->assertStringNotContainsString("السعودية", $title[1]);
+    }
+
     public function test_robots_txt_points_to_the_sitemap_and_keeps_admin_out(): void
     {
         $robots = file_get_contents(public_path('robots.txt'));

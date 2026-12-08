@@ -49,9 +49,49 @@ class Seo
             return $url;
         }
         $info = pathinfo($path);
-        $copy = ($info['dirname'] === '.' ? '' : $info['dirname'].'/').$info['filename'].'-'.self::SHARE_WIDTH.'.webp';
+        $stem = ($info['dirname'] === '.' ? '' : $info['dirname'].'/').$info['filename'];
+        if (is_file(public_path($stem.'-'.self::SHARE_WIDTH.'.webp'))) {
+            return asset($stem.'-'.self::SHARE_WIDTH.'.webp');
+        }
 
-        return is_file(public_path($copy)) ? asset($copy) : $url;
+        // Library photos have no WebP copies: a 1200px JPEG made once, next to the original (WhatsApp skips big images)
+        return static::jpegCopy($path, $stem.'-og.jpg') ? asset($stem.'-og.jpg') : $url;
+    }
+
+    /** Writes $copy (1200px wide, JPEG) from the upload at $path unless it exists; false when it can't. */
+    private static function jpegCopy(string $path, string $copy): bool
+    {
+        if (is_file(public_path($copy))) {
+            return true;
+        }
+        $file = public_path($path);
+        $size = is_file($file) ? @getimagesize($file) : false;
+        // Small photos are fine as they are; very big ones would need too much memory for GD
+        if (! $size || filesize($file) <= 300_000 || $size[0] * $size[1] > 40_000_000 || ! function_exists('imagejpeg')) {
+            return false;
+        }
+
+        try {
+            @ini_set('memory_limit', '512M');
+            $source = match ($size[2]) {
+                IMAGETYPE_JPEG => @imagecreatefromjpeg($file),
+                IMAGETYPE_PNG => @imagecreatefrompng($file),
+                IMAGETYPE_WEBP => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($file) : false,
+                default => false,
+            };
+            if (! $source) {
+                return false;
+            }
+            $width = min(1200, $size[0]);
+            $image = imagescale($source, $width, (int) round($size[1] * $width / $size[0]), IMG_BICUBIC);
+            $ok = $image && imagejpeg($image, public_path($copy), 82);
+
+            return $ok;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
     }
 
     /** The homepage hero photo: the preview image of pages that have none of their own. */
@@ -255,7 +295,8 @@ class Seo
         }
         $arabic = Port::whereIn('name_en', $ports)->whereNotNull('name_ar')->where('name_ar', '!=', '')->pluck('name_ar', 'name_en');
 
-        return collect($ports)->mapWithKeys(fn ($p) => [$p => $arabic[$p] ?? Bi::port($p)])->all();
+        // Admin names may carry the country ("الإسكندرية - مصر"): the city alone keeps titles short
+        return collect($ports)->mapWithKeys(fn ($p) => [$p => trim(preg_split('/\s+[-–]\s+/u', $arabic[$p] ?? Bi::port($p))[0])])->all();
     }
 
     /** "12 December 2026" / "12 ديسمبر 2026" (Western digits, as the prices). */
