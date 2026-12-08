@@ -67,7 +67,7 @@ class PageTranslationTest extends TestCase
         $checks = [
             '/' => [
                 'en' => ['<title>AROYA Cruises from Alexandria &amp; Istanbul | Book Online – Safer Cruise</title>', 'aria-label="Previous photo"', '>Email address</label>', '2 adults'],
-                'ar' => ['<title>حجز كروز من الإسكندرية وإسطنبول | رحلات أرويا البحرية – Safer Cruise</title>', 'aria-label="الصورة السابقة"', '>البريد الإلكتروني</label>', 'بالغان'],
+                'ar' => ['<title>أرويا كروز من الإسكندرية وإسطنبول | حجز رحلات كروز – Safer Cruise</title>', 'aria-label="الصورة السابقة"', '>البريد الإلكتروني</label>', 'بالغان'],
             ],
             '/ship' => [
                 'en' => ['<title>The ship: AROYA | Safer Cruise</title>', '>About the ship</a>', '>Questions</a>', 'mt-2">AROYA</h1>'],

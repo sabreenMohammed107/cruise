@@ -165,7 +165,7 @@ class ScDataPresenter
             'sailingId' => $sailing->code,
             'cruiseName' => $cruise->tr('name'),
             'ship' => $cruise->ship->tr('name'),
-            'image' => MediaLibrary::url($cruise->image),
+            'image' => ResponsiveImage::webUrl(MediaLibrary::url($cruise->image), 768),
             'departure' => $sailing->departure_date->toDateString(),
             'returnDate' => $sailing->return_date->toDateString(),
             'nights' => $cruise->nights,
@@ -227,8 +227,8 @@ class ScDataPresenter
         $ship = Ship::first();
 
         return array_filter([
-            'shipHero' => MediaLibrary::url($ship?->hero_image),
-            'shipSea' => MediaLibrary::url($ship?->image),
+            'shipHero' => ResponsiveImage::webUrl(MediaLibrary::url($ship?->hero_image), 1600),
+            'shipSea' => ResponsiveImage::webUrl(MediaLibrary::url($ship?->image), 1080),
         ]);
     }
 
@@ -251,11 +251,11 @@ class ScDataPresenter
         return Ship::with(['specs', 'zones', 'essentials', 'faqs'])->get()->map(fn (Ship $ship) => [
             'id' => $ship->slug,
             'name' => $ship->tr('name'),
-            'image' => MediaLibrary::url($ship->image),
+            'image' => ResponsiveImage::webUrl(MediaLibrary::url($ship->image), 1080),
             'tagline' => $ship->tr('tagline'),
             'story' => $ship->tr('story') ?? [],
             'zones' => $ship->zones->map(fn ($z) => [
-                'icon' => $z->icon, 'title' => $z->tr('title'), 'image' => MediaLibrary::url($z->image), 'text' => $z->tr('text'),
+                'icon' => $z->icon, 'title' => $z->tr('title'), 'image' => ResponsiveImage::webUrl(MediaLibrary::url($z->image), 768), 'text' => $z->tr('text'),
             ])->all(),
             'essentials' => $ship->essentials->map(fn ($e) => [$e->icon, $e->tr('title'), $e->tr('text')])->all(),
             'faqs' => $ship->faqs->map(fn ($f) => [$f->tr('question'), $f->tr('answer')])->all(),
@@ -282,7 +282,7 @@ class ScDataPresenter
             'beds' => $cabin->tr('beds'),
             'bedroom' => $cabin->tr('bedroom'),
             'features' => $cabin->tr('features') ?? [],
-            'images' => MediaLibrary::urls($cabin->images),
+            'images' => ResponsiveImage::webUrls(MediaLibrary::urls($cabin->images), 1080),
         ])->all();
     }
 
@@ -377,8 +377,9 @@ class ScDataPresenter
                 'rating' => (float) $cruise->rating,
                 'reviews' => $cruise->reviews_count,
                 'popularity' => $cruise->popularity,
-                'image' => MediaLibrary::url($cruise->image),
-                'gallery' => MediaLibrary::urls($cruise->gallery),
+                // WebP copies at the size the cards and the gallery show them (ResponsiveImage::webUrl)
+                'image' => ResponsiveImage::webUrl(MediaLibrary::url($cruise->image), 768),
+                'gallery' => ResponsiveImage::webUrls(MediaLibrary::urls($cruise->gallery), 1080),
                 'summary' => $cruise->tr('summary'),
                 // port: the English name (SC.port() translates port names); name: the admin's Arabic name, when set
                 'itinerary' => $cruise->itinerary->map(fn ($day) => [
@@ -419,7 +420,7 @@ class ScDataPresenter
             'name' => $d->name, // port name: also the key that links destinations and cruise routes (shown with SC.port)
             'nameAr' => $d->name_ar,
             'country' => $d->tr('country'),
-            'image' => MediaLibrary::url($d->image),
+            'image' => ResponsiveImage::webUrl(MediaLibrary::url($d->image), 768),
             'blurb' => $d->tr('blurb'),
             'description' => $d->tr('description'),
             'highlights' => $d->tr('highlights') ?? [],

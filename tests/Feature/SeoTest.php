@@ -240,9 +240,33 @@ class SeoTest extends TestCase
         $this->assertFileExists(public_path('assets/css/site.css'));
 
         $this->get('/')->assertOk()
-            ->assertSee('assets/css/site.css', false)
+            // inside the page, not a <link> that holds up the first paint
+            ->assertSee('<style>*,:after,:before{', false)
+            ->assertDontSee('<link rel="stylesheet" href="'.asset('assets/css/'), false)
             ->assertDontSee('cdn.tailwindcss.com', false)
             // fonts are a <link> that does not hold up the first paint
             ->assertSee('media="print" onload="this.media=\'all\'"', false);
+    }
+
+    public function test_photos_on_this_server_are_shown_as_smaller_webp_copies(): void
+    {
+        $dir = public_path('uploads/media');
+        @mkdir($dir, 0777, true);
+        imagepng(imagecreatetruecolor(2000, 1000), $dir.'/webp-test-photo.png');
+        try {
+            $url = asset('uploads/media/webp-test-photo.png');
+            $this->assertSame(asset('uploads/media/webp-test-photo-768.webp'), \App\Support\ResponsiveImage::webUrl($url, 768));
+            $this->assertSame([768, 384], array_slice(getimagesize($dir.'/webp-test-photo-768.webp'), 0, 2));
+            // no copy wider than the photo: the full-size WebP
+            $this->assertSame(asset('uploads/media/webp-test-photo-2000.webp'), \App\Support\ResponsiveImage::webUrl('uploads/media/webp-test-photo.png', 2400));
+            // photos on other sites are left alone
+            $this->assertSame('https://images.pexels.com/a.jpeg?w=1600', \App\Support\ResponsiveImage::webUrl('https://images.pexels.com/a.jpeg?w=1600', 768));
+            // the copies are not offered in the admin media library
+            $this->assertSame(['uploads/media/webp-test-photo.png'], array_column(\App\Support\MediaLibrary::items('webp-test'), 'value'));
+        } finally {
+            foreach (glob($dir.'/webp-test-photo*') as $file) {
+                @unlink($file);
+            }
+        }
     }
 }

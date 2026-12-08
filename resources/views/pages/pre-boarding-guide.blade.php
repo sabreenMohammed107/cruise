@@ -33,7 +33,7 @@
          ========================================================= -->
     @php($head = $s['head'])
     <section class="relative isolate text-white bg-ocean-800">
-      @if ($image = $head->imageUrl())
+      @if ($image = $head->imageWebUrl(1600))
         <img src="{{ $image }}" alt="{{ $head->tr('image_alt') }}" class="absolute inset-0 -z-10 w-full h-full object-cover">
         <div class="absolute inset-0 -z-10 hero-shade"></div>
       @endif
@@ -225,7 +225,7 @@
     @if ($terminals->isNotEmpty())
       <section id="terminal" class="scroll-mt-32 max-w-site mx-auto px-4 sm:px-6 pt-16 sm:pt-24 grid gap-14 sm:gap-20">
         @foreach ($terminals as $terminal)
-          @php($terminalImage = $terminal->imageUrl())
+          @php($terminalImage = $terminal->imageWebUrl(1080))
           <div class="grid gap-8 items-center {{ $terminalImage ? 'lg:grid-cols-2' : '' }}">
             {{-- The second terminal has its photo on the other side --}}
             <div @class(['lg:order-2' => $terminalImage && $loop->even])>

@@ -50,7 +50,7 @@ final class DestinationsPage
 
         return [
             'name' => (string) $cruise->tr('name'),
-            'image' => MediaLibrary::url($cruise->image),
+            'image' => ResponsiveImage::webUrl(MediaLibrary::url($cruise->image), 768),
             'nights' => $cruise->nights,
             'date' => $sailing->departure_date,
             'url' => route('cruises.show', $cruise).'?sailing='.rawurlencode($sailing->code),

@@ -56,7 +56,7 @@
           <article id="{{ $d->slug }}" data-country="{{ $d->country }}" class="scroll-mt-36">
             <div class="grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-6 lg:gap-10 items-start">
               <div class="relative rounded-[26px] overflow-hidden aspect-[4/3] bg-ocean-50">
-                @if ($image = \App\Support\MediaLibrary::url($d->image))
+                @if ($image = \App\Support\ResponsiveImage::webUrl(\App\Support\MediaLibrary::url($d->image), 1080))
                   <img src="{{ $image }}" alt="{{ $port['name'] }}{{ $arabic ? '، ' : ', ' }}{{ $port['country'] }}" loading="{{ $loop->first ? 'eager' : 'lazy' }}" class="absolute inset-0 w-full h-full object-cover">
                 @endif
                 <span class="absolute top-4 start-4 tag tag-white"><i data-icon="pin" class="w-3.5 h-3.5"></i> {{ $port['country'] }}</span>

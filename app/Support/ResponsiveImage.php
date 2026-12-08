@@ -71,6 +71,125 @@ class ResponsiveImage
         }
     }
 
+    /** WebP copies webUrl() makes per request at most; the rest are made on later visits (or by media:webp). */
+    private const COPIES_PER_REQUEST = 6;
+
+    /**
+     * A WebP copy, at most $width pixels wide, of a photo on this server (an asset() URL or a path under public/,
+     * in uploads/ or assets/img/), for pages that show it smaller than its original: a card shows a 2 MB PNG at
+     * 300px. The copy ("{name}-{width}.webp", the names generate() uses) is made the first time it is asked for,
+     * a few per request so a page with many new photos is not held up. Photo URLs on other sites are returned as
+     * they are, and so is the photo when no copy can be made.
+     */
+    public static function webUrl(?string $url, int $width = 1080, bool $force = false): ?string
+    {
+        $path = static::localPath($url);
+        if ($path === null) {
+            return $url;
+        }
+        if (is_file(public_path($variant = static::variant($path, $width)))) {
+            return asset($variant);
+        }
+        $file = public_path($path);
+        $size = @getimagesize($file);
+        if (! $size || $size[0] * $size[1] > self::MAX_PIXELS || ($size[2] === IMAGETYPE_WEBP && $size[0] <= $width)) {
+            return $url;
+        }
+        $w = min($width, $size[0]);
+        $variant = static::variant($path, $w);
+        if (is_file(public_path($variant))) {
+            return asset($variant);
+        }
+        $request = request();
+        $made = (int) $request->attributes->get('webp_copies_made', 0);
+        if (! $force && $made >= self::COPIES_PER_REQUEST) {
+            return $url;
+        }
+        $request->attributes->set('webp_copies_made', $made + 1);
+
+        return static::makeCopy($file, $size, $w, public_path($variant)) ? asset($variant) : $url;
+    }
+
+    /** @param  list<string>  $urls */
+    public static function webUrls(array $urls, int $width = 1080): array
+    {
+        return array_map(fn (string $url) => static::webUrl($url, $width), $urls);
+    }
+
+    /** Whether $path (under public/) is a WebP copy made from another photo next to it, not a photo of its own. */
+    public static function isCopy(string $path): bool
+    {
+        if (! preg_match('/^(.+)-(\d+)\.webp$/i', $path, $m)) {
+            return false;
+        }
+        foreach (['jpg', 'jpeg', 'png', 'webp', 'gif', 'JPG', 'JPEG', 'PNG'] as $ext) {
+            if (is_file(public_path($m[1].'.'.$ext))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** "https://site/uploads/a.jpg" or "uploads/a.jpg" → "uploads/a.jpg" when that image is on this server, else null. */
+    private static function localPath(?string $url): ?string
+    {
+        if (! $url) {
+            return null;
+        }
+        $base = rtrim(asset(''), '/').'/';
+        if (str_starts_with($url, $base)) {
+            $path = substr($url, strlen($base));
+        } elseif (preg_match('#^https?://#i', $url)) {
+            return null;
+        } else {
+            $path = ltrim($url, '/');
+        }
+        $path = rawurldecode(strtok($path, '?#'));
+
+        return ! str_contains($path, '..') && preg_match('#^(uploads|assets/img)/.+\.(jpe?g|png|webp)$#i', $path) && is_file(public_path($path))
+            ? $path : null;
+    }
+
+    /** Writes one WebP copy $w pixels wide; false when GD can't. */
+    private static function makeCopy(string $file, array $size, int $w, string $target): bool
+    {
+        if (! function_exists('imagewebp')) {
+            return false;
+        }
+        try {
+            @ini_set('memory_limit', '512M');
+            $source = match ($size[2]) {
+                IMAGETYPE_JPEG => @imagecreatefromjpeg($file),
+                IMAGETYPE_PNG => @imagecreatefrompng($file),
+                IMAGETYPE_WEBP => @imagecreatefromwebp($file),
+                default => false,
+            };
+            if (! $source) {
+                return false;
+            }
+            if ($size[2] === IMAGETYPE_JPEG) {
+                $source = static::orient($source, $file);
+            }
+            $width = imagesx($source);
+            $height = imagesy($source);
+            $h = (int) round($height * $w / $width);
+            $copy = imagecreatetruecolor($w, $h);
+            imagealphablending($copy, false);
+            imagesavealpha($copy, true);
+            imagecopyresampled($copy, $source, 0, 0, 0, 0, $w, $h, $width, $height);
+            $ok = imagewebp($copy, $target, self::QUALITY);
+            imagedestroy($copy);
+            imagedestroy($source);
+
+            return $ok;
+        } catch (Throwable $e) {
+            report($e);
+
+            return false;
+        }
+    }
+
     /** Whether the photo should have copies but has none yet (uploaded before this existed). */
     public static function missing(?string $path): bool
     {

@@ -18,7 +18,7 @@
          HERO
          ========================================================= -->
     <section class="relative isolate text-white" {{ $hide('hero') }}>
-      <img id="ship-hero" src="{{ $sections['hero']->imageUrl() }}" alt="{{ $sections['hero']->tr('image_alt') }}" class="absolute inset-0 -z-10 w-full h-full object-cover object-[75%_center]">
+      <img id="ship-hero" src="{{ $sections['hero']->imageWebUrl(1600) }}" fetchpriority="high" alt="{{ $sections['hero']->tr('image_alt') }}" class="absolute inset-0 -z-10 w-full h-full object-cover object-[75%_center]">
       <div class="absolute inset-0 -z-10 hero-shade"></div>
       <div class="max-w-site mx-auto px-4 sm:px-6 pt-24 pb-16 sm:pt-36 sm:pb-24">
         @include('partials.breadcrumb', ['tone' => 'light', 'class' => 'mb-4', 'items' => [[__('pages.breadcrumb.home'), route('home')], [__('pages.breadcrumb.ship'), null]]])

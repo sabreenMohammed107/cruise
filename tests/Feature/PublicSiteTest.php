@@ -31,7 +31,9 @@ class PublicSiteTest extends TestCase
 
         $this->assertStringContainsString('assets/js/core.js?v='.$v.'"', $html);
         $this->assertMatchesRegularExpression('#assets/js/pages/catalog\.js\?v=\d+"#', $html);
-        $this->assertMatchesRegularExpression('#assets/css/theme\.css\?v=\d+"#', $html);
+        // the stylesheets are inside the page (Asset::inlineCss), so there is no old copy to drop
+        $this->assertStringNotContainsString('assets/css/theme.css', $html);
+        $this->assertStringContainsString('.btn-accent', $html);
     }
 
     public function test_unknown_or_hidden_cruise_is_404(): void

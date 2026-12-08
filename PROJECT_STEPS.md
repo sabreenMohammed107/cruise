@@ -3023,3 +3023,29 @@ Live Lighthouse (mobile) before: Performance 56, Accessibility 88, Best Practice
 Full suite: 489 passed.
 
 **Deploy:** upload the files of this commit (except `tests/`), run `php artisan view:clear`, then Lighthouse again.
+
+---
+
+## Step 54: SEO checker follow-up: WebP images, CSS in the page, keyword (2026-12-08)
+
+From the seositecheckup.com report on the live site.
+- **WebP at the shown size:** `ResponsiveImage::webUrl($url, $width)` gives a WebP copy ("{name}-{width}.webp", next
+  to the original) of a photo on this server. Used for the cruise cards (768), galleries and cabins (1080),
+  destinations, ship and section photos (`HomeSection::imageWebUrl`), and the hero `<img src>` (was a 2.2 MB PNG).
+  On live, card photos were 0.8–1.5 MB JPEG/PNG shown at about 300px. Copies are made the first time a page asks
+  (six per request at most), at upload time for new library photos, or all at once with `php artisan media:webp`.
+  The admin media library does not list the copies.
+- **No render-blocking stylesheets:** `site.css` and `theme.css` are printed inside `<style>` in the page
+  (`Asset::inlineCss`, comments dropped), not linked. Each static file takes about a second to start arriving from
+  the live server.
+- **Keyword:** the Arabic homepage title and description now use "أرويا كروز", the words of the homepage H1 and H2
+  (Admin → Homepage).
+
+Full suite: 490 passed.
+
+**Deploy:** upload the files of this commit (except `tests/`), run `php artisan view:clear`, `php artisan cache:clear`,
+then `php artisan media:webp` (optional: without it the copies are made over the next visits).
+
+**Server:** on 2026-12-08 every live request took 3–12 s, even `/up` (no database work), and static files about 1 s.
+That is the server, not the pages: enable OPcache, check the IIS application pool / FastCGI limits in Plesk, or put
+the site behind a CDN (e.g. Cloudflare), which also answers the checker's "serve through a CDN".

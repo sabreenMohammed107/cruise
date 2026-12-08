@@ -30,7 +30,10 @@ class MediaLibraryTest extends TestCase
     {
         $uploaded = collect(MediaLibrary::usedValues())->filter(fn ($v) => str_starts_with($v, MediaLibrary::UPLOAD_DIR.'/'));
         foreach ([...$this->files, ...$uploaded->map(fn ($v) => public_path($v))] as $file) {
-            @unlink($file);
+            // with its WebP copies (ResponsiveImage::webUrl)
+            foreach ([$file, ...(glob(substr($file, 0, strrpos($file, '.')).'-*.webp') ?: [])] as $f) {
+                @unlink($f);
+            }
         }
         parent::tearDown();
     }
@@ -102,8 +105,10 @@ class MediaLibraryTest extends TestCase
 
         // The website shows them
         $site = collect($this->get('/cruises/aroya-repositioning')->viewData('scData')['cruises'])->firstWhere('id', 'aroya-repositioning');
-        $this->assertSame(asset($path), $site['image']);
-        $this->assertSame([$b, asset($path), $a], $site['gallery']);
+        // as WebP copies at the size the card / gallery shows them (ResponsiveImage::webUrl); stock photo URLs as they are
+        $this->assertMatchesRegularExpression('#^'.preg_quote(asset(substr($path, 0, -4))).'-\d+\.webp$#', $site['image']);
+        $this->assertSame([$b, \App\Support\ResponsiveImage::webUrl(asset($path), 1080), $a], $site['gallery']);
+        $this->assertStringEndsWith('.webp', $site['gallery'][1]);
 
         // Unknown files and other folders are rejected
         $this->put("/admin/cruises/{$cruise->id}", $this->cruiseForm($cruise, ['gallery' => ['uploads/missing.jpg', '../.env', 'index.php']]))
@@ -155,7 +160,7 @@ class MediaLibraryTest extends TestCase
 
         $image = $destination->fresh()->image;
         $this->assertMatchesRegularExpression('#^uploads/media/yanbu-photo-[a-z0-9]{6}\.jpg$#', $image);
-        $this->get('/destinations')->assertOk()->assertSee('src="'.asset($image).'"', false); // server-rendered since step 21
+        $this->get('/destinations')->assertOk()->assertSee('src="'.asset(substr($image, 0, -4)).'-1080.webp"', false); // server-rendered since step 21, as WebP
 
         // Clearing the photo
         $this->put("/admin/destinations/{$destination->id}", ['image' => ''] + $form)->assertSessionHasNoErrors();

@@ -35,7 +35,7 @@
           @if ($srcset = $hero->imageSrcset())
             <source srcset="{{ $srcset }}" sizes="100vw">
           @endif
-          <img id="hero-img" src="{{ $hero->imageUrl() }}" alt="{{ $hero->tr('image_alt') }}" class="hero-img w-full h-full object-cover object-[65%_center]" fetchpriority="high">
+          <img id="hero-img" src="{{ $hero->imageWebUrl(1600) }}" alt="{{ $hero->tr('image_alt') }}" class="hero-img w-full h-full object-cover object-[65%_center]" fetchpriority="high">
         </picture>
         <!-- Left-to-right shade keeps the headline readable over the bright sky -->
         <div class="hero-shade-side absolute inset-0 bg-gradient-to-r from-ocean-900/75 via-ocean-900/35 to-transparent rtl:bg-gradient-to-l"></div>
@@ -114,7 +114,7 @@
     <section id="ship" class="scroll-mt-24 max-w-site mx-auto px-4 sm:px-6 pt-20 sm:pt-24" @unless ($ship->is_visible) hidden @endunless>
       <div class="grid lg:grid-cols-[1.1fr_1fr] gap-10 items-center">
         <div class="relative rounded-[28px] overflow-hidden aspect-[4/3] bg-ocean-100">
-          <img id="ship-img" src="{{ $ship->imageUrl() }}" alt="{{ $ship->tr('image_alt') }}" class="w-full h-full object-cover" loading="lazy">
+          <img id="ship-img" src="{{ $ship->imageWebUrl(1080) }}" alt="{{ $ship->tr('image_alt') }}" class="w-full h-full object-cover" loading="lazy">
           @if ($ship->filledBi('caption_label') || $ship->filledBi('caption_value'))
             <div class="absolute bottom-4 start-4 bg-white/95 rounded-2xl px-4 py-3">
               <p class="text-xs font-semibold text-muted">{{ $ship->bi('caption_label') }}</p>

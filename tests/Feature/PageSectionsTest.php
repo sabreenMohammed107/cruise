@@ -91,7 +91,7 @@ class PageSectionsTest extends TestCase
             ->assertSessionHasNoErrors();
         $path = $hero->fresh()->image_path;
         $this->assertStringStartsWith('uploads/home/ship-hero-', $path);
-        $this->get('/ship')->assertSee($path);
+        $this->get('/ship')->assertSee(pathinfo($path, PATHINFO_FILENAME)); // as a WebP copy
 
         $this->put('/admin/pages/ship/hero', $this->form($hero->fresh(), ['remove_image' => 1]))->assertSessionHasNoErrors();
         $this->assertFileDoesNotExist(public_path($path));

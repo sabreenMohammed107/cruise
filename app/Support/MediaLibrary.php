@@ -54,8 +54,13 @@ class MediaLibrary
     {
         $fileName = (Str::limit(Str::slug($name), 40, '') ?: 'photo').'-'.Str::lower(Str::random(6)).'.'.$file->extension();
         $file->move(public_path(self::UPLOAD_DIR), $fileName);
+        $path = self::UPLOAD_DIR.'/'.$fileName;
+        // The WebP copies the cards (768) and galleries (1080) show, made now rather than on a visitor's page
+        foreach ([768, 1080] as $width) {
+            ResponsiveImage::webUrl($path, $width, force: true);
+        }
 
-        return self::UPLOAD_DIR.'/'.$fileName;
+        return $path;
     }
 
     /**
@@ -87,8 +92,8 @@ class MediaLibrary
             $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
             foreach ($iterator as $file) {
                 $path = $folder.'/'.str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
-                // "-og.jpg": link-preview copies made by App\Support\Seo::shareImage, not photos to pick
-                if ($file->isFile() && static::isLibraryPath($path) && ! str_ends_with($path, '-og.jpg')) {
+                // "-og.jpg" / "-768.webp": link-preview and smaller copies (Seo::shareImage, ResponsiveImage), not photos to pick
+                if ($file->isFile() && static::isLibraryPath($path) && ! str_ends_with($path, '-og.jpg') && ! ResponsiveImage::isCopy($path)) {
                     $files[] = ['path' => $path, 'mtime' => $file->getMTime()];
                 }
             }

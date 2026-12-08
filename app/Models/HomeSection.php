@@ -153,6 +153,12 @@ class HomeSection extends Model
     }
 
     /** srcset of the uploaded photo (null for default photos: they have no copies). */
+    /** imageUrl() as a WebP copy at most $width wide (ResponsiveImage::webUrl): what the pages show. */
+    public function imageWebUrl(int $width = 1600): ?string
+    {
+        return ResponsiveImage::webUrl($this->imageUrl(), $width);
+    }
+
     public function imageSrcset(): ?string
     {
         return $this->hasUpload() ? ResponsiveImage::srcset($this->image_path) : null;

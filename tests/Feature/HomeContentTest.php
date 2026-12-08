@@ -249,7 +249,7 @@ class HomeContentTest extends TestCase
         $this->assertStringStartsWith('uploads/home/home-hero-', $hero->image_path);
         $file = public_path($hero->image_path);
         $this->assertFileExists($file);
-        $this->get('/')->assertSee($hero->image_path)->assertDontSee('assets/img/hero-home.jpg');
+        $this->get('/')->assertSee(pathinfo($hero->image_path, PATHINFO_FILENAME))->assertDontSee('assets/img/hero-home.jpg'); // as WebP copies
 
         // Not an image
         $this->put('/admin/home-sections/hero', $this->formData($hero, [
