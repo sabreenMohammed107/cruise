@@ -38,6 +38,18 @@ class Cruise extends Model
         return 'slug';
     }
 
+    /**
+     * The slug as typed, else the same slug in another case (/cruises/7-nights-… for 7-Nights-…), as MySQL's
+     * collation already did; CruiseController then redirects to the real address. Same on SQLite (tests).
+     */
+    public function resolveRouteBinding($value, $field = null)
+    {
+        $field ??= $this->getRouteKeyName();
+
+        return $this->where($field, $value)->first()
+            ?? ($field === 'slug' ? $this->whereRaw('LOWER(slug) = ?', [mb_strtolower((string) $value)])->first() : null);
+    }
+
     public function ship(): BelongsTo
     {
         return $this->belongsTo(Ship::class);

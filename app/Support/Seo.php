@@ -211,6 +211,32 @@ class Seo
         ]);
     }
 
+    /**
+     * Plain links to the upcoming sailings, from SC_DATA.cruises, for the HTML of the cruises list and the homepage
+     * (SEO_AUDIT_REPORT.md C3): search engines find every cruise page even before the page scripts draw the cards,
+     * which then replace this list. Soonest departure first.
+     *
+     * @return list<array{url: string, name: string, date: string, nights: string, from: ?string}>
+     */
+    public static function sailingLinks(array $cruises, ?int $limit = null): array
+    {
+        $links = collect($cruises)->flatMap(fn (array $c) => collect($c['sailings'] ?? [])->map(function (array $s) use ($c) {
+            $open = array_diff_key($s['prices'] ?? [], array_flip($s['soldOut'] ?? []));
+            $doubles = array_filter(array_map(fn ($p) => (float) ($p['double'] ?? 0) / 2, $open), fn ($p) => $p > 0);
+
+            return [
+                'url' => route('cruises.show', ['cruise' => $c['id']]),
+                'name' => (string) $c['name'],
+                'departure' => $s['departure'],
+                'date' => static::date(\Illuminate\Support\Carbon::parse($s['departure'])),
+                'nights' => trans_choice('pages.cruise.nights_label', $c['nights'], ['count' => $c['nights']]),
+                'from' => $doubles ? config('cruise.currency_symbol').number_format(min($doubles)) : null,
+            ];
+        }))->sortBy('departure')->values();
+
+        return ($limit ? $links->take($limit) : $links)->all();
+    }
+
     /** Ports of call in order: the route without the departure port and without repeats. */
     private static function stops(Cruise $cruise): Collection
     {

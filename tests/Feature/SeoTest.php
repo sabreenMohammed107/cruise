@@ -117,6 +117,84 @@ class SeoTest extends TestCase
         }
     }
 
+    public function test_slug_in_another_case_redirects_to_the_real_address(): void
+    {
+        $this->get('/cruises/RED-sea-Discovery?sailing=RSD-261213')
+            ->assertStatus(301)->assertRedirect(url('/cruises/red-sea-discovery?sailing=RSD-261213'));
+    }
+
+    public function test_a_cruise_that_has_sailed_redirects_to_the_next_date_of_the_same_cruise(): void
+    {
+        $template = Cruise::where('slug', 'red-sea-discovery')->firstOrFail();
+        $sailed = $this->datedCopy($template, '7Nights-Aegean-Treasures-1December2026', '7 Nights Aegean Treasures & Istanbul 1 December 2026', '2026-10-01');
+        $next = $this->datedCopy($template, '7-nights-aegean-treasures-15-december-2026', '7 Nights Aegean Treasures and Istanbul 15 december 2026', '2026-12-15');
+
+        $this->get('/cruises/'.$sailed->slug)->assertStatus(301)->assertRedirect(route('cruises.show', $next));
+
+        // No later date of that cruise: the cruises list
+        $next->sailings()->delete();
+        $this->get('/cruises/'.$sailed->slug)->assertStatus(301)->assertRedirect(route('cruises.index'));
+    }
+
+    public function test_cruise_names_match_without_their_date(): void
+    {
+        $base = \App\Http\Controllers\CruiseController::baseName(...);
+
+        $this->assertSame($base('7Nights Exploring Mediterranean Culture & History 15December2026'), $base('7 Nights Exploring Mediterranean Culture and History 5 January 2027'));
+        $this->assertSame('7 nights of mediterranean culture charm', $base('7 Nights of Mediterranean Culture & Charm 12 december 2026'));
+        $this->assertNotSame($base('7 Nights of Mediterranean Culture & Charm 2 January 2027'), $base('7 Nights Exploring Mediterranean Culture & History 2 January 2027'));
+    }
+
+    public function test_cruises_list_and_homepage_link_every_upcoming_sailing_in_the_html(): void
+    {
+        $html = $this->get('/cruises')->assertOk()->getContent();
+        $results = substr($html, strpos($html, 'id="results"'), 20000);
+
+        foreach (Cruise::active()->whereHas('sailings', fn ($q) => $q->upcoming())->get() as $cruise) {
+            $this->assertStringContainsString('href="'.route('cruises.show', $cruise).'"', $results);
+        }
+        $this->assertDoesNotMatchRegularExpression('#id="r-count">0<#', $html);
+        $this->assertStringContainsString('href="'.route('cruises.show', 'red-sea-discovery').'"', $this->get('/')->getContent());
+    }
+
+    public function test_page_data_carries_day_by_day_texts_only_for_the_page_cruise(): void
+    {
+        $cruises = collect($this->get('/cruises/red-sea-discovery')->viewData('scData')['cruises']);
+
+        $this->assertArrayHasKey('itinerary', $cruises->firstWhere('id', 'red-sea-discovery'));
+        $this->assertTrue($cruises->where('id', '!=', 'red-sea-discovery')->every(fn ($c) => ! isset($c['itinerary'], $c['summary'], $c['gallery'])));
+        $this->assertTrue(collect($this->get('/cruises')->viewData('scData')['cruises'])->every(fn ($c) => ! isset($c['itinerary'])));
+    }
+
+    public function test_the_cached_cruise_list_follows_price_changes_at_once(): void
+    {
+        $sailings = fn () => collect($this->get('/cruises')->viewData('scData')['cruises'])
+            ->firstWhere('id', 'red-sea-discovery')['sailings'];
+        $price = fn () => collect($sailings())->firstWhere('id', 'RSD-261213')['prices']['balcony']['double'];
+        $before = $price();
+
+        \App\Models\SailingCabinPrice::whereHas('sailing', fn ($q) => $q->where('code', 'RSD-261213'))
+            ->whereHas('cabinCategory', fn ($q) => $q->where('slug', 'balcony'))->firstOrFail()
+            ->update(['price_double' => $before + 100]);
+
+        $this->assertSame($before + 100, $price());
+    }
+
+    private function datedCopy(Cruise $template, string $slug, string $name, string $departure): Cruise
+    {
+        $copy = $template->replicate();
+        $copy->fill(['slug' => $slug, 'name' => $name, 'name_ar' => null])->save();
+        $sailing = $copy->sailings()->create([
+            'code' => strtoupper(substr(md5($slug), 0, 8)), 'departure_date' => $departure,
+            'return_date' => \Illuminate\Support\Carbon::parse($departure)->addDays($template->nights), 'status' => 'open',
+        ]);
+        foreach ($template->sailings()->first()->cabinPrices as $p) {
+            $sailing->cabinPrices()->create($p->only(['cabin_category_id', 'price_single', 'price_double', 'price_extra', 'capacity', 'is_sold_out']));
+        }
+
+        return $copy;
+    }
+
     public function test_robots_txt_points_to_the_sitemap_and_keeps_admin_out(): void
     {
         $robots = file_get_contents(public_path('robots.txt'));

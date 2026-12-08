@@ -90,6 +90,15 @@ class AppServiceProvider extends ServiceProvider
                 : collect());
         });
 
+        // The shared cruise list in SC_DATA is cached (ScDataPresenter::cruises): any change to what it is built from
+        // drops it, so the website shows an admin's edit at once
+        foreach ([\App\Models\Cruise::class, \App\Models\Sailing::class, \App\Models\SailingCabinPrice::class, \App\Models\Offer::class,
+            \App\Models\Ship::class, \App\Models\CabinCategory::class, \App\Models\ItineraryDay::class, \App\Models\Port::class] as $model) {
+            foreach (['saved', 'deleted', 'restored', 'forceDeleted'] as $event) {
+                \Illuminate\Support\Facades\Event::listen("eloquent.{$event}: {$model}", fn () => ScDataPresenter::forgetCache());
+            }
+        }
+
         // Every public page needs window.SC_DATA for core.js; pages that don't pass one get the minimal set.
         View::composer('layouts.app', function ($view) {
             if (! array_key_exists('scData', $view->getData())) {

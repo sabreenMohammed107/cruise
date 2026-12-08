@@ -161,6 +161,8 @@ class BookingService
             // Each offer used counts one booking towards its "maximum bookings"
             if ($used = array_column($quote['offers'], 'id')) {
                 Offer::whereKey($used)->increment('used_count');
+                // An offer may now be used up: the cached cruise list in SC_DATA must not show it any more
+                \App\Support\ScDataPresenter::forgetCache();
             }
 
             return $booking;

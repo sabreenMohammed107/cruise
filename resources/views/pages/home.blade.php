@@ -175,7 +175,7 @@
           <a href="{{ $sailingsSec->primaryHref() }}" class="btn btn-outline">{{ $sailingsSec->bi('primary_label') }}</a>
         @endif
       </div>
-      <div id="featured-grid" class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3"></div>
+      <div id="featured-grid" class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">@include('partials.sailing-links', ['links' => \App\Support\Seo::sailingLinks($scData['cruises'] ?? [], 6)])</div>
     </section>
 
     <!-- =========================================================

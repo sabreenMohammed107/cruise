@@ -22,6 +22,7 @@ use App\Services\CurrencyService;
 use App\Services\OfferService;
 use App\Services\PricingService;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Builds window.SC_DATA from the database in the exact shape of legacy-html/assets/js/data.js,
@@ -67,8 +68,9 @@ class ScDataPresenter
             'flashPromo' => rescue(fn () => app(\App\Services\FlashOfferService::class)->claimed($user)?->toScript(), null, false),
             'ships' => $this->ships(),
             'cabins' => $this->cabins(),
-            // Agents get their agent rates here, so every card, cruise page and quote shows them (AgentPricing)
-            'cruises' => $this->cruises(app(AgentPricing::class)->appliesTo($user) ? $user : null),
+            // Agents get their agent rates here, so every card, cruise page and quote shows them (AgentPricing).
+            // Itinerary, summary and gallery only for the page's own cruise: details.js is the only reader
+            'cruises' => self::slim($this->cruises(app(AgentPricing::class)->appliesTo($user) ? $user : null), $page['cruise'] ?? null),
             // Admin → Cruises → Highlights: the filter on the cruises list and the tags on cards / cruise pages
             'highlights' => $this->highlights(),
             'destinations' => $this->destinations(),
@@ -292,6 +294,42 @@ class ScDataPresenter
      * booking page show what the agent rate saves. SC.quote() reads them; BookingService charges the same.
      */
     private function cruises(?User $agent = null): array
+    {
+        // Agents' prices are their own; everyone else shares one list per language and day (SEO_AUDIT_REPORT.md P1:
+        // building it was most of the 3–5 s the cruise pages took). forgetCache() drops it when cruises, sailings,
+        // prices or offers change (AppServiceProvider); the 10 minutes are only a safety net.
+        if ($agent) {
+            return $this->buildCruises($agent);
+        }
+
+        return Cache::remember(self::cacheKey(), now()->addMinutes(10), fn () => $this->buildCruises());
+    }
+
+    /** Key of the shared cruise list: language, today (sailings and offers change by the day) and the version. */
+    private static function cacheKey(): string
+    {
+        return 'sc_data.cruises.'.app()->getLocale().'.'.today()->toDateString().'.'.Cache::get(self::VERSION_KEY, '0');
+    }
+
+    /** Drop the shared cruise list (a new version key, so every language and day is rebuilt). */
+    public static function forgetCache(): void
+    {
+        Cache::forever(self::VERSION_KEY, (string) hrtime(true));
+    }
+
+    private const VERSION_KEY = 'sc_data.cruises.version';
+
+    /**
+     * Itinerary, summary and gallery are kept for the page's own cruise only: details.js is the one script that
+     * reads them (cards and the booking page use the name, photo, route and prices). Most of SC_DATA's size was
+     * the day-by-day texts of every cruise.
+     */
+    private static function slim(array $cruises, ?string $keep): array
+    {
+        return array_map(fn (array $c) => $c['id'] === $keep ? $c : array_diff_key($c, array_flip(['itinerary', 'summary', 'gallery'])), $cruises);
+    }
+
+    private function buildCruises(?User $agent = null): array
     {
         $agents = app(AgentPricing::class);
         // Live offers (Admin → Offers), each sailing gets the ones for it and for this visitor (agent or not)

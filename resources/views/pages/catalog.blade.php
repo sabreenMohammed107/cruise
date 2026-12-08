@@ -4,6 +4,8 @@
 
 @section('title', __('pages.catalog.title'))
 @section('description', __('pages.catalog.description'))
+{{-- Every upcoming sailing as a plain link until catalog.js draws the cards (App\Support\Seo::sailingLinks) --}}
+@php($sailingLinks = \App\Support\Seo::sailingLinks($scData['cruises'] ?? []))
 @section('nav', 'catalog')
 
 @section('content')
@@ -98,7 +100,7 @@
       {{-- min-w-0: a grid item is otherwise as wide as its widest unbreakable content, which scrolled phones sideways --}}
       <section aria-labelledby="results-title" class="min-w-0">
         <div class="flex flex-wrap items-center gap-3 justify-between">
-          <h2 id="results-title" class="font-display font-semibold text-lg"><span id="r-count">{{ $sailingCount ?? '' }}</span> {{ __('pages.catalog.sailings') }}</h2>
+          <h2 id="results-title" class="font-display font-semibold text-lg"><span id="r-count">{{ count($sailingLinks) }}</span> {{ __('pages.catalog.sailings') }}</h2>
           <div class="flex items-center gap-2">
             <button id="filters-open" class="btn btn-outline btn-sm lg:hidden"><i data-icon="filter" class="w-4 h-4"></i> {{ __('pages.catalog.filters') }} <span id="f-badge" class="hidden min-w-5 h-5 px-1.5 rounded-full bg-ocean-600 text-white text-xs grid place-items-center"></span></button>
             <label for="sort" class="sr-only">{{ __('pages.catalog.sort_by') }}</label>
@@ -119,7 +121,7 @@
         <!-- Active filter chips -->
         <div id="active-chips" class="flex flex-wrap gap-2 mt-4"></div>
 
-        <div id="results" class="mt-6 grid gap-6"></div>
+        <div id="results" class="mt-6 grid gap-6">@include('partials.sailing-links', ['links' => $sailingLinks])</div>
 
         <!-- Empty state -->
         <div id="empty" class="hidden card p-10 text-center mt-6">

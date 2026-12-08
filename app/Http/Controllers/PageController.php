@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\HomeSection;
-use App\Models\Sailing;
 use App\Support\DestinationsPage;
 use App\Support\ScDataPresenter;
 use Illuminate\Http\Request;
@@ -43,11 +42,7 @@ class PageController extends Controller
 
     public function catalog(Request $request): View
     {
-        return $this->page('pages.catalog', $request)->with([
-            'sections' => HomeSection::forPage('catalog'),
-            // The "N sailings" heading before catalog.js filters (so the HTML never says "0 sailings")
-            'sailingCount' => Sailing::upcoming()->whereHas('cruise', fn ($q) => $q->active())->count(),
-        ]);
+        return $this->page('pages.catalog', $request)->with('sections', HomeSection::forPage('catalog'));
     }
 
     private function page(string $view, Request $request): View

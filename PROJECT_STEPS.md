@@ -2956,3 +2956,43 @@ and loaded; discounts `rgb(22,163,74)`; date of birth "يوم / شهر / سنة"
 
 **Deploy:** `resources/views/partials/tailwind.blade.php` (new), `resources/views/layouts/app.blade.php`,
 `resources/views/layouts/admin.blade.php`, `resources/views/admin/login.blade.php`; then `view:clear`.
+
+### Step 52: SEO phase A + B (2026-12-08)
+
+Audit and roadmap: `SEO_AUDIT_REPORT.md`. Done in two commits:
+
+**Phase A (quick wins):** canonical without `?sailing=` / `?lang=` / `?port=`, Open Graph + Twitter tags, `noindex` on
+booking / sign-in / account / error pages (`layouts/app`); SC_DATA printed as UTF-8 (Arabic pages were 2.5× the
+English ones); cruise page H1, summary, ship and route in the HTML, title and description built from the cruise's
+facts, `TouristTrip` + `Product` schema with the price range and **no ratings** (`App\Support\Seo`); `TravelAgency` +
+`WebSite` schema on the homepage; `/sitemap.xml` (`SitemapController`) and `robots.txt`; new home / catalog /
+destinations titles and descriptions; site-styled 404; `public/web.config` for IIS.
+
+**Phase B (this part):**
+- **Faster pages:** the shared cruise list of SC_DATA (non-agents) is cached per language and day
+  (`ScDataPresenter::cruises`), dropped by any save of a cruise, sailing, cabin price, offer, ship, cabin category,
+  itinerary day or port (`AppServiceProvider`) and after a booking uses an offer (`BookingService`); 10 minutes as a
+  safety net. Itinerary, summary and gallery are sent only for the page's own cruise (`ScDataPresenter::slim`):
+  `details.js` is their only reader.
+- **Crawlable links:** `/cruises` and the homepage list the upcoming sailings as plain links in the HTML
+  (`partials/sailing-links`, `Seo::sailingLinks`); catalog.js / home.js replace them with the cards.
+- **One address per cruise:** a slug in another case → 301 to the real one (`Cruise::resolveRouteBinding`); a cruise
+  that has sailed → 301 to the next date of the same cruise (name without its date, nights, departure port), else to
+  `/cruises`. A cruise the team hid stays a 404.
+
+Full suite: 486 passed.
+
+**Deploy (both phases):**
+1. Back up the live `public/web.config` if there is one, and compare it with the new `public/web.config` (keep any
+   rule the live one has). The new file needs IIS URL Rewrite, which Laravel already uses on the live server.
+2. Upload the files changed since `09c5395` (`git diff --name-only 09c5395 HEAD`), except `tests/` and the report.
+3. Run `php artisan view:clear`, `php artisan route:clear`, `php artisan config:clear`, `php artisan cache:clear`.
+4. Check: `/sitemap.xml` lists the cruises; view-source of a cruise page shows `<link rel="canonical"`, the H1 text
+   and `application/ld+json`; share a cruise link in WhatsApp; Google Rich Results Test on a cruise page.
+5. Google Search Console: add the property and submit `https://cruises.safer.travel/sitemap.xml`.
+
+**Server speed (Plesk, optional, recommended):** turn on OPcache in Plesk → PHP settings (`opcache.enable=1`,
+`opcache.memory_consumption=256`, keep `opcache.validate_timestamps=1` since files are uploaded by hand); after each
+deploy run `php artisan config:cache`, `route:cache`, `view:cache`, `event:cache` on the **live server only** (never
+on a machine where tests run: a cached config makes tests use the real database). No `env()` call outside `config/`,
+so caching the config is safe.

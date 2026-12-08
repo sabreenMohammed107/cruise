@@ -118,7 +118,8 @@ class BilingualContentTest extends TestCase
         $this->assertSame('Balcony Cabin', $cabin['nameAr']); // the other language underneath
         $this->assertSame('بلكونة خاصة', $cabin['features'][0]);
 
-        $cruise = collect($ar['cruises'])->firstWhere('id', 'red-sea-discovery');
+        // Summary and day-by-day texts come with the cruise's own page only (ScDataPresenter::slim)
+        $cruise = collect($this->inArabic()->get('/cruises/red-sea-discovery')->assertOk()->viewData('scData')['cruises'])->firstWhere('id', 'red-sea-discovery');
         $this->assertSame('اكتشاف البحر الأحمر', $cruise['name']);
         $this->assertStringStartsWith('أسبوع كامل', $cruise['summary']);
         $this->assertSame(['port' => 'Jeddah', 'name' => null, 'atSea' => false, 'time' => 'المغادرة 20:00', 'text' => 'سجّل وصولك في ميناء جدة الإسلامي من الساعة 14:00. استقر في كابينتك وانضم إلى احتفال الإبحار على سطح المسبح.'], $cruise['itinerary'][0]);
