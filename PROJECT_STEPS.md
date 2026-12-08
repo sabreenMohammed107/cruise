@@ -3049,3 +3049,8 @@ then `php artisan media:webp` (optional: without it the copies are made over the
 **Server:** on 2026-12-08 every live request took 3–12 s, even `/up` (no database work), and static files about 1 s.
 That is the server, not the pages: enable OPcache, check the IIS application pool / FastCGI limits in Plesk, or put
 the site behind a CDN (e.g. Cloudflare), which also answers the checker's "serve through a CDN".
+
+Follow-up after the deploy: the cruise cards kept their original photos, since the shared cruise list (cached 10
+minutes) stored whatever webUrl() returned when it was built, the original once the six copies of that request were
+used. The WebP swap of the card and gallery photos now runs after the cache (`ScDataPresenter::slim`), so each visit
+makes a few more copies until all exist.

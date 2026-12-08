@@ -326,7 +326,18 @@ class ScDataPresenter
      */
     private static function slim(array $cruises, ?string $keep): array
     {
-        return array_map(fn (array $c) => $c['id'] === $keep ? $c : array_diff_key($c, array_flip(['itinerary', 'summary', 'gallery'])), $cruises);
+        return array_map(function (array $c) use ($keep) {
+            // WebP copies at the size the cards (768) and the gallery (1080) show them (ResponsiveImage::webUrl).
+            // Done here, after the cache, so a photo whose copy isn't made yet (a few per request) gets it on the
+            // next visit instead of staying the original in the cached list.
+            $c['image'] = ResponsiveImage::webUrl($c['image'], 768);
+            if ($c['id'] !== $keep) {
+                return array_diff_key($c, array_flip(['itinerary', 'summary', 'gallery']));
+            }
+            $c['gallery'] = ResponsiveImage::webUrls($c['gallery'] ?? [], 1080);
+
+            return $c;
+        }, $cruises);
     }
 
     private function buildCruises(?User $agent = null): array
@@ -377,9 +388,9 @@ class ScDataPresenter
                 'rating' => (float) $cruise->rating,
                 'reviews' => $cruise->reviews_count,
                 'popularity' => $cruise->popularity,
-                // WebP copies at the size the cards and the gallery show them (ResponsiveImage::webUrl)
-                'image' => ResponsiveImage::webUrl(MediaLibrary::url($cruise->image), 768),
-                'gallery' => ResponsiveImage::webUrls(MediaLibrary::urls($cruise->gallery), 1080),
+                // the originals: slim() swaps in the WebP copies after the cache, see there
+                'image' => MediaLibrary::url($cruise->image),
+                'gallery' => MediaLibrary::urls($cruise->gallery),
                 'summary' => $cruise->tr('summary'),
                 // port: the English name (SC.port() translates port names); name: the admin's Arabic name, when set
                 'itinerary' => $cruise->itinerary->map(fn ($day) => [
