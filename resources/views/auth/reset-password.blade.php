@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', __('site.auth.reset_title'))
+@section('robots', 'noindex,follow')
 @section('nav', 'dashboard')
 
 @section('content')

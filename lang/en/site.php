@@ -435,6 +435,10 @@ return [
         'no_access' => "You don't have access to this page",
         'unavailable' => 'This page is not available.',
         'home' => 'Back to home',
+        'not_found_title' => 'Page not found | Safer Cruise',
+        'not_found' => 'We couldn’t find this page',
+        'not_found_text' => 'The address may be mistyped, or this cruise has already sailed. Upcoming AROYA sailings are on the cruises page.',
+        'see_cruises' => 'See upcoming cruises',
     ],
 
     // Locale for month names in the search widget (Intl.DateTimeFormat)

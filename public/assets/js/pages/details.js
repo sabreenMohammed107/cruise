@@ -50,7 +50,7 @@ document.addEventListener('sc:ready', () => {
   const cabinLabel = (i) => SC.t('ui.details.cabin_n', { n: i + 1 });
 
 
-  document.title = `${cruise.name} | Safer Cruise`;
+  // The page title comes from the server (App\Support\Seo::cruise): it names the ports and the date for search engines
   // The floating buttons sit above the phone booking bar: body.has-mobile-bar (cruise-show.blade.php, theme.css)
 
   /* ---------- Static header content ---------- */

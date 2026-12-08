@@ -23,8 +23,8 @@ return [
     ],
 
     'home' => [
-        'title' => 'Safer Cruise | Mediterranean cruises aboard AROYA',
-        'description' => 'Book AROYA cruises from Alexandria and Istanbul with Safer Cruise. Clear prices for adults, children and infants.',
+        'title' => 'AROYA Cruises from Alexandria & Istanbul | Book Online – Safer Cruise',
+        'description' => 'Book AROYA cruises from Alexandria and Istanbul to Türkiye, Greece and Italy, 4 to 14 nights, with clear prices for adults, children and infants and a team that answers on WhatsApp.',
         'search_button' => 'Search cruises',
         'cabin_categories' => 'Cabin categories',
         'previous_photo' => 'Previous photo',
@@ -51,7 +51,7 @@ return [
     ],
 
     'catalog' => [
-        'title' => 'All cruises | Safer Cruise',
+        'title' => 'AROYA Cruise Dates & Prices 2026–2027 from Alexandria & Istanbul | Safer Cruise',
         'description' => 'Every AROYA departure from Alexandria and Istanbul, with prices per person and filters by port, date, nights and cabin.',
         'search_label' => 'Search by cruise name',
         'filters' => 'Filters',
@@ -85,8 +85,17 @@ return [
     ],
 
     'cruise' => [
-        'title' => ':cruise | Safer Cruise',
-        'description' => ':cruise: :nights nights aboard :ship. See every departure date and the price for each guest.',
+        // Page title and description (App\Support\Seo::cruise): :nights, :nights_label, :ship, :from (departure port),
+        // :stops (first two ports of call), :all_stops, :date (first departure), :price (from, per person), :cruise (its name)
+        'seo_title' => ':nights-Night :ship Cruise from :from: :stops | :date',
+        'seo_title_no_stops' => ':nights-Night :ship Cruise from :from | :date',
+        'seo_description' => ':cruise: :nights_label aboard :ship from :from on :date, calling at :all_stops.',
+        'seo_description_no_stops' => ':cruise: :nights_label aboard :ship from :from on :date.',
+        'seo_price' => 'From :price per person.',
+        'seo_cta' => 'Choose your cabin and book online, or message us on WhatsApp.',
+        'nights_label' => '{1} 1 night|[2,*] :count nights',
+        'and' => ' & ',
+        'list_separator' => ', ',
         'copy_link' => 'Copy link to this cruise',
         'all_photos' => 'View all photos',
         'sections' => 'Sections',
@@ -105,8 +114,8 @@ return [
     ],
 
     'destinations' => [
-        'title' => 'Destinations | Safer Cruise',
-        'description' => 'Every port AROYA calls at in Saudi Arabia, Egypt and Jordan, with excursions, visa notes and the cruises that visit.',
+        'title' => 'AROYA Cruise Ports: Alexandria & Istanbul | Safer Cruise',
+        'description' => 'The ports AROYA sails from, Alexandria and Istanbul, with the upcoming cruises from each to Türkiye, Greece and Italy and their prices.',
         'filter_country' => 'Filter by country',
         'ports' => 'Ports',
     ],

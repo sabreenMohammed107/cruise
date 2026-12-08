@@ -11,6 +11,10 @@
 @section('title', __('pages.home.title'))
 @section('description', __('pages.home.description'))
 @section('nav', 'home')
+@push('head')
+  {{-- TravelAgency + WebSite for search engines, from Admin → Footer & contact (App\Support\Seo) --}}
+  {{ \App\Support\Seo::jsonLd(\App\Support\Seo::organization()) }}
+@endpush
 
 @section('content')
 

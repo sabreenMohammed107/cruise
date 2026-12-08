@@ -5,8 +5,17 @@
 @php($s = $sections)
 @php($hide = fn (string $key) => $s[$key]->is_visible ? '' : 'hidden')
 
-@section('title', __('pages.cruise.title', ['cruise' => $cruise->tr('name')]))
-@section('description', __('pages.cruise.description', ['cruise' => $cruise->tr('name'), 'nights' => $cruise->nights, 'ship' => $cruise->ship->tr('name')]))
+{{-- Title, description, preview image and TouristTrip schema from the cruise's facts (App\Support\Seo::cruise) --}}
+@section('title', $seo['title'])
+@section('description', $seo['description'])
+@section('canonical', route('cruises.show', $cruise))
+@section('og_title', $cruise->tr('name'))
+@if ($seo['image'])
+  @section('og_image', $seo['image'])
+@endif
+@push('head')
+  {{ \App\Support\Seo::jsonLd($seo['schema']) }}
+@endpush
 @section('body_class', 'pb-24 lg:pb-0 has-mobile-bar')
 @section('nav', 'catalog')
 
@@ -24,11 +33,14 @@
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div id="d-tags" class="flex flex-wrap gap-2 mb-3"></div>
-          <h1 id="d-name" class="font-display font-bold text-3xl sm:text-[2.6rem] leading-tight"></h1>
+          {{-- Name, ship and ports are in the HTML for search engines and link previews; details.js writes the same --}}
+          <h1 id="d-name" class="font-display font-bold text-3xl sm:text-[2.6rem] leading-tight">{{ $cruise->tr('name') }}</h1>
           <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
             <span id="d-rating"></span>
-            <span class="flex items-center gap-1.5"><i data-icon="ship" class="w-4 h-4"></i><span id="d-ship"></span></span>
-            <span class="flex items-center gap-1.5"><i data-icon="route" class="w-4 h-4"></i><span id="d-ports"></span></span>
+            <span class="flex items-center gap-1.5"><i data-icon="ship" class="w-4 h-4"></i><span id="d-ship">{{ $cruise->ship?->tr('name') }}</span></span>
+            <span class="flex items-center gap-1.5"><i data-icon="route" class="w-4 h-4"></i><span id="d-ports">{{ $cruise->departure_port === $cruise->arrival_port
+              ? __('ui.details.round_trip', ['port' => \App\Support\Bi::port($cruise->departure_port)])
+              : __('ui.details.route', ['from' => \App\Support\Bi::port($cruise->departure_port), 'to' => \App\Support\Bi::port($cruise->arrival_port)]) }}</span></span>
           </div>
         </div>
         <div class="flex gap-2" id="d-actions">
@@ -82,7 +94,7 @@
           <div id="d-dates" class="mt-4 flex flex-wrap gap-2" role="radiogroup" aria-label="{{ __('pages.cruise.departure_dates') }}"></div>
 
           <h2 class="font-display font-semibold text-2xl mt-10" {{ $hide('about') }}>{{ $s['about']->bi('title') }}</h2>
-          <p id="d-summary" class="mt-3 text-[1.05rem] leading-relaxed max-w-[68ch]" {{ $hide('about') }}></p>
+          <p id="d-summary" class="mt-3 text-[1.05rem] leading-relaxed max-w-[68ch]" {{ $hide('about') }}>{{ $cruise->tr('summary') }}</p>
           <div class="mt-6 grid sm:grid-cols-2 gap-5">
             @foreach (['included' => ['check', 'text-lagoon-600', ''], 'not_included' => ['minus', '', 'text-muted']] as $key => [$icon, $iconCls, $listCls])
               <div class="rounded-2xl bg-white border border-line p-5" {{ $hide($key) }}>

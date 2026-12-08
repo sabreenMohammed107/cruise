@@ -2,6 +2,7 @@
 @extends('layouts.app')
 
 @section('title', __('site.booking.title'))
+@section('robots', 'noindex,follow')
 @section('nav', 'catalog')
 
 @section('content')

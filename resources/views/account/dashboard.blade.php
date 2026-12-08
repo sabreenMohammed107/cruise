@@ -2,6 +2,7 @@
 @extends('layouts.app')
 
 @section('title', __('site.account.title'))
+@section('robots', 'noindex,follow')
 @section('nav', 'dashboard')
 
 @section('content')

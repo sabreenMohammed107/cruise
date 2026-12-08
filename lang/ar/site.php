@@ -418,6 +418,10 @@ return [
         'no_access' => 'ليس لديك صلاحية للوصول إلى هذه الصفحة',
         'unavailable' => 'هذه الصفحة غير متاحة.',
         'home' => 'العودة إلى الرئيسية',
+        'not_found_title' => 'الصفحة غير موجودة | Safer Cruise',
+        'not_found' => 'لم نجد هذه الصفحة',
+        'not_found_text' => 'ربما كُتب الرابط بشكل خاطئ، أو أن هذه الرحلة أبحرت بالفعل. تجد رحلات أرويا القادمة في صفحة الرحلات.',
+        'see_cruises' => 'تصفح الرحلات القادمة',
     ],
 
     // Arabic month names with Western digits, like the prices on the site

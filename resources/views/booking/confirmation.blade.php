@@ -6,6 +6,7 @@
 @use('App\Support\Bi')
 
 @section('title', __('site.confirmation.title'))
+@section('robots', 'noindex,follow')
 
 @php
   $sailing = $booking->sailing;

@@ -1,2 +1,11 @@
 User-agent: *
-Disallow:
+# Admin panel, chat assistant endpoints and data used by page scripts.
+# Booking, sign-in and account pages are not blocked here: they carry <meta name="robots" content="noindex">,
+# which search engines can only read if they may fetch the page.
+Disallow: /admin
+Disallow: /assistant/
+Disallow: /terms/data
+Disallow: /flash-offer/
+Disallow: /up
+
+Sitemap: https://cruises.safer.travel/sitemap.xml

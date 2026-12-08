@@ -66,24 +66,25 @@ class PageTranslationTest extends TestCase
     {
         $checks = [
             '/' => [
-                'en' => ['<title>Safer Cruise | Mediterranean cruises aboard AROYA</title>', 'aria-label="Previous photo"', '>Email address</label>', '2 adults'],
-                'ar' => ['<title>Safer Cruise | رحلات البحر المتوسط على متن أرويا</title>', 'aria-label="الصورة السابقة"', '>البريد الإلكتروني</label>', 'بالغان'],
+                'en' => ['<title>AROYA Cruises from Alexandria &amp; Istanbul | Book Online – Safer Cruise</title>', 'aria-label="Previous photo"', '>Email address</label>', '2 adults'],
+                'ar' => ['<title>حجز كروز من الإسكندرية وإسطنبول | رحلات أرويا البحرية – Safer Cruise</title>', 'aria-label="الصورة السابقة"', '>البريد الإلكتروني</label>', 'بالغان'],
             ],
             '/ship' => [
                 'en' => ['<title>The ship: AROYA | Safer Cruise</title>', '>About the ship</a>', '>Questions</a>', 'mt-2">AROYA</h1>'],
                 'ar' => ['<title>السفينة: أرويا | Safer Cruise</title>', '>عن السفينة</a>', '>الأسئلة</a>', 'mt-2">أرويا</h1>'],
             ],
             '/cruises' => [
-                'en' => ['<title>All cruises | Safer Cruise</title>', 'aria-expanded="true">Departure port <','Price per person', '>Most popular</option>', '>Show results</button>'],
-                'ar' => ['<title>كل الرحلات | Safer Cruise</title>', 'aria-expanded="true">ميناء المغادرة <','السعر للشخص', '>الأكثر شعبية</option>', '>عرض النتائج</button>'],
+                'en' => ['<title>AROYA Cruise Dates &amp; Prices 2026–2027 from Alexandria &amp; Istanbul | Safer Cruise</title>', 'aria-expanded="true">Departure port <','Price per person', '>Most popular</option>', '>Show results</button>'],
+                'ar' => ['<title>مواعيد وأسعار كروز أرويا 2026–2027 من الإسكندرية وإسطنبول | Safer Cruise</title>', 'aria-expanded="true">ميناء المغادرة <','السعر للشخص', '>الأكثر شعبية</option>', '>عرض النتائج</button>'],
             ],
             '/cruises/red-sea-discovery' => [
-                'en' => ['<title>Red Sea Discovery | Safer Cruise</title>', '>Cabins &amp; prices</a>', 'View all photos', '>Expand all</button>', '>Continue</button>'],
-                'ar' => ['<title>اكتشاف البحر الأحمر | Safer Cruise</title>', '>الكبائن والأسعار</a>', 'عرض كل الصور', '>توسيع الكل</button>', '>متابعة</button>'],
+                // Title from the cruise facts (App\Support\Seo::cruise): nights, ship, ports, date
+                'en' => ['-Night AROYA Cruise from ', '>Cabins &amp; prices</a>', 'View all photos', '>Expand all</button>', '>Continue</button>'],
+                'ar' => ['<title>كروز ', '>الكبائن والأسعار</a>', 'عرض كل الصور', '>توسيع الكل</button>', '>متابعة</button>'],
             ],
             '/destinations' => [
-                'en' => ['<title>Destinations | Safer Cruise</title>', 'aria-label="Filter by country"'],
-                'ar' => ['<title>الوجهات | Safer Cruise</title>', 'aria-label="تصفية حسب الدولة"'],
+                'en' => ['<title>AROYA Cruise Ports: Alexandria &amp; Istanbul | Safer Cruise</title>', 'aria-label="Filter by country"'],
+                'ar' => ['<title>موانئ كروز أرويا: الإسكندرية وإسطنبول | Safer Cruise</title>', 'aria-label="تصفية حسب الدولة"'],
             ],
         ];
 

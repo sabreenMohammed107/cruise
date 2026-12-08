@@ -9,6 +9,28 @@
   @hasSection('description')
   <meta name="description" content="@yield('description')">
   @endif
+  {{-- Search engines and link previews (App\Support\Seo, SEO_AUDIT_REPORT.md). Pages may set: robots (e.g. noindex for
+       booking / sign-in pages), canonical (a full URL), og_title, og_image. The canonical drops ?sailing=, ?lang=… --}}
+  @php($seoUrl = \App\Support\Seo::canonical(html_entity_decode(trim($__env->yieldContent('canonical'))) ?: null))
+  @hasSection('robots')
+  <meta name="robots" content="@yield('robots')">
+  @else
+  <link rel="canonical" href="{{ $seoUrl }}">
+  @endif
+  @php($seoImage = html_entity_decode(trim($__env->yieldContent('og_image'))) ?: \App\Support\Seo::defaultImage())
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Safer Cruise">
+  <meta property="og:locale" content="{{ \App\Support\Seo::ogLocale() }}">
+  <meta property="og:locale:alternate" content="{{ \App\Support\Seo::ogLocale(app()->getLocale() === 'ar' ? 'en' : 'ar') }}">
+  <meta property="og:title" content="{!! $__env->yieldContent('og_title') ?: $__env->yieldContent('title', 'Safer Cruise') !!}">
+  @hasSection('description')
+  <meta property="og:description" content="@yield('description')">
+  @endif
+  <meta property="og:url" content="{{ $seoUrl }}">
+  @if ($seoImage)
+  <meta property="og:image" content="{{ $seoImage }}">
+  @endif
+  <meta name="twitter:card" content="{{ $seoImage ? 'summary_large_image' : 'summary' }}">
   @stack('head')
   @include('partials.tailwind')
   <link rel="stylesheet" href="@asset('assets/css/theme.css')">
@@ -36,7 +58,9 @@
   @include('partials.flash-offer')
 
   <!-- Data for the template scripts, built from the database (App\Support\ScDataPresenter) -->
-  <script>window.SC_DATA = @json($scData);</script>
+  {{-- Arabic as UTF-8 (not \uXXXX escapes): the Arabic pages were 2.5× the size of the English ones. JSON_HEX_TAG
+       etc. keep "</script>" in a text from closing the tag. --}}
+  <script>window.SC_DATA = {!! json_encode($scData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!};</script>
   <script src="@asset('assets/js/core.js')"></script>
   @if (! empty($flashOffer))
   <script src="@asset('assets/js/flash-offer.js')"></script>

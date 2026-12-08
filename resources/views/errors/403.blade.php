@@ -2,6 +2,7 @@
 @extends('layouts.app')
 
 @section('title', __('site.errors.no_access_title'))
+@section('robots', 'noindex,follow')
 
 @section('content')
   <main class="flex-1 w-full max-w-lg mx-auto px-4 sm:px-6 py-16 sm:py-24 text-center">

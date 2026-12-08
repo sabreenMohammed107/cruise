@@ -14,6 +14,7 @@ use App\Http\Controllers\CurrencyController;
 use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\PreBoardingGuideController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\TermsController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,6 +24,8 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 Route::get('/', [PageController::class, 'home'])->name('home');
+// For search engines: public pages + bookable cruises (public/robots.txt points here)
+Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
 Route::get('/ship', [PageController::class, 'ship'])->name('ship');
 Route::get('/destinations', [PageController::class, 'destinations'])->name('destinations.index');
 Route::get('/cruises', [PageController::class, 'catalog'])->name('cruises.index');
