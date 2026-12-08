@@ -34,9 +34,9 @@
      data-strings='@json($strings)'>
 
   <button type="button" data-assistant-open aria-expanded="false" aria-controls="sc-assistant-panel"
-          class="fixed z-40 bottom-24 end-5 h-14 w-14 rounded-full bg-ocean-700 text-white shadow-lg shadow-black/20 inline-flex items-center justify-center hover:bg-ocean-800 transition"
+          class="sc-fab-assistant fixed z-40 h-12 w-12 sm:h-14 sm:w-14 rounded-full bg-ocean-700 text-white shadow-lg shadow-black/20 inline-flex items-center justify-center hover:bg-ocean-800"
           aria-label="{{ __('assistant.open') }}" title="{{ __('assistant.open') }}">
-    <svg viewBox="0 0 24 24" class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" class="w-6 h-6 sm:w-7 sm:h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>
     </svg>
   </button>

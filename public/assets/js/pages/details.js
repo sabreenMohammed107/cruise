@@ -51,8 +51,7 @@ document.addEventListener('sc:ready', () => {
 
 
   document.title = `${cruise.name} | Safer Cruise`;
-  $('#wa-fab')?.classList.replace('bottom-5', 'bottom-24');
-  $('#wa-fab')?.classList.add('lg:bottom-5');
+  // The floating buttons sit above the phone booking bar: body.has-mobile-bar (cruise-show.blade.php, theme.css)
 
   /* ---------- Static header content ---------- */
   $('#crumb-name').textContent = cruise.name;
@@ -74,12 +73,16 @@ document.addEventListener('sc:ready', () => {
 
   /* ---------- Gallery + lightbox ---------- */
   const imgs = cruise.gallery;
+  /* Step 49 (iOS Safari): the main photo loads first (eager + fetchpriority high, never lazy). The phone strip gives
+     every slide and photo an explicit height: a height that came only from aspect-ratio (a <button> stretched in a
+     flex row, the photo at h-full) was 0 in WebKit, so the gallery showed as an empty white band. */
+  const first = 'loading="eager" fetchpriority="high" decoding="async"';
   $('#gallery-grid').innerHTML = imgs.slice(0, 5).map((src, i) => `
-    <button class="relative img-zoom ${i === 0 ? 'col-span-2 row-span-2' : ''} ${imgs.length < 5 && i === imgs.length - 1 && i > 0 ? 'col-span-2' : ''}" data-photo="${i}" aria-label="${SC.t('ui.details.open_photo', { n: i + 1 })}">
-      <img src="${src}" alt="${SC.t('ui.details.photo_alt', { cruise: cruise.name, n: i + 1 })}" class="absolute inset-0 w-full h-full object-cover" ${i ? 'loading="lazy"' : ''}>
+    <button class="relative block img-zoom ${i === 0 ? 'col-span-2 row-span-2' : ''} ${imgs.length < 5 && i === imgs.length - 1 && i > 0 ? 'col-span-2' : ''}" data-photo="${i}" aria-label="${SC.t('ui.details.open_photo', { n: i + 1 })}">
+      <img src="${src}" alt="${SC.t('ui.details.photo_alt', { cruise: cruise.name, n: i + 1 })}" class="absolute inset-0 block w-full h-full object-cover" ${i ? 'loading="lazy" decoding="async"' : first}>
     </button>`).join('');
   $('#gallery-strip').innerHTML = imgs.map((src, i) => `
-    <button class="snap-start shrink-0 w-[85%] aspect-[4/3] rounded-2xl overflow-hidden" data-photo="${i}" aria-label="${SC.t('ui.details.open_photo', { n: i + 1 })}"><img src="${src}" alt="" class="w-full h-full object-cover"></button>`).join('');
+    <button class="relative block snap-start shrink-0 w-[85%] min-h-[240px] h-[250px] sm:h-[380px] rounded-2xl overflow-hidden bg-ocean-50" data-photo="${i}" aria-label="${SC.t('ui.details.open_photo', { n: i + 1 })}"><img src="${src}" alt="${i ? '' : SC.esc(SC.t('ui.details.photo_alt', { cruise: cruise.name, n: 1 }))}" class="block w-full min-h-[240px] h-[250px] sm:h-[380px] object-cover" ${i ? 'decoding="async"' : first}></button>`).join('');
 
   let photo = 0;
   const openLightbox = (i) => {
@@ -209,8 +212,8 @@ document.addEventListener('sc:ready', () => {
       // Lines wrap (no truncate): long bed / size texts were cut off by the card edge on narrow desktop cards
       const fact = (icon, text, cls = '') => `<li class="flex items-start gap-2 ${cls}">${SC.icon(icon, 'w-4 h-4 shrink-0 mt-0.5')}<span class="min-w-0">${text}</span></li>`;
       return `<article class="card overflow-hidden flex flex-col transition ${selected ? 'card-selected' : ''} ${soldOut || tooSmall ? 'opacity-70' : ''}" data-cabin-card="${c.id}">
-        <div class="relative aspect-[4/3] img-zoom">
-          <img src="${c.images[0]}" alt="${c.nameEn}" class="absolute inset-0 w-full h-full object-cover" loading="lazy">
+        <div class="relative block shrink-0 min-h-[240px] h-[250px] sm:h-[380px] md:min-h-0 md:h-auto md:aspect-[4/3] img-zoom bg-ocean-50">
+          <img src="${c.images[0]}" alt="${c.nameEn}" class="absolute inset-0 block w-full h-full object-cover" decoding="async">
           ${c.badge && !soldOut ? `<span class="absolute top-3 start-3 tag tag-sun">${c.badge}</span>` : ''}
           ${soldOut ? `<span class="absolute inset-0 grid place-items-center bg-ocean-900/55 text-white font-bold">${SC.t('ui.details.sold_out_date')}</span>` : ''}
           ${selected ? `<span class="absolute top-3 end-3 grid place-items-center w-8 h-8 rounded-full bg-ocean-600 text-white">${SC.icon('check', 'w-4 h-4')}</span>` : ''}

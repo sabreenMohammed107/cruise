@@ -32,7 +32,7 @@
       </div>
     </section>
 
-    <div id="flow" class="hidden max-w-site mx-auto px-4 sm:px-6 py-8 grid lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px] gap-6 xl:gap-8 items-start">
+    <div id="flow" class="hidden max-w-site mx-auto px-4 sm:px-6 pt-8 pb-24 lg:pb-8 grid lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px] gap-6 xl:gap-8 items-start">
       <div class="min-w-0">
 
         <!-- =========================================================
@@ -138,6 +138,9 @@
       border: 1px solid #D9E2EC; border-radius: .5rem; padding: .25rem .4rem; min-height: 36px; cursor: pointer; margin: 0;
     }
     .flatpickr-current-month .flatpickr-yearSelect { direction: ltr; }
+    /* Step 49: whatever the browser scrolls to (a focused field, a traveller tab) stops below the sticky header
+       (72px), so "Adult 1" and its "Primary guest" badge are never cut off on phones */
+    html { scroll-padding-top: 88px; }
   </style>
 @endpush
 

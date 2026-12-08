@@ -179,6 +179,7 @@ return [
         'first_name' => 'First name',
         'last_name' => 'Last name',
         'dob' => 'Date of birth',
+        'dob_placeholder' => 'dd/mm/yyyy',
         'gender' => 'Gender',
         'select' => 'Select',
         'nationality' => 'Nationality',

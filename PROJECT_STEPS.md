@@ -2846,3 +2846,57 @@ errors.
 `public/assets/js/flash-offer.js`, `public/assets/js/core.js`, `public/assets/js/pages/booking.js`,
 `public/assets/js/pages/details.js`, `public/assets/css/theme.css`, `lang/{en,ar}/site.php`; then
 `php artisan migrate`, `config:clear`, `view:clear`, `route:clear`.
+
+### Step 49: Mobile & iOS Safari fixes: photos, green discounts, Arabic date of birth, floating buttons (2026-12-08)
+
+UI fixes for phones (375–430px), iOS Safari first, Arabic (RTL) and English (LTR).
+
+**1. Cruise page photos on iOS (`public/assets/js/pages/details.js`, `pages/cruise-show.blade.php`, `core.js`).**
+Nothing hid the photos from visitors or customers (B2C): the gallery and cabin photos come from the same `SC_DATA`
+for everyone. The blank band came from the layout: the phone gallery strip's slides (`<button>`s in a flex row) and
+the cabin card photos got their height only from `aspect-ratio`, with the photo at `h-full` / `absolute inset-0`,
+which WebKit could resolve to 0. Now:
+- Gallery strip: each slide and photo `block w-full min-h-[240px] h-[250px] sm:h-[380px] object-cover` (strip
+  `items-start min-h-[240px]`); desktop mosaic photos `block`.
+- The main photo (first of the mosaic and of the strip): `loading="eager" fetchpriority="high"`, never lazy; the
+  other strip photos load eagerly too (lazy loading inside a sideways scroller is unreliable in Safari).
+- Cabin cards: photo box `min-h-[240px] h-[250px] sm:h-[380px]`, `md:aspect-[4/3]` from md up (3 cards a row), no
+  `loading="lazy"`; the cabin pop-up's main photo the same way (`SC.ui.openCabin`).
+- The site has no slider library (no Swiper `observer` options to set) and no `content-visibility` anywhere.
+
+**2. Discounts in green (`theme.css` `.text-discount`, `--discount: #16A34A`).** Every discount of a price summary:
+each line under the subtotal, the amounts and total of the green discounts box, the "Total discounts" line above the
+net total (`SC.ui.priceSummary`, `SC.ui.offersBox`, `SC.ui.netTotal` in core.js), the review step's price table
+(booking.js) and the account's booking pop-up (dashboard.js). The colour is set on the amount cells too
+(`!important`), so the numbers can never come out black. Cruise page, booking page, Arabic and English.
+
+**3. Date of birth in Arabic (`booking.js`, `lang/{en,ar}/site.php` `booking.dob_placeholder`).** Arabic: placeholder
+"يوم / شهر / سنة", the shown field `dir="rtl"` + `text-right`, the calendar icon on the right (start side) with the
+padding on that side. A date still reads 25/04/1990. English unchanged: `dd/mm/yyyy`, LTR, icon on the right.
+
+**4. Floating buttons and the sticky header.**
+- WhatsApp (`partials/footer.blade.php`) and the assistant button (`partials/assistant-widget.blade.php`) are 48px on
+  phones (56px from sm), placed by `theme.css`: bottom end corner, stacked; `--fab-lift` raises both above the
+  cruise page's booking bar (`body.has-mobile-bar`, below lg). This replaces details.js moving WhatsApp to
+  `bottom-24`, where it sat on top of the assistant button.
+- core.js: below lg, a floating button steps aside (`.fab-away`, fade) while it would cover a total, a discount, a
+  form field or a button of the page (`[data-net-total]`, `[data-savings-badge]`, `[data-discount-line]`,
+  `[data-offers-total]`, `.field`, `.iti`, submit / `.btn-accent` / `.btn-primary`, or anything marked
+  `data-fab-avoid`), and while a field has the keyboard open. It comes back as the page scrolls on.
+- Booking page: `pb-24` under the flow on phones (`lg:pb-8`); `scroll-padding-top: 88px` on the page, so whatever the
+  browser scrolls to stops below the 72px header; a field the page focuses itself (the first wrong field on "Review
+  booking" / "Next guest") is scrolled to by booking.js `reveal()`, so the traveller's heading ("بالغ 1") and its
+  "Primary guest" badge sit fully below the header (far down a traveller, e.g. the mobile number: the field with its
+  label).
+
+**Checked:** full suite 472 passed. Headless Chromium on a throwaway SQLite copy at 375 and 414px, Arabic and English:
+gallery strip 250px high with the first photo eager / high priority and loaded; cabin photos 250px and loaded (185px
+on desktop); discounts `rgb(22,163,74)` on the phone and desktop summaries (code SAFER10); date of birth placeholder,
+direction, alignment and icon side as above; WhatsApp 48px, 92px from the bottom above the cruise page's bar, hidden
+over the net total and the mobile number and while typing, shown again elsewhere, untouched on desktop; after "Review
+booking" "Adult 1" at 186px under a header ending at 73px. No console errors.
+
+**Deploy:** `public/assets/css/theme.css`, `public/assets/js/core.js`, `public/assets/js/pages/details.js`,
+`public/assets/js/pages/booking.js`, `public/assets/js/pages/dashboard.js`, `resources/views/pages/cruise-show.blade.php`,
+`resources/views/booking/show.blade.php`, `resources/views/partials/footer.blade.php`,
+`resources/views/partials/assistant-widget.blade.php`, `lang/{en,ar}/site.php`; then `view:clear` (no migration).

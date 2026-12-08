@@ -21,6 +21,7 @@
   --page:      #F5F8FB;
   --danger:    #C42F2F;
   --success:   #12805C;
+  --discount:  #16A34A; /* every discount in a price summary (step 49) */
 }
 
 html { scroll-behavior: smooth; }
@@ -265,6 +266,29 @@ input[type="range"] { accent-color: var(--ocean-600); width: 100%; }
 .side-link { display: flex; align-items: center; gap: .75rem; padding: .7rem .9rem; border-radius: 12px; font-weight: 600; color: var(--muted); }
 .side-link:hover { background: var(--ocean-50); color: var(--ocean-700); }
 .side-link.is-active { background: var(--ocean-600); color: #fff; }
+
+/* ---------- Discounts (step 49) ----------
+   Every discount of a price summary in one clear green, amounts included: each line under the subtotal, the green
+   box's amounts and "Total discounts", the net-total badge, the review step's table, the account's booking pop-up
+   (class text-discount, core.js / booking.js / dashboard.js). On the amount cells too, so nothing inside can make
+   the numbers black. */
+.text-discount, .text-discount > dt, .text-discount > dd, .text-discount > td, .text-discount > span { color: var(--discount) !important; }
+
+/* ---------- Floating buttons on phones (step 49) ----------
+   WhatsApp (#wa-fab, footer.blade.php) and the assistant (.sc-fab-assistant, assistant-widget.blade.php) stack in
+   the bottom end corner: 48px on phones, 56px from sm up. --fab-lift raises both above a bar fixed at the foot of
+   the page (the cruise page's booking bar: body.has-mobile-bar, below lg). core.js adds .fab-away below lg while a
+   button would cover a total, a discount, a field or a button of the page, or while a field has the keyboard. */
+body { --fab-lift: 0px; }
+body.has-mobile-bar { --fab-lift: 4.75rem; }
+#wa-fab { bottom: calc(1rem + var(--fab-lift)); inset-inline-end: 1rem; transition: opacity .2s, visibility .2s, background-color .2s; }
+.sc-fab-assistant { bottom: calc(4.75rem + var(--fab-lift)); inset-inline-end: 1rem; transition: opacity .2s, visibility .2s, background-color .2s; }
+@media (min-width: 640px) {
+  #wa-fab { bottom: calc(1.25rem + var(--fab-lift)); inset-inline-end: 1.25rem; }
+  .sc-fab-assistant { bottom: calc(6rem + var(--fab-lift)); inset-inline-end: 1.25rem; }
+}
+@media (min-width: 1024px) { body.has-mobile-bar { --fab-lift: 0px; } }
+.fab-away { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
 
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {

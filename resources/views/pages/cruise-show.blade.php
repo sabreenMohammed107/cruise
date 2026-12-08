@@ -7,7 +7,7 @@
 
 @section('title', __('pages.cruise.title', ['cruise' => $cruise->tr('name')]))
 @section('description', __('pages.cruise.description', ['cruise' => $cruise->tr('name'), 'nights' => $cruise->nights, 'ship' => $cruise->ship->tr('name')]))
-@section('body_class', 'pb-24 lg:pb-0')
+@section('body_class', 'pb-24 lg:pb-0 has-mobile-bar')
 @section('nav', 'catalog')
 
 @section('content')
@@ -39,7 +39,7 @@
       <!-- Gallery: mosaic on desktop, swipe strip on mobile -->
       <div id="gallery" class="mt-6 relative">
         <div id="gallery-grid" class="hidden md:grid grid-cols-4 grid-rows-2 gap-3 h-[440px] rounded-[24px] overflow-hidden"></div>
-        <div id="gallery-strip" class="md:hidden flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4"></div>
+        <div id="gallery-strip" class="md:hidden flex items-start gap-3 min-h-[240px] overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4"></div>
         <button class="btn btn-white btn-sm absolute bottom-4 end-4 shadow" id="gallery-all"><i data-icon="image" class="w-4 h-4"></i> {{ __('pages.cruise.all_photos') }}</button>
       </div>
     </section>

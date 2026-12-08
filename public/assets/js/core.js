@@ -811,6 +811,45 @@
     else if (tries < 5) { img.dataset.fb = 5; img.src = PLACEHOLDER; }
   }, true);
 
+  /* Step 49: below lg the floating buttons (WhatsApp #wa-fab, the assistant) step aside while they would cover a
+     total, a discount, a form field or a button of the page (the booking summary's net total, the mobile number,
+     "Review booking", …), and while a field has the keyboard open; they come back once the page scrolls on. Only
+     their opacity changes (.fab-away in theme.css), so each is still measured where it sits. */
+  (() => {
+    const FABS = '#wa-fab, [data-assistant-open]';
+    const AVOID = ['[data-net-total]', '[data-savings-badge]', '[data-discount-line]', '[data-offers-total]', '.field', '.iti',
+      'button[type=submit]', '.btn-accent', '.btn-primary', '[data-fab-avoid]'].map((s) => `main ${s}`).join(', ');
+    const TYPING = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]), select, textarea';
+    const small = matchMedia('(max-width: 1023px)');
+    let queued = false;
+    const check = () => {
+      queued = false;
+      const fabs = [...document.querySelectorAll(FABS)];
+      if (!fabs.length) return;
+      if (!small.matches) { fabs.forEach((f) => f.classList.remove('fab-away')); return; }
+      const a = document.activeElement;
+      const typing = !!(a && a !== document.body && a.matches(TYPING) && a.closest('main'));
+      const boxes = typing ? [] : [...document.querySelectorAll(AVOID)].map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width && r.height && r.bottom > 0 && r.top < innerHeight);
+      fabs.forEach((fab) => {
+        const f = fab.getBoundingClientRect();
+        if (!f.width) return;
+        const pad = 8;
+        const covers = boxes.some((r) => r.bottom > f.top - pad && r.top < f.bottom + pad && r.right > f.left - pad && r.left < f.right + pad);
+        fab.classList.toggle('fab-away', typing || covers);
+      });
+    };
+    const queue = () => { if (!queued) { queued = true; requestAnimationFrame(check); } };
+    ['scroll', 'resize'].forEach((ev) => addEventListener(ev, queue, { passive: true }));
+    // sc:ready: the page scripts have drawn the page (summary, cards); input: an error line shown under a field
+    ['focusin', 'focusout', 'input', 'sc:ready'].forEach((ev) => document.addEventListener(ev, queue));
+    // Folds that open or close (the booking page's summary, accordions, the discount details) move what is under them
+    document.addEventListener('toggle', queue, true);
+    document.addEventListener('click', () => { queue(); setTimeout(queue, 350); });
+    if (small.addEventListener) small.addEventListener('change', queue);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', queue); else queue();
+  })();
+
   /* ------------------------------------------------------------------
      9. SHARED COMPONENTS
      ------------------------------------------------------------------ */
@@ -883,7 +922,7 @@
     const item = ({ id, name, amount, detail, applied = true, ends }) => `<li class="py-3 first:pt-0 last:pb-0"${id ? ` data-offer-row="${id}"` : ''}${applied ? '' : ' data-offer-pending'}>
         <div class="flex items-start justify-between gap-3">
           <p class="min-w-0 break-words font-bold text-ink leading-snug">${SC.esc(name)}</p>
-          ${applied ? `<span class="shrink-0 whitespace-nowrap font-bold text-[#12805C] tabular">${SC.moneyHtml(-amount)}</span>` : ''}
+          ${applied ? `<span class="shrink-0 whitespace-nowrap font-bold text-discount tabular">${SC.moneyHtml(-amount)}</span>` : ''}
         </div>
         ${detail ? `<p class="mt-1 text-xs text-muted leading-relaxed break-words"${applied ? ' data-offer-hint' : ''}>${SC.esc(detail)}</p>` : ''}
         <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold">
@@ -905,7 +944,7 @@
           ${applied.map(item).join('')}
           ${waiting.map((o) => item({ id: o.id, name: o.name, detail: gives(o), applied: false, ends: ends(o) })).join('')}
         </ul>
-        ${applied.length ? `<div class="mt-3 pt-3 border-t border-[#CDEBDC] flex items-center justify-between gap-3 font-bold text-[#12805C]" data-offers-total><span>${T('offers_saving')}</span><span class="tabular whitespace-nowrap">${SC.moneyHtml(-saving)}</span></div>` : ''}
+        ${applied.length ? `<div class="mt-3 pt-3 border-t border-[#CDEBDC] flex items-center justify-between gap-3 font-bold text-discount" data-offers-total><span>${T('offers_saving')}</span><span class="tabular whitespace-nowrap">${SC.moneyHtml(-saving)}</span></div>` : ''}
       </div>`;
   };
 
@@ -945,13 +984,13 @@
       ...(q.offers || []).map((o) => ({ name: o.name, amount: o.discount, detail: SC.offerHint(o), id: o.id })),
       ...extras
     ].filter((d) => d.amount > 0);
-    const info = (d) => (d.detail ? `<span class="inline-flex align-middle ms-1 text-[#12805C]/70 cursor-help" title="${SC.esc(d.detail)}" aria-label="${SC.esc(d.detail)}" role="img">${SC.icon('info', 'w-3.5 h-3.5')}</span>` : '');
+    const info = (d) => (d.detail ? `<span class="inline-flex align-middle ms-1 opacity-70 cursor-help" title="${SC.esc(d.detail)}" aria-label="${SC.esc(d.detail)}" role="img">${SC.icon('info', 'w-3.5 h-3.5')}</span>` : '');
     const id = `sum-discounts-${++discountsSeq}`, open = SC.ui.discountsOpen;
     return `<dl class="grid grid-cols-[minmax(0,1fr)] gap-3 text-sm tabular" data-summary-lines>
         ${charges.map((c) => `<div class="${row}"><dt class="${label} text-muted">${c.label}${c.note ? `<span class="block text-xs">${c.note}</span>` : ''}</dt><dd class="${amount}">${SC.moneyHtml(c.amount)}</dd></div>`).join('')}
         ${q.fees > 0 ? `<div class="${row}" data-port-tax><dt class="${label} text-muted">${SC.t('ui.details.port_tax')}<span class="block text-xs">${SC.moneyHtml(q.portTax)} × ${Math.round(q.fees / q.portTax)}</span></dt><dd class="${amount}">${SC.moneyHtml(q.fees)}</dd></div>` : ''}
         ${box ? `<div class="${row} pt-3 border-t border-line font-bold" data-subtotal><dt class="${label}">${SC.t('ui.details.charges_subtotal')}</dt><dd class="${amount}">${SC.moneyHtml(SC.publicSubtotal(q))}</dd></div>` : ''}
-        ${applied.map((d) => `<div class="${row} font-semibold text-[#12805C]" data-discount-line${d.id ? `="${d.id}"` : ''}><dt class="${label}">${SC.esc(d.name)}${info(d)}</dt><dd class="${amount}">${SC.moneyHtml(-d.amount)}</dd></div>`).join('')}
+        ${applied.map((d) => `<div class="${row} font-semibold text-discount" data-discount-line${d.id ? `="${d.id}"` : ''}><dt class="${label}">${SC.esc(d.name)}${info(d)}</dt><dd class="${amount}">${SC.moneyHtml(-d.amount)}</dd></div>`).join('')}
       </dl>
       ${box ? `<button type="button" class="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[#12805C] hover:underline" data-discounts-toggle aria-expanded="${open}" aria-controls="${id}">
           <span data-discounts-label>${SC.t(`ui.details.${open ? 'discount_details_hide' : (q.agent ? 'discount_details_show_agent' : 'discount_details_show')}`)}</span>${SC.icon('chevron-down', 'w-3.5 h-3.5 transition-transform duration-300 ' + (open ? 'rotate-180' : ''))}
@@ -976,7 +1015,7 @@
      right above it the green "Total commission & discounts −X" line (agents; "Total discounts" for everyone else)
      and the "Scroll down to view…" pill, hidden until wireSummary sees the discount lines are scrolled out of view. */
   SC.ui.netTotal = (total, { saving = 0, agent = false } = {}) => `${Math.round(saving) > 0 ? `<button type="button" class="sum-cue" data-scroll-cue hidden><span>${SC.t(agent ? 'ui.details.scroll_cue_agent' : 'ui.details.scroll_cue')}</span>${SC.icon('chevron-down', 'w-4 h-4')}</button>
-      <p class="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-sm font-bold text-[#12805C]" data-savings-badge>
+      <p class="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-sm font-bold text-discount" data-savings-badge>
         <span class="inline-flex items-center gap-1.5">${SC.icon('tag', 'w-4 h-4')}${SC.t(agent ? 'ui.details.savings_badge_agent' : 'ui.details.savings_badge')}</span><span class="tabular whitespace-nowrap">${SC.moneyHtml(-saving)}</span>
       </p>` : ''}<div class="flex flex-wrap items-end justify-between gap-x-3 gap-y-1" data-net-total>
       <p class="min-w-0"><span class="block font-bold text-base">${SC.t('ui.details.net_total')}</span><span class="text-xs font-semibold text-lagoon-600">${SC.t('ui.details.tax_included')}</span></p>
@@ -1186,7 +1225,7 @@
     const spec = (icon, label, val) => val ? `<div class="flex gap-3"><span class="grid place-items-center w-10 h-10 rounded-xl bg-ocean-50 text-ocean-600 shrink-0">${SC.icon(icon)}</span><div><p class="text-xs font-semibold text-muted">${label}</p><p class="font-bold text-sm">${val}</p></div></div>` : '';
     body.innerHTML = `
       <div class="grid gap-3">
-        <div class="relative rounded-2xl overflow-hidden aspect-[16/9] bg-ocean-50"><img id="cab-main" src="${c.images[0]}" alt="${c.nameEn}" class="w-full h-full object-cover"></div>
+        <div class="relative rounded-2xl overflow-hidden min-h-[240px] h-[250px] sm:h-[380px] md:min-h-0 md:h-auto md:aspect-[16/9] bg-ocean-50"><img id="cab-main" src="${c.images[0]}" alt="${c.nameEn}" class="absolute inset-0 block w-full h-full object-cover" loading="eager" decoding="async"></div>
         <div class="flex gap-2 overflow-x-auto no-scrollbar" role="tablist" aria-label="${SC.t('ui.cabin.photos')}">
           ${c.images.map((src, i) => `<button class="shrink-0 w-24 h-16 rounded-xl overflow-hidden border-2 ${i === 0 ? 'border-ocean-500' : 'border-transparent'}" data-cab-thumb="${i}" aria-label="${SC.t('ui.photo_n', { n: i + 1 })}"><img src="${src}" alt="" class="w-full h-full object-cover"></button>`).join('')}
         </div>

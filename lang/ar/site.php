@@ -165,6 +165,7 @@ return [
         'first_name' => 'الاسم الأول',
         'last_name' => 'اسم العائلة',
         'dob' => 'تاريخ الميلاد',
+        'dob_placeholder' => 'يوم / شهر / سنة',
         'gender' => 'الجنس',
         'select' => 'اختر',
         'nationality' => 'الجنسية',

@@ -140,6 +140,9 @@ document.addEventListener('sc:ready', () => {
   };
 
   /* ---------- Step 1: render traveller forms ---------- */
+  /* Step 49: the date of birth reads "يوم / شهر / سنة" in Arabic (dd/mm/yyyy in English, booking.dob_placeholder),
+     right-aligned, the calendar icon on the right (the start side) */
+  const rtl = document.documentElement.dir === 'rtl';
   const field = (id, label, control, errText = '', span = '') => `<div class="${span}"><label class="label" for="${id}">${label}</label>${control}<p class="err" id="${id}-err">${errText}</p></div>`;
   const val = (key, f) => SC.esc(b.travellers[key]?.[f] || '');
   // Each cabin has its own heading, its own row of tabs (one per traveller) and shows one form at a time.
@@ -148,7 +151,7 @@ document.addEventListener('sc:ready', () => {
   slots.forEach((s, i) => { s.idx = i; s.pos = roomSlots[s.room].indexOf(s); });
   const tabbed = (s) => roomSlots[s.room].length > 1;
   const tabHtml = (s) => `
-    <button type="button" role="tab" id="tab-${s.key}" aria-controls="panel-${s.key}" data-tab="${s.idx}" class="shrink-0 snap-start scroll-mx-1 scroll-mt-28 inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition">
+    <button type="button" role="tab" id="tab-${s.key}" aria-controls="panel-${s.key}" data-tab="${s.idx}" class="shrink-0 snap-start scroll-mx-1 scroll-mt-4 inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition">
       <span data-tab-mark class="grid place-items-center w-6 h-6 rounded-full text-xs tabular"></span>
       <span class="whitespace-nowrap">${D.ageBands[s.band].label} ${s.n}</span>
       <span class="sr-only" data-tab-state></span>
@@ -162,7 +165,7 @@ document.addEventListener('sc:ready', () => {
         <span class="text-xs font-semibold text-muted tabular">${s.pos + 1} / ${count}</span>
         ${s.pos < count - 1 ? `<button type="button" class="btn btn-primary btn-sm" data-tab-step="1">${t('next_guest')} ${SC.icon('arrow-right', 'w-4 h-4 rtl:rotate-180')}</button>` : '<span></span>'}
       </div>` : '';
-    return `<fieldset class="card p-5 sm:p-6" data-traveller="${k}" data-idx="${s.idx}" id="panel-${k}" ${tabbed(s) ? `role="tabpanel" aria-labelledby="tab-${k}"` : ''}>
+    return `<fieldset class="card p-5 sm:p-6 scroll-mt-4" data-traveller="${k}" data-idx="${s.idx}" id="panel-${k}" ${tabbed(s) ? `role="tabpanel" aria-labelledby="tab-${k}"` : ''}>
       <legend class="sr-only">${B.label} ${s.n}</legend>
       <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div class="flex items-center gap-3">
@@ -174,7 +177,7 @@ document.addEventListener('sc:ready', () => {
       <div class="grid gap-4 sm:grid-cols-2">
         ${field(`${k}-first`, t('first_name'), `<input id="${k}-first" class="field" dir="ltr" lang="en" autocapitalize="words" spellcheck="false" data-key="${k}" data-f="first" data-rule="name" autocomplete="${s.primary ? 'given-name' : 'off'}" value="${val(k, 'first')}">`)}
         ${field(`${k}-last`, t('last_name'), `<input id="${k}-last" class="field" dir="ltr" lang="en" autocapitalize="words" spellcheck="false" data-key="${k}" data-f="last" data-rule="name" autocomplete="${s.primary ? 'family-name' : 'off'}" value="${val(k, 'last')}">`)}
-        ${field(`${k}-dob`, t('dob'), `<div class="relative"><input id="${k}-dob" type="text" class="field pe-11" data-key="${k}" data-f="dob" data-rule="dob" data-band="${s.band}" placeholder="dd/mm/yyyy" value="${val(k, 'dob')}">${SC.icon('calendar', 'pointer-events-none absolute end-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted')}</div>`)}
+        ${field(`${k}-dob`, t('dob'), `<div class="relative"><input id="${k}-dob" type="text" class="field ${rtl ? 'ps-11 text-right' : 'pe-11'}" dir="${rtl ? 'rtl' : 'ltr'}" data-key="${k}" data-f="dob" data-rule="dob" data-band="${s.band}" placeholder="${SC.esc(t('dob_placeholder'))}" value="${val(k, 'dob')}">${SC.icon('calendar', `pointer-events-none absolute ${rtl ? 'start-4' : 'end-4'} top-1/2 -translate-y-1/2 w-5 h-5 text-muted`)}</div>`)}
         ${field(`${k}-gender`, t('gender'), `<select id="${k}-gender" class="field" data-key="${k}" data-f="gender" data-rule="required"><option value="">${t('select')}</option>${['Male', 'Female'].map((g) => `<option value="${g}" ${tr.gender === g ? 'selected' : ''}>${SC.genderLabel(g)}</option>`).join('')}</select>`, err('gender'))}
         ${field(`${k}-nat`, t('nationality'), `<select id="${k}-nat" class="field" data-key="${k}" data-f="nationality" data-rule="required"><option value="">${t('select_nationality')}</option>${D.nationalities.map((n) => `<option value="${SC.esc(n)}" ${tr.nationality === n ? 'selected' : ''}>${SC.esc(SC.natLabel(n))}</option>`).join('')}</select>`, err('nationality'), 'sm:col-span-2')}
       </div>
@@ -226,7 +229,28 @@ document.addEventListener('sc:ready', () => {
   };
   // A date of birth is typed / picked in the picker's own visible field; the original field keeps the ISO date
   const shownField = (el) => el._flatpickr?.altInput || el;
-  const focusField = (el, opts) => shownField(el).focus(opts);
+  /* Step 49: a field focused by the page (a wrong field on "Review booking" / "Next guest") is scrolled to by hand,
+     so the traveller's heading ("Adult 1", "Primary guest") ends up below the sticky header instead of under it.
+     Far down a traveller (the mobile number), the field and its label are brought there instead. */
+  const headerBottom = () => Math.max(0, (document.querySelector('body > header') || { getBoundingClientRect: () => ({ bottom: 0 }) }).getBoundingClientRect().bottom);
+  const reveal = (f) => {
+    const view = (window.visualViewport && visualViewport.height) || innerHeight;
+    const room = headerBottom() + 16;
+    const panel = f.closest('[data-traveller]');
+    const r = f.getBoundingClientRect();
+    const head = panel ? panel.getBoundingClientRect().top : r.top;
+    let box = f; // the field with its label
+    while (box.parentElement && box !== panel && !box.querySelector(':scope > label')) box = box.parentElement;
+    const anchor = r.bottom - head < view * 0.55 ? head : box.getBoundingClientRect().top;
+    if (anchor >= room && r.bottom <= view - 16) return; // heading and field already on the screen
+    window.scrollTo({ top: Math.max(0, scrollY + anchor - room), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+  const focusField = (el, opts) => {
+    const f = shownField(el);
+    if (opts && opts.preventScroll) return f.focus(opts);
+    f.focus({ preventScroll: true });
+    reveal(f);
+  };
   const showError = (el, msg) => {
     [el, shownField(el)].forEach((f) => { f.classList.toggle('is-invalid', !!msg); f.setAttribute('aria-invalid', !!msg); });
     const box = $(`#${el.id}-err`);
@@ -259,10 +283,11 @@ document.addEventListener('sc:ready', () => {
     minDate: dobBounds[el.dataset.band].min, maxDate: dobBounds[el.dataset.band].max,
     locale: SC.lang() === 'ar' ? 'ar' : 'default',
     onReady: (_, __, fp) => {
-      fp.altInput.id = `${el.id}-shown`; fp.altInput.dir = 'ltr'; fp.altInput.autocomplete = 'off';
-      // The box reads left to right (dd/mm/yyyy), so "pe-11" would pad its right side, while on Arabic pages the
-      // calendar icon sits on the left: pad the icon's side and keep the date on the right, under the label
-      if (document.documentElement.dir === 'rtl') { fp.altInput.classList.remove('pe-11'); fp.altInput.classList.add('pl-11', 'text-right'); }
+      // The shown box copies the field's classes and Arabic placeholder (the field becomes hidden). Arabic: written
+      // right to left, so the placeholder and the icon (start side) sit on the right; a date such as 25/04/1990
+      // still reads day / month / year, digits and slashes keeping their order
+      fp.altInput.id = `${el.id}-shown`; fp.altInput.dir = rtl ? 'rtl' : 'ltr'; fp.altInput.autocomplete = 'off';
+      fp.altInput.placeholder = t('dob_placeholder');
       $(`label[for="${el.id}"]`).htmlFor = fp.altInput.id;
       yearSelect(fp);
     },
@@ -464,8 +489,8 @@ document.addEventListener('sc:ready', () => {
                 <tr class="border-t border-line"><td class="py-2.5">${t('cabin_line', { cabin: rooms[p.position - 1].cabin.nameEn })}</td><td class="text-end text-muted" colspan="2">${t('included')}</td><td class="text-end font-bold">${SC.moneyHtml(0)}</td></tr>`).join('')}
               ${q.fees > 0 ? `<tr class="border-t border-line" data-port-tax><td class="py-2.5">${t('port_tax')}</td><td class="text-end">${SC.moneyHtml(q.portTax)}</td><td class="text-end">× ${Math.round(q.fees / q.portTax)}</td><td class="text-end font-bold">${SC.moneyHtml(q.fees)}</td></tr>` : ''}
               ${reviewDiscounts.length ? `<tr class="border-t-2 border-line font-bold" data-subtotal><td class="py-2.5" colspan="3">${SC.t('ui.details.charges_subtotal')}</td><td class="text-end">${SC.moneyHtml(SC.publicSubtotal(q))}</td></tr>` : ''}
-              ${reviewDiscounts.map((d) => `<tr class="border-t border-line text-[#12805C]"${d.id ? ` data-offer-row="${d.id}"` : ''}${d.agent ? ' data-agent-commission' : ''}><td class="py-2.5" colspan="3">${d.label}</td><td class="text-end font-bold whitespace-nowrap">${SC.moneyHtml(-d.amount)}</td></tr>`).join('')}
-              ${reviewDiscounts.length ? `<tr class="border-t border-line text-[#12805C] font-bold" data-offers-total><td class="py-2.5" colspan="3">${SC.t('ui.details.offers_saving')}</td><td class="text-end whitespace-nowrap">${SC.moneyHtml(-reviewDiscounts.reduce((s, d) => s + d.amount, 0))}</td></tr>` : ''}
+              ${reviewDiscounts.map((d) => `<tr class="border-t border-line text-discount"${d.id ? ` data-offer-row="${d.id}"` : ''}${d.agent ? ' data-agent-commission' : ''}><td class="py-2.5" colspan="3">${d.label}</td><td class="text-end font-bold whitespace-nowrap">${SC.moneyHtml(-d.amount)}</td></tr>`).join('')}
+              ${reviewDiscounts.length ? `<tr class="border-t border-line text-discount font-bold" data-offers-total><td class="py-2.5" colspan="3">${SC.t('ui.details.offers_saving')}</td><td class="text-end whitespace-nowrap">${SC.moneyHtml(-reviewDiscounts.reduce((s, d) => s + d.amount, 0))}</td></tr>` : ''}
             </tbody>
           </table>
         </div>
