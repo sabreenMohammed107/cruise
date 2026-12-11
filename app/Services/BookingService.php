@@ -6,6 +6,7 @@ use App\Support\TestAccounts;
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\SailingStatus;
+use App\Exceptions\BookingsPausedException;
 use App\Mail\BookingConfirmed;
 use App\Mail\NewBookingForTeam;
 use App\Models\Booking;
@@ -15,6 +16,7 @@ use App\Models\PromoCode;
 use App\Models\Sailing;
 use App\Models\SailingCabinPrice;
 use App\Models\User;
+use App\Support\BookingPause;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
@@ -41,10 +43,19 @@ class BookingService
      * @param  list<array{price: SailingCabinPrice, guests: array{adult: int, child: int, infant: int}, travellers: array<string, array>}>  $cabins
      *         travellers of each cabin keyed "adult-1", "child-2", … within that cabin
      * @param  array{email: string, dial: string, phone: string}  $contact
+     *
+     * @throws BookingsPausedException while bookings are paused (Admin → Cruises, App\Support\BookingPause): every
+     *         caller (booking page, chat, anything added later) is refused here, whatever its route
      */
     public function confirm(array $cabins, array $contact, ?PromoCode $promo = null, ?User $user = null): Booking
     {
         $booking = DB::transaction(function () use ($cabins, $contact, $promo, $user) {
+            // Read again from the database (not the request's loaded settings): a pause saved since the request
+            // started still stops this booking
+            if (BookingPause::activeFresh()) {
+                throw new BookingsPausedException;
+            }
+
             // The sailing again, locked: closed, cancelled or archived since the request was validated → refused.
             // Locked first (before the cabin rows), so an admin closing it waits for this booking or wins outright.
             $sailing = $this->ensureBookable(array_map(fn ($c) => $c['price']->sailing_id, $cabins));

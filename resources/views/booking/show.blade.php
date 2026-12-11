@@ -8,6 +8,17 @@
 @section('content')
 
   <main class="flex-1">
+  @if ($paused)
+    {{-- Admin → Cruises → "Pause All Cruise Bookings" (App\Support\BookingPause): no form, no booking.js --}}
+    <section id="booking-paused" class="max-w-xl mx-auto px-4 py-20 text-center" role="status">
+      <span class="inline-grid place-items-center w-16 h-16 rounded-2xl bg-sun-50 text-sun-600"><i data-icon="alert" class="w-8 h-8"></i></span>
+      <h1 class="font-display font-bold text-2xl mt-5">{{ __('site.booking.paused_title') }}</h1>
+      <p class="text-muted mt-2">{{ __('site.booking.paused') }}</p>
+      <div class="mt-6 flex flex-wrap justify-center gap-3">
+        <a href="{{ route('cruises.index') }}" class="btn btn-primary">{{ __('site.booking.paused_browse') }}</a>
+      </div>
+    </section>
+  @else
     <!-- =========================================================
          STEPPER
          ========================================================= -->
@@ -121,6 +132,7 @@
         <div class="hidden lg:flex flex-col card pass overflow-hidden summary-card" style="--perf-bg:#F5F8FB" id="summary"></div>
       </aside>
     </div>
+  @endif
   </main>
 @endsection
 
@@ -146,8 +158,10 @@
 @endpush
 
 @push('scripts')
+  @unless ($paused)
   <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/l10n/ar.min.js"></script>
   @include('partials.phone-widget')
   <script src="@asset('assets/js/pages/booking.js')"></script>
+  @endunless
 @endpush

@@ -50,6 +50,9 @@ class ScDataPresenter
             // Port & departure taxes, USD per adult / child (Admin → Port taxes); left out when 0
             'portTax' => PricingService::portTaxPerGuest(),
             'whatsappNumber' => SiteSetting::whatsapp(), // Admin → Footer & contact
+            // Admin → Cruises → "Pause All Cruise Bookings": the cruise page shows the notice (booking.paused) in place
+            // of its Continue buttons; the server refuses bookings anyway (BookingPause)
+            'bookingPaused' => BookingPause::active(),
             'routes' => $this->routes(),
             'user' => $user ? ['name' => $user->name, 'isAdmin' => $user->isStaff(), 'isAgent' => $user->isAgent()] : null,
             'favorites' => $user ? $user->favorites()->pluck('slug')->all() : [],
@@ -104,6 +107,9 @@ class ScDataPresenter
             'currency' => config('cruise.currency'),
             'currencySymbol' => config('cruise.currency_symbol'),
             'whatsappNumber' => SiteSetting::whatsapp(), // Admin → Footer & contact
+            // Admin → Cruises → "Pause All Cruise Bookings": the cruise page shows the notice (booking.paused) in place
+            // of its Continue buttons; the server refuses bookings anyway (BookingPause)
+            'bookingPaused' => BookingPause::active(),
             'routes' => $this->routes(),
             'user' => $user ? ['name' => $user->name, 'isAdmin' => $user->isStaff(), 'isAgent' => $user->isAgent()] : null,
             'favorites' => [],

@@ -8,6 +8,7 @@ use App\Models\HomeSection;
 use App\Models\PromoCode;
 use App\Services\BookingService;
 use App\Services\FlashOfferService;
+use App\Support\BookingPause;
 use App\Support\ScDataPresenter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,6 +32,9 @@ class BookingController extends Controller
             'scData' => $presenter->make($request->user('web')),
             // "Important before you confirm" box: Admin → Cruise pages → Pre-boarding guide
             'notice' => HomeSection::forPage('guide')['booking_notice'],
+            // Admin → Cruises → "Pause All Cruise Bookings": the notice instead of the form (the guest's choices stay
+            // in their browser for when bookings open again)
+            'paused' => BookingPause::active(),
         ]);
     }
 

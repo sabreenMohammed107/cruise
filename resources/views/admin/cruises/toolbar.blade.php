@@ -3,6 +3,7 @@
      counted here and listed in the archive. --}}
 @use('App\Admin\CruiseFilters')
 @use('App\Models\Cruise')
+@include('admin.cruises.booking-pause')
 @include('admin.cruises.filters', ['years' => CruiseFilters::currentYears(), 'search' => true])
 @if ($finished = Cruise::finished()->count())
   <p class="mt-3 text-sm text-muted">

@@ -6,6 +6,13 @@
 document.addEventListener('sc:ready', () => {
   const D = window.SC_DATA, { $, $$ } = SC;
 
+  /* Admin → Cruises → "Pause All Cruise Bookings" (App\Support\BookingPause): cabins and prices still show, but the
+     summary's Continue button gives way to the notice and the phone bar's button is off. The server refuses anyway. */
+  const paused = !!D.bookingPaused;
+  const continueButton = (q) => paused
+    ? `<p class="${q ? 'mt-4 ' : ''}rounded-2xl border border-sun-400 bg-sun-50 p-3 text-sm font-semibold text-ink flex gap-2 items-start" role="status" data-booking-paused>${SC.icon('alert', 'w-5 h-5 shrink-0 text-sun-600')}<span>${SC.esc(SC.t('booking.paused'))}</span></p>`
+    : `<button class="btn btn-accent w-full ${q ? 'mt-4' : ''}" data-continue ${q ? '' : 'disabled'}>${SC.t('ui.details.continue_guests')}</button>`;
+
   /* ---------- Resolve cruise + sailing from URL (with safe fallbacks) ---------- */
   const qs = SC.params();
   const found = qs.get('sailing') && SC.findSailing(qs.get('sailing'));
@@ -384,7 +391,7 @@ document.addEventListener('sc:ready', () => {
       </div>
       <div class="sum-foot">
         ${q ? SC.ui.netTotal(q.total, { saving: SC.quoteSaving(q), agent: !!q.agent }) : ''}
-        <button class="btn btn-accent w-full ${q ? 'mt-4' : ''}" data-continue ${q ? '' : 'disabled'}>${SC.t('ui.details.continue_guests')}</button>
+        ${continueButton(q)}
         ${q ? `<button type="button" class="btn btn-ghost btn-sm w-full mt-1.5" data-room-add>${SC.icon('plus', 'w-4 h-4')} ${SC.t('ui.details.add_cabin')}</button>` : ''}
       </div>`;
     $('#m-total').textContent = q ? SC.money(q.total) : SC.t('ui.details.choose_cabin');
@@ -430,13 +437,14 @@ document.addEventListener('sc:ready', () => {
       </div>
       <div class="sum-foot">
         ${q ? SC.ui.netTotal(q.total, { saving: SC.quoteSaving(q), agent: !!q.agent }) : ''}
-        <button class="btn btn-accent w-full ${q ? 'mt-4' : ''}" data-continue ${q ? '' : 'disabled'}>${SC.t('ui.details.continue_guests')}</button>
+        ${continueButton(q)}
       </div>`;
     $('#m-total').textContent = q ? SC.money(q.total) : SC.t('ui.details.choose_cabin');
     $('#m-sub').textContent = `${SC.tc('ui.details.cabins_count', state.rooms.length)}${SC.lang() === 'ar' ? '، ' : ', '}${SC.guestText(allGuests())}`;
   };
 
   const proceed = () => {
+    if (paused) { SC.toast(SC.t('booking.paused'), 'error'); return; }
     const missing = missingRoom();
     if (missing >= 0) {
       if (missing !== state.active) editRoom(missing);
@@ -459,6 +467,8 @@ document.addEventListener('sc:ready', () => {
   };
   document.addEventListener('click', (e) => { if (e.target.closest('[data-continue]')) proceed(); });
   $('#m-continue').addEventListener('click', proceed);
+  // Phones: the bar's button stays tappable so the notice shows (toast), but looks off
+  if (paused) { $('#m-continue').setAttribute('aria-disabled', 'true'); $('#m-continue').classList.add('opacity-60'); }
 
   /* ---------- Sub-nav active state ---------- */
   const links = $$('#subnav a');
