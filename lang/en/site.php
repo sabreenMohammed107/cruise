@@ -144,6 +144,10 @@ return [
     // Booking steps (booking/show.blade.php, pages/booking.js, ConfirmBookingRequest, BookingController)
     'booking' => [
         'title' => 'Book your cruise | Safer Cruise',
+        // Admin → Cruises → "Pause All Cruise Bookings" (App\Support\BookingPause): booking page, cruise page, refusals
+        'paused' => 'All cruise bookings are temporarily paused while we update schedules and pricing. Please check back shortly.',
+        'paused_title' => 'Bookings are paused',
+        'paused_browse' => 'Browse cruises',
         'back_to_cabins' => 'Back to cabins',
         'steps' => 'Booking steps',
         'step_guests' => 'Guest details',

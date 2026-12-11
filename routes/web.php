@@ -16,6 +16,7 @@ use App\Http\Controllers\PageController;
 use App\Http\Controllers\PreBoardingGuideController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\TermsController;
+use App\Http\Middleware\BlockBookingsWhenPaused;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -53,8 +54,9 @@ Route::post('/agents', [AgentController::class, 'store'])->middleware('throttle:
 
 // Chat assistant (Claude + read-only tools, App\Services\Assistant): 10 messages a minute, 60 an hour per visitor
 Route::post('/assistant/message', [AssistantController::class, 'message'])->middleware('throttle:assistant')->name('assistant.message');
-// The chat's "Confirm booking" button (a booking prepared by the prepare_booking tool)
-Route::post('/assistant/booking', [AssistantController::class, 'book'])->middleware('throttle:10,1')->name('assistant.booking');
+// The chat's "Confirm booking" button (a booking prepared by the prepare_booking tool). Refused while bookings are
+// paused (Admin → Cruises, App\Support\BookingPause), like the booking page's
+Route::post('/assistant/booking', [AssistantController::class, 'book'])->middleware(['throttle:10,1', BlockBookingsWhenPaused::class])->name('assistant.booking');
 Route::post('/assistant/reset', [AssistantController::class, 'reset'])->middleware('throttle:10,1')->name('assistant.reset');
 // Reports the chat made for the signed-in user: Excel, print / PDF, save as template (owner only)
 Route::middleware(['auth:web', 'throttle:30,1'])->prefix('assistant/reports/{report}')->name('assistant.reports.')->where(['report' => '[0-9]+'])->group(function () {
@@ -68,7 +70,8 @@ Route::get('/booking', [BookingController::class, 'show'])->name('booking.show')
 Route::post('/booking/promo', [BookingController::class, 'promo'])->middleware('throttle:20,1')->name('booking.promo');
 // Step 48: "Claim" in the flash offer pop-up keeps the code in the session for the booking pages
 Route::post('/flash-offer/claim', [BookingController::class, 'claimFlash'])->middleware('throttle:20,1')->name('flash.claim');
-Route::post('/booking/confirm', [BookingController::class, 'confirm'])->middleware('throttle:10,1')->name('booking.confirm');
+// Refused while bookings are paused (Admin → Cruises, App\Support\BookingPause); BookingService::confirm() checks again
+Route::post('/booking/confirm', [BookingController::class, 'confirm'])->middleware(['throttle:10,1', BlockBookingsWhenPaused::class])->name('booking.confirm');
 Route::get('/booking/{booking:reference}/confirmation', [BookingController::class, 'confirmation'])->name('booking.confirmation');
 
 /*

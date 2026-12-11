@@ -70,6 +70,8 @@
     </aside>
 
     <main class="min-w-0">
+      {{-- Bookings paused (Admin → Cruises, App\Support\BookingPause): on every page until someone resumes them --}}
+      @include('admin.partials.booking-pause-banner')
       @include('admin.partials.flash')
       @yield('content')
     </main>

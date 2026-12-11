@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AgentRequestController;
 use App\Http\Controllers\Admin\AssistantConversationController;
 use App\Http\Controllers\Admin\AssistantTicketsController;
 use App\Http\Controllers\Admin\BookingController;
+use App\Http\Controllers\Admin\BookingPauseController;
 use App\Http\Controllers\Admin\ContactController;
 use App\Http\Controllers\Admin\CruiseArchiveController;
 use App\Http\Controllers\Admin\CurrencySettingController;
@@ -64,6 +65,9 @@ Route::middleware('can:manage-content')->group(function () {
     Route::put('bookings/{booking:reference}/discount', [BookingController::class, 'applyDiscount'])->name('bookings.discount.apply')->middleware('can:discount-bookings');
     Route::delete('bookings/{booking:reference}/discount', [BookingController::class, 'removeDiscount'])->name('bookings.discount.remove')->middleware('can:discount-bookings');
     Route::patch('bookings/{booking:reference}/seller', [BookingController::class, 'assignSeller'])->name('bookings.seller')->middleware('can:assign-bookings');
+
+    // "Pause All Cruise Bookings (B2C & B2B Price Update Mode)": the switch on the cruises list (App\Support\BookingPause)
+    Route::put('booking-pause', [BookingPauseController::class, 'update'])->name('booking-pause.update');
 
     // Sailings already back (return date before today), a year at a time; the cruises list keeps the rest
     Route::get('cruises/archive', CruiseArchiveController::class)->name('cruises.archive');

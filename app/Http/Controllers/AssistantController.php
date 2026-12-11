@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\BookingsPausedException;
 use App\Models\AssistantConversation;
 use App\Services\Assistant\AgentLoop;
 use App\Services\Assistant\Assistant;
@@ -10,10 +11,11 @@ use App\Services\Assistant\ImageInput;
 use App\Services\Assistant\Tickets;
 use App\Services\BookingService;
 use App\Services\CurrencyService;
-use Illuminate\Validation\ValidationException;
+use App\Support\BookingPause;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -97,6 +99,12 @@ class AssistantController extends Controller
                 promo: $checked->promo,
                 user: $user,
             );
+        } catch (BookingsPausedException) {
+            // Paused between the route's check and the booking (BookingService::confirm() checks again)
+            $reply = BookingPause::message();
+            $this->note($conversation, 'The visitor pressed "Confirm booking" but bookings are paused while prices are updated: nothing was booked.', $reply);
+
+            return response()->json(['reply' => $reply, 'error' => true, 'reason' => 'booking_paused', 'chat' => self::chatId($request)], BookingsPausedException::STATUS);
         } catch (ValidationException $e) {
             $reply = __('assistant.booking.failed', ['error' => $e->validator->errors()->first()]);
             $this->note($conversation, 'The visitor pressed "Confirm booking" but the booking was refused: '.$e->validator->errors()->first(), $reply);

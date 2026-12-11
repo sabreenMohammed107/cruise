@@ -9,6 +9,7 @@ use App\Services\AgentPricing;
 use App\Services\Assistant\BookingDraft;
 use App\Services\OfferService;
 use App\Services\PricingService;
+use App\Support\BookingPause;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -81,6 +82,15 @@ class PrepareBooking extends Tool
     {
         if (! $this->conversation) {
             return ['error' => 'Booking is not available in this chat.'];
+        }
+        // Admin → Cruises → "Pause All Cruise Bookings" (App\Support\BookingPause): nothing can be booked right now
+        if (BookingPause::active()) {
+            return [
+                'error' => 'Bookings are paused right now for every visitor and agent while the team updates schedules and '
+                    .'prices. Nothing can be booked or prepared: tell the visitor this notice in their language and that they '
+                    .'can still browse cruises and prices. Only try again if the visitor asks to.',
+                'notice' => BookingPause::messages(),
+            ];
         }
 
         $sailing = Sailing::with('cruise', 'cabinPrices.cabinCategory')->where('code', (string) $this->str($input, 'sailing_code'))->first();
