@@ -36,6 +36,16 @@ document.addEventListener('sc:ready', () => {
     $('#load-demo').addEventListener('click', () => { SC.booking.set(demoBooking()); location.hash = 'guests'; location.reload(); });
     return;
   }
+  /* Bookings paused for this cruise (Admin → Cruises; the server refuses anyway): the notice instead of the form. The
+     session is kept, so the guest can carry on once it opens again. */
+  if (SC.findSailing(b.sailingId).cruise.bookingPaused) {
+    $('#cruise-paused').classList.remove('hidden');
+    $('#stepper').classList.add('invisible');
+    const back = SC.detailsUrl({ cruiseId: b.cruiseId, sailingId: b.sailingId });
+    $('#back-to-details').href = back;
+    $('[data-cruise-paused-back]').href = back;
+    return;
+  }
   // Laravel: the session booking is cleared once the server confirms it, so it can't be confirmed twice.
   $('#flow').classList.remove('hidden');
 

@@ -44,8 +44,9 @@ class BookingService
      *         travellers of each cabin keyed "adult-1", "child-2", … within that cabin
      * @param  array{email: string, dial: string, phone: string}  $contact
      *
-     * @throws BookingsPausedException while bookings are paused (Admin → Cruises, App\Support\BookingPause): every
-     *         caller (booking page, chat, anything added later) is refused here, whatever its route
+     * @throws BookingsPausedException while bookings are paused (Admin → Cruises, App\Support\BookingPause), for the
+     *         whole site or for this sailing's cruise: every caller (booking page, chat, anything added later) is
+     *         refused here, whatever its route
      */
     public function confirm(array $cabins, array $contact, ?PromoCode $promo = null, ?User $user = null): Booking
     {
@@ -59,6 +60,10 @@ class BookingService
             // The sailing again, locked: closed, cancelled or archived since the request was validated → refused.
             // Locked first (before the cabin rows), so an admin closing it waits for this booking or wins outright.
             $sailing = $this->ensureBookable(array_map(fn ($c) => $c['price']->sailing_id, $cabins));
+            // This cruise paused on its own (Admin → Cruises; Cruise::isBookingAvailable()), read with the sailing above
+            if ($sailing->cruise->is_booking_paused) {
+                throw new BookingsPausedException(BookingPause::SCOPE_CRUISE);
+            }
 
             // Offers read again and locked (one may have ended or been used up since the page was shown)
             $offers = $this->offers->forSailing($sailing, $user, lock: true);

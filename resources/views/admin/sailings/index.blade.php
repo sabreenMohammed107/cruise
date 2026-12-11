@@ -17,6 +17,14 @@
     <a href="{{ route('admin.cruises.sailings.create', $cruise) }}" class="btn btn-primary btn-sm"><i data-icon="plus" class="w-4 h-4"></i> New sailing</a>
   </div>
 
+  {{-- Bookings paused for this cruise (Admin → Cruises, the "Bookings" column): the same button here, where prices change --}}
+  <div class="card p-4 mt-5 flex flex-wrap items-center justify-between gap-3 {{ $cruise->is_booking_paused ? 'border-2 !border-[#B45F04]/50 bg-sun-50' : '' }}">
+    <div class="text-sm flex flex-wrap items-center gap-3">
+      <span class="font-semibold">{{ __('admin_booking_pause.cruise_field') }}</span>
+      @include('admin.cruises.booking-cell', ['record' => $cruise, 'value' => $cruise->is_booking_paused])
+    </div>
+  </div>
+
   <div class="card mt-6 overflow-x-auto">
     <table class="w-full text-sm">
       <thead class="bg-ocean-50 text-ocean-800">

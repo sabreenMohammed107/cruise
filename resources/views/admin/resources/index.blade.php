@@ -37,7 +37,9 @@
             @foreach ($resource::indexFields() as $field)
               @php($value = $record->getAttribute($field->name))
               <td class="p-3 {{ $loop->first ? 'font-bold' : '' }}">
-                @if ($field->inline && ! $field->inlineFor($record))
+                @if ($field->cell)
+                  @include($field->cell, ['record' => $record, 'field' => $field, 'value' => $value])
+                @elseif ($field->inline && ! $field->inlineFor($record))
                   {{-- Not used for this row (e.g. a port of call has no order) --}}
                   <span class="text-muted" title="Not used for this {{ strtolower($resource::$singular) }}">—</span>
                 @elseif ($field->inline && $resource::editable())

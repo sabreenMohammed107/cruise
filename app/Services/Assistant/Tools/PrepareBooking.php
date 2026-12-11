@@ -97,6 +97,15 @@ class PrepareBooking extends Tool
         if (! $sailing || ! $sailing->isBookable()) {
             return ['error' => 'This sailing cannot be booked (unknown code, closed or already departed).'];
         }
+        // This cruise paused on its own (Admin → Cruises; Cruise::isBookingAvailable()); other cruises can be booked
+        if ($sailing->cruise->is_booking_paused) {
+            return [
+                'error' => 'Bookings for this cruise are paused right now while the team updates its prices and availability. '
+                    .'Nothing can be booked on any of its dates: tell the visitor this notice in their language. They can '
+                    .'still see its details and prices, or book another cruise.',
+                'notice' => BookingPause::messages(BookingPause::SCOPE_CRUISE),
+            ];
+        }
 
         $cabins = [];
         $problems = [];

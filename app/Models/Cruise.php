@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasArabicCopy;
+use App\Support\BookingPause;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,7 +20,7 @@ class Cruise extends Model
 
     protected $fillable = [
         'ship_id', 'slug', 'name', 'name_ar', 'nights', 'departure_port', 'arrival_port', 'route', 'tags',
-        'rating', 'reviews_count', 'popularity', 'image', 'gallery', 'summary', 'is_active',
+        'rating', 'reviews_count', 'popularity', 'image', 'gallery', 'summary', 'is_active', 'is_booking_paused',
     ];
 
     protected function casts(): array
@@ -29,6 +30,7 @@ class Cruise extends Model
             'tags' => 'array',
             'gallery' => 'array',
             'is_active' => 'boolean',
+            'is_booking_paused' => 'boolean',
             'rating' => 'decimal:1',
         ];
     }
@@ -79,6 +81,16 @@ class Cruise extends Model
     public function favoritedBy(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'favorites')->withTimestamps();
+    }
+
+    /**
+     * Can this cruise be booked right now? No when bookings are paused for the whole site (App\Support\BookingPause),
+     * paused for this cruise (Admin → Cruises: is_booking_paused), or the cruise is hidden or deleted. Each sailing
+     * also has its own status and dates (Sailing::isBookable()). A paused cruise stays on the website for browsing.
+     */
+    public function isBookingAvailable(): bool
+    {
+        return ! BookingPause::active() && ! $this->is_booking_paused && $this->is_active && ! $this->trashed();
     }
 
     public function scopeActive(Builder $query): void

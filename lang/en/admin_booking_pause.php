@@ -22,4 +22,17 @@ return [
     'banner_since' => 'Paused since :time',
     'banner_by' => 'by :name',
     'resume' => 'Resume bookings',
+
+    // One cruise (cruises.is_booking_paused): the cruises list's column and button, and the cruise form
+    'cruise_column' => 'Bookings',
+    'cruise_field' => 'Pause Bookings for this Cruise',
+    'cruise_help' => 'The cruise stays on the website (details, itinerary and prices), but none of its dates can be booked '
+        .'by guests, customers, travel agents or the website chat. Other cruises are not affected.',
+    'cruise_badge_paused' => 'Bookings Paused',
+    'cruise_badge_open' => 'Open',
+    'cruise_pause' => 'Pause',
+    'cruise_resume' => 'Resume',
+    'cruise_saved_on' => 'Bookings paused for “:cruise”. The cruise is still on the website; resume when its prices are updated.',
+    'cruise_saved_off' => 'Bookings are open again for “:cruise”.',
+    'cruise_all_paused' => 'All bookings are paused (whole site)',
 ];

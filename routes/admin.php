@@ -68,6 +68,8 @@ Route::middleware('can:manage-content')->group(function () {
 
     // "Pause All Cruise Bookings (B2C & B2B Price Update Mode)": the switch on the cruises list (App\Support\BookingPause)
     Route::put('booking-pause', [BookingPauseController::class, 'update'])->name('booking-pause.update');
+    // One cruise: the "Bookings" column's Pause / Resume button (Cruise::isBookingAvailable())
+    Route::patch('cruises/{cruise}/booking-pause', [BookingPauseController::class, 'cruise'])->name('cruises.booking-pause');
 
     // Sailings already back (return date before today), a year at a time; the cruises list keeps the rest
     Route::get('cruises/archive', CruiseArchiveController::class)->name('cruises.archive');

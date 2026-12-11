@@ -117,6 +117,8 @@ trait DescribesCruises
             'nights' => (int) $cruise->nights,
             'route' => $this->routeOf($cruise),
             'url' => route('cruises.show', $cruise),
+            // Admin → Cruises: bookings paused for this cruise (it can still be shown, not booked)
+            ...($cruise->is_booking_paused ? ['bookings_paused' => 'Bookings for this cruise are paused for now: it cannot be booked until the team opens it again.'] : []),
         ];
     }
 }

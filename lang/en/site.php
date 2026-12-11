@@ -148,6 +148,10 @@ return [
         'paused' => 'All cruise bookings are temporarily paused while we update schedules and pricing. Please check back shortly.',
         'paused_title' => 'Bookings are paused',
         'paused_browse' => 'Browse cruises',
+        // One cruise paused (Admin → Cruises; Cruise::isBookingAvailable())
+        'cruise_paused' => 'Bookings for this cruise are temporarily paused while we update pricing and availability.',
+        'cruise_paused_title' => 'Bookings for this cruise are paused',
+        'cruise_paused_back' => 'Back to the cruise',
         'back_to_cabins' => 'Back to cabins',
         'steps' => 'Booking steps',
         'step_guests' => 'Guest details',

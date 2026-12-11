@@ -6,12 +6,6 @@
 document.addEventListener('sc:ready', () => {
   const D = window.SC_DATA, { $, $$ } = SC;
 
-  /* Admin → Cruises → "Pause All Cruise Bookings" (App\Support\BookingPause): cabins and prices still show, but the
-     summary's Continue button gives way to the notice and the phone bar's button is off. The server refuses anyway. */
-  const paused = !!D.bookingPaused;
-  const continueButton = (q) => paused
-    ? `<p class="${q ? 'mt-4 ' : ''}rounded-2xl border border-sun-400 bg-sun-50 p-3 text-sm font-semibold text-ink flex gap-2 items-start" role="status" data-booking-paused>${SC.icon('alert', 'w-5 h-5 shrink-0 text-sun-600')}<span>${SC.esc(SC.t('booking.paused'))}</span></p>`
-    : `<button class="btn btn-accent w-full ${q ? 'mt-4' : ''}" data-continue ${q ? '' : 'disabled'}>${SC.t('ui.details.continue_guests')}</button>`;
 
   /* ---------- Resolve cruise + sailing from URL (with safe fallbacks) ---------- */
   const qs = SC.params();
@@ -20,6 +14,15 @@ document.addEventListener('sc:ready', () => {
   const cruise = (found && found.cruise) || SC.getCruise(qs.get('cruise') || (D.page && D.page.cruise)) || D.cruises[0];
   const upcoming = cruise.sailings.filter((s) => SC.daysUntil(s.departure) > 0);
   let sailing = (found && found.sailing) || upcoming[0] || cruise.sailings[0];
+
+  /* Bookings paused (App\Support\BookingPause): for the whole site (Admin → Cruises → "Pause All Cruise Bookings") or
+     for this cruise (its Pause button there). Dates, cabins and prices still show, but the summary's Continue button
+     gives way to the notice and the phone bar's button only shows it. The server refuses anyway. */
+  const pausedNotice = D.bookingPaused ? SC.t('booking.paused') : cruise.bookingPaused ? SC.t('booking.cruise_paused') : '';
+  const paused = !!pausedNotice;
+  const continueButton = (q) => paused
+    ? `<p class="${q ? 'mt-4 ' : ''}rounded-2xl border border-sun-400 bg-sun-50 p-3 text-sm font-semibold text-ink flex gap-2 items-start" role="status" data-booking-paused>${SC.icon('alert', 'w-5 h-5 shrink-0 text-sun-600')}<span>${SC.esc(pausedNotice)}</span></p>`
+    : `<button class="btn btn-accent w-full ${q ? 'mt-4' : ''}" data-continue ${q ? '' : 'disabled'}>${SC.t('ui.details.continue_guests')}</button>`;
 
   // Restore previous choices if the guest comes back to the same sailing
   const saved = SC.booking.get();
@@ -444,7 +447,7 @@ document.addEventListener('sc:ready', () => {
   };
 
   const proceed = () => {
-    if (paused) { SC.toast(SC.t('booking.paused'), 'error'); return; }
+    if (paused) { SC.toast(pausedNotice, 'error'); return; }
     const missing = missingRoom();
     if (missing >= 0) {
       if (missing !== state.active) editRoom(missing);

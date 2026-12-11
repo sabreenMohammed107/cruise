@@ -99,12 +99,13 @@ class AssistantController extends Controller
                 promo: $checked->promo,
                 user: $user,
             );
-        } catch (BookingsPausedException) {
-            // Paused between the route's check and the booking (BookingService::confirm() checks again)
-            $reply = BookingPause::message();
-            $this->note($conversation, 'The visitor pressed "Confirm booking" but bookings are paused while prices are updated: nothing was booked.', $reply);
+        } catch (BookingsPausedException $e) {
+            // Bookings paused for the whole site (since the route's check) or for this cruise (BookingService::confirm())
+            $reply = $e->notice();
+            $what = $e->scope === BookingPause::SCOPE_CRUISE ? 'bookings for this cruise are paused' : 'bookings are paused';
+            $this->note($conversation, "The visitor pressed \"Confirm booking\" but {$what} while prices are updated: nothing was booked.", $reply);
 
-            return response()->json(['reply' => $reply, 'error' => true, 'reason' => 'booking_paused', 'chat' => self::chatId($request)], BookingsPausedException::STATUS);
+            return response()->json(['reply' => $reply, 'error' => true, 'reason' => $e->reason(), 'chat' => self::chatId($request)], BookingsPausedException::STATUS);
         } catch (ValidationException $e) {
             $reply = __('assistant.booking.failed', ['error' => $e->validator->errors()->first()]);
             $this->note($conversation, 'The visitor pressed "Confirm booking" but the booking was refused: '.$e->validator->errors()->first(), $reply);
