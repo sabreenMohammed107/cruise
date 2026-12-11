@@ -391,6 +391,9 @@ class ScDataPresenter
                 // English port names (the keys core.js filters on); SC.port() shows them in Arabic via portNames
                 'route' => $cruise->routeNames(),
                 'tags' => $cruise->tags ?? [],
+                // Admin → Cruises: bookings paused for this cruise (cards, cruise page and booking page say so; the
+                // server refuses anyway). Saving the cruise drops this cached list (AppServiceProvider)
+                'bookingPaused' => (bool) $cruise->is_booking_paused,
                 'rating' => (float) $cruise->rating,
                 'reviews' => $cruise->reviews_count,
                 'popularity' => $cruise->popularity,

@@ -66,6 +66,9 @@ final class Field
     /** @var (Closure(Model): bool)|null Rows that get the inline box (see inline()); null: every row. */
     public ?Closure $inlineWhen = null;
 
+    /** Blade partial drawing this field's index cell (gets $record, $field, $value), e.g. a badge with a button. */
+    public ?string $cell = null;
+
     private function __construct(public string $name, public string $label, public string $type) {}
 
     public static function text(string $name, string $label): self
@@ -237,6 +240,14 @@ final class Field
     public function inlineFor(Model $record): bool
     {
         return $this->inline && (! $this->inlineWhen || ($this->inlineWhen)($record));
+    }
+
+    /** Index cell drawn by this Blade partial instead of the plain value (see $cell). */
+    public function cell(string $view): self
+    {
+        $this->cell = $view;
+
+        return $this;
     }
 
     public function wide(): self

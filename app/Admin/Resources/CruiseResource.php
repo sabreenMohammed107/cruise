@@ -79,6 +79,8 @@ class CruiseResource extends Resource
             Field::select('departure_port', 'Departure port', $homePorts)->rules(['required', Rule::in(array_keys($homePorts))])->index()
                 ->help('Missing a port? Set its type to "Departure & arrival port" in Cruises → Route ports.'),
             Field::date('next_sailing', 'Next sailing')->indexOnly(),
+            // Bookings paused for this cruise: badge and a one-click Pause / Resume (Admin\BookingPauseController::cruise)
+            Field::checkbox('is_booking_paused', __('admin_booking_pause.cruise_column'))->indexOnly()->cell('admin.cruises.booking-cell'),
             Field::select('arrival_port', 'Arrival port', $homePorts)->rules(['required', Rule::in(array_keys($homePorts))]),
             // The route (ordered stops from Route ports) is edited under the fields: admin.cruises.route
             Field::checkboxes('tags', 'Highlights', Options::highlights())
@@ -90,6 +92,9 @@ class CruiseResource extends Resource
             Field::images('gallery', 'Gallery'),
             Field::textarea('summary', 'Summary')->arabic()->rules(['nullable', 'string', 'max:2000']),
             Field::checkbox('is_active', 'Show on the website')->default(true)->index(),
+            // The cruise stays on the website; none of its sailings can be booked (Cruise::isBookingAvailable())
+            Field::checkbox('is_booking_paused', __('admin_booking_pause.cruise_field'))->default(false)
+                ->help(__('admin_booking_pause.cruise_help')),
         ];
     }
 

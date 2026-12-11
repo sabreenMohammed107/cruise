@@ -32,6 +32,8 @@ return [
     'list_or' => ' or ',
 
     'card' => [
+        // Admin → Cruises: bookings paused for this cruise (the card still links to its page)
+        'bookings_paused' => 'Bookings paused',
         'departs' => 'Departs',
         'returns' => 'Returns',
         'length' => 'Length',

@@ -871,7 +871,9 @@
   /* Laravel (step 22): highlights come from Admin → Cruises → Highlights (SC_DATA.highlights); a cruise's tags are
      their keys. Card photos show the ones marked "on cards", the cruise page the ones marked "on the cruise page". */
   SC.highlights = (tags, where) => (D.highlights || []).filter((h) => h[where] && (tags || []).includes(h.key));
-  SC.ui.tags = (v) => SC.ui.offerTag(v.offers) + SC.highlights(v.tags, 'onCards').map((h) => `<span class="tag tag-white">${SC.esc(h.label)}</span>`).join('');
+  // Admin → Cruises: bookings paused for this cruise, first (it can still be opened, not booked)
+  SC.ui.tags = (v) => (v.cruise && v.cruise.bookingPaused ? `<span class="tag tag-sun" data-cruise-paused>${SC.esc(SC.t('ui.card.bookings_paused'))}</span>` : '')
+    + SC.ui.offerTag(v.offers) + SC.highlights(v.tags, 'onCards').map((h) => `<span class="tag tag-white">${SC.esc(h.label)}</span>`).join('');
   /* Laravel (step 26): the sailing's leading offer (a fare offer first, the most specific, then the newest) with its
      last day, e.g. "Summer deal · until 30 Nov". Empty without offers. */
   SC.ui.offerTag = (offers, cls = '') => {
@@ -1085,7 +1087,9 @@
         ${dateCol(SC.t('ui.card.length'), SC.tc('nights', v.nights))}
       </dl>`;
     // No priced cabin at all → fromPrice is Infinity: never "$∞"
-    const soldOutTag = v.allSoldOut ? `<p class="text-xs font-bold text-rose-600 mt-0.5">${SC.t('ui.details.sold_out')}</p>` : '';
+    const soldOutTag = v.allSoldOut ? `<p class="text-xs font-bold text-rose-600 mt-0.5">${SC.t('ui.details.sold_out')}</p>`
+      // Bookings paused for this cruise (Admin → Cruises): the price stays, with the note under it
+      : v.cruise && v.cruise.bookingPaused ? `<p class="text-xs font-bold text-sun-600 mt-0.5">${SC.t('ui.card.bookings_paused')}</p>` : '';
     // An offer lowers the price: the price before it, struck through
     const before = !v.allSoldOut && Number.isFinite(v.fromBefore) && v.fromBefore - v.fromPrice >= 0.5
       ? `<p class="text-xs font-semibold text-muted line-through tabular whitespace-nowrap" data-price-before>${SC.moneyHtml(v.fromBefore)}</p>` : '';

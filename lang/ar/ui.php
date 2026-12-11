@@ -30,6 +30,7 @@ return [
     'list_or' => ' أو ',
 
     'card' => [
+        'bookings_paused' => 'الحجز متوقف',
         'departs' => 'المغادرة',
         'returns' => 'العودة',
         'length' => 'المدة',

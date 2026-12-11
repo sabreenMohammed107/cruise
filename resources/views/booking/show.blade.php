@@ -44,6 +44,17 @@
       </div>
     </section>
 
+    {{-- The cruise in the booking session is paused on its own (Admin → Cruises; booking.js shows this, not the form) --}}
+    <section id="cruise-paused" class="hidden max-w-xl mx-auto px-4 py-20 text-center" role="status">
+      <span class="inline-grid place-items-center w-16 h-16 rounded-2xl bg-sun-50 text-sun-600"><i data-icon="alert" class="w-8 h-8"></i></span>
+      <h1 class="font-display font-bold text-2xl mt-5">{{ __('site.booking.cruise_paused_title') }}</h1>
+      <p class="text-muted mt-2">{{ __('site.booking.cruise_paused') }}</p>
+      <div class="mt-6 flex flex-wrap justify-center gap-3">
+        <a href="{{ route('cruises.index') }}" class="btn btn-outline" data-cruise-paused-back>{{ __('site.booking.cruise_paused_back') }}</a>
+        <a href="{{ route('cruises.index') }}" class="btn btn-primary">{{ __('site.booking.paused_browse') }}</a>
+      </div>
+    </section>
+
     <div id="flow" class="hidden max-w-site mx-auto px-4 sm:px-6 pt-8 pb-24 lg:pb-8 grid lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px] gap-6 xl:gap-8 items-start">
       <div class="min-w-0">
 
