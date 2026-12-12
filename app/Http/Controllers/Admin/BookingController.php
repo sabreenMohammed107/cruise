@@ -120,6 +120,8 @@ class BookingController extends Controller
         return view('admin.bookings.show', [
             'booking' => $booking,
             'policy' => $this->cancellationRule($booking),
+            // What the cruise comes with (Admin → Cruises → Packages), so the team knows what the guest gets
+            'packages' => $booking->sailing?->cruise?->packages() ?? collect(),
             // Cancelled: whether it can be restored, for the people who may (restore())
             'restore' => $booking->status === BookingStatus::Cancelled && Gate::allows('cancel-bookings')
                 ? $bookings->restoreProblems($booking)

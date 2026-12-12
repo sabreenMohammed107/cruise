@@ -61,6 +61,8 @@ return [
     'duration' => 'المدة',
     'route' => 'خط السير',
     'cabins_title' => 'الكبائن والضيوف',
+    // What the cruise comes with (Admin → Cruises → Packages)
+    'packages_title' => 'الباقات المشمولة مع رحلتك',
     'cabin_n' => 'الكابينة :n',
     'travellers' => 'المسافرون',
     'primary' => 'الضيف الرئيسي',

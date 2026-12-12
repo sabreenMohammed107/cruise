@@ -352,6 +352,9 @@ return [
         'traveller_name' => 'Name',
         'traveller_type' => 'Guest',
         'traveller_nationality' => 'Nationality',
+        // What the cruise comes with (Admin → Cruises → Packages)
+        'packages_title' => 'Packages included with your cruise',
+        'package_includes' => "What's included",
         'view_in_account' => 'View in my bookings',
         'home' => 'Back to home',
     ],

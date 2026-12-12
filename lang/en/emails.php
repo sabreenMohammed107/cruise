@@ -63,6 +63,8 @@ return [
     'duration' => 'Duration',
     'route' => 'Route',
     'cabins_title' => 'Cabins and guests',
+    // What the cruise comes with (Admin → Cruises → Packages)
+    'packages_title' => 'Packages included with your cruise',
     'cabin_n' => 'Cabin :n',
     'travellers' => 'Travellers',
     'primary' => 'Primary guest',

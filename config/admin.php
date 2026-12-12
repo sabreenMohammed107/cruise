@@ -25,6 +25,7 @@ return [
             Resources\CruiseResource::class,
             Resources\PortResource::class,
             Resources\HighlightResource::class,
+            Resources\CruisePackageResource::class,
             Resources\CabinCategoryResource::class,
             Resources\DestinationResource::class,
         ],

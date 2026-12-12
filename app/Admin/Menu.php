@@ -54,6 +54,7 @@ final class Menu
                 self::link('Archive', null, 'admin.cruises.archive', ['admin.cruises.archive']),
                 self::resource(Resources\PortResource::class),
                 self::resource(Resources\HighlightResource::class),
+                self::resource(Resources\CruisePackageResource::class),
                 self::resource(Resources\CabinCategoryResource::class),
                 self::resource(Resources\DestinationResource::class),
             ]),

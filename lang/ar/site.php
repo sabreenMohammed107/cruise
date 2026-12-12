@@ -336,6 +336,9 @@ return [
         'traveller_name' => 'الاسم',
         'traveller_type' => 'الفئة',
         'traveller_nationality' => 'الجنسية',
+        // What the cruise comes with (Admin → Cruises → Packages)
+        'packages_title' => 'الباقات المشمولة مع رحلتك',
+        'package_includes' => 'تشمل',
         'view_in_account' => 'عرض في حجوزاتي',
         'home' => 'العودة إلى الرئيسية',
     ],
