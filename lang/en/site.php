@@ -333,7 +333,7 @@ return [
         'title' => 'Booking voucher | Safer Cruise',
         'booked' => 'Your cruise is booked',
         'cancelled_title' => 'This booking was cancelled',
-        'sent' => "We've sent your booking details to :email and :phone. Our team will contact you within :hours hours to arrange payment.",
+        'sent' => 'We have sent your booking details to your email :email and mobile number :phone. Our team will contact you within :hours hours to arrange payment.',
         'reference' => 'Booking reference',
         // Confirmed only once paid in full (bookings.payment_status = paid); until then it waits for payment
         'confirmed' => 'Confirmed',

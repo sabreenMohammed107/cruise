@@ -42,9 +42,11 @@
         <span class="inline-grid place-items-center w-16 h-16 rounded-full bg-[#E3F5EE] text-[#12805C]"><i data-icon="check" class="w-8 h-8"></i></span>
         <h1 class="font-display font-bold text-3xl sm:text-4xl mt-5">{{ $cancelled ? __('site.confirmation.cancelled_title') : __('site.confirmation.booked') }}</h1>
         @unless ($cancelled)
-          <p class="text-muted mt-3 max-w-[52ch] mx-auto">{!! __('site.confirmation.sent', [
-              'email' => '<b class="text-ink" dir="ltr">'.e($booking->contact_email).'</b>',
-              'phone' => '<b class="text-ink" dir="ltr">'.e($booking->contact_dial.' '.$booking->contact_phone).'</b>',
+          {{-- Email and phone are LTR islands (dir="ltr") kept whole (inline-block), so in Arabic the "+" stays
+               with the digits and the number never breaks across lines. text-ink is the theme's dark text colour. --}}
+          <p class="text-muted mt-3 max-w-xl mx-auto leading-relaxed">{!! __('site.confirmation.sent', [
+              'email' => '<span dir="ltr" class="inline-block max-w-full break-all font-semibold text-ink">'.e($booking->contact_email).'</span>',
+              'phone' => '<span dir="ltr" class="inline-block font-semibold text-ink">'.e(trim($booking->contact_dial).preg_replace('/\s+/', '', (string) $booking->contact_phone)).'</span>',
               'hours' => (int) config('cruise.payment_contact_hours'),
           ]) !!}</p>
         @endunless
