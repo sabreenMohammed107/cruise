@@ -74,6 +74,28 @@
 
   @include('mail.partials.booking-details', ['d' => $d])
 
+  {{-- The packages of the sailing (Admin → Cruises → Packages): "You can also enjoy the …", not in the price --}}
+  @php($packages = $booking->sailing?->packages() ?? collect())
+  @if ($packages->isNotEmpty())
+    <div style="height:18px;line-height:18px;">&nbsp;</div>
+    @foreach ($packages as $package)
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E3EAF1;border-radius:12px;margin-bottom:12px;">
+        <tr>
+          <td style="padding:14px 16px;text-align:{{ $rtl ? 'right' : 'left' }};">
+            <div style="font-weight:700;font-size:16px;color:#124A80;">{{ __('emails.package_offer', ['name' => $package->tr('name')]) }}</div>
+            @if ($package->filledBi('description'))<div style="margin-top:4px;font-size:13px;color:#5B6B7C;">{{ $package->bi('description') }}</div>@endif
+            <ul style="margin:10px 0 0;padding-{{ $rtl ? 'right' : 'left' }}:18px;font-size:14px;color:#1B2A3A;">
+              @foreach ($package->itemsText() as $item)
+                <li style="margin:0 0 4px;">{{ $item }}</li>
+              @endforeach
+            </ul>
+            @if ($package->filledBi('note'))<div style="margin-top:8px;font-size:13px;font-weight:700;">{{ $package->bi('note') }}</div>@endif
+          </td>
+        </tr>
+      </table>
+    @endforeach
+  @endif
+
   <table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px auto 8px;">
     <tr>
       <td style="background:#F7941D;border-radius:999px;">

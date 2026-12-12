@@ -118,6 +118,27 @@
             @endforeach
           </div>
         @endif
+        {{-- The packages of this sailing (Admin → Cruises → Packages): "You can also enjoy the …", not in the price --}}
+        @if (! $cancelled && $packages->isNotEmpty())
+          <div class="perf-x"></div>
+          <div class="p-6 sm:p-7 voucher-packages" id="voucher-packages">
+            <div class="grid gap-4">
+              @foreach ($packages as $package)
+                <section class="rounded-2xl border border-line p-4 sm:p-5" data-package="{{ $package->id }}">
+                  <h3 class="font-display font-semibold text-lg">{{ __('site.confirmation.package_offer', ['name' => $package->tr('name')]) }}</h3>
+                  @if ($package->filledBi('description'))<p class="text-sm text-muted mt-1 leading-relaxed">{{ $package->bi('description') }}</p>@endif
+                  <p class="text-xs font-semibold text-muted mt-3 mb-2">{{ __('site.confirmation.package_includes') }}</p>
+                  <ul class="grid gap-2 text-sm">
+                    @foreach ($package->itemsText() as $item)
+                      <li class="flex gap-2"><i data-icon="check" class="w-4 h-4 mt-0.5 shrink-0 text-lagoon-600"></i><span>{{ $item }}</span></li>
+                    @endforeach
+                  </ul>
+                  @if ($package->filledBi('note'))<p class="mt-3 pt-3 border-t border-line text-sm font-bold">{{ $package->bi('note') }}</p>@endif
+                </section>
+              @endforeach
+            </div>
+          </div>
+        @endif
         <div class="perf-x"></div>
         <div class="p-6 sm:p-7" data-print-split="travellers">
           <h3 class="font-bold mb-3">{{ __('site.booking.travellers') }}</h3>

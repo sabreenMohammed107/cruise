@@ -63,6 +63,8 @@ return [
     'duration' => 'Duration',
     'route' => 'Route',
     'cabins_title' => 'Cabins and guests',
+    // The packages of the sailing (Admin → Cruises → Packages): :name is the package name
+    'package_offer' => 'You can also enjoy the :name',
     'cabin_n' => 'Cabin :n',
     'travellers' => 'Travellers',
     'primary' => 'Primary guest',

@@ -78,6 +78,35 @@ final class Options
             ->all();
     }
 
+    /**
+     * Cruises with their sailings, for the package form (Field::checkboxGroups): A–Z, each "New Year at Sea · 4
+     * nights" with its sailings by date ("NYS-261230 · Wed 30 Dec 2026"). The cruises still running
+     * (Cruise::current()) and their sailings still to depart, plus the ones already chosen ($keepCruises,
+     * $keepSailings), so saving doesn't drop them; departed sailings are marked "departed".
+     *
+     * @param  list<int>  $keepCruises
+     * @param  list<int>  $keepSailings
+     * @return list<array{value: int, label: string, all: string, items: array<int, string>}>
+     */
+    public static function cruiseSailingGroups(array $keepCruises = [], array $keepSailings = []): array
+    {
+        $cutoff = Sailing::archiveCutoff();
+        $sailings = Sailing::where(fn ($q) => $q->current()->orWhereIn('id', $keepSailings))
+            ->orderBy('departure_date')->get()->groupBy('cruise_id');
+
+        return Cruise::where(fn ($q) => $q->current()->orWhereIn('id', $keepCruises)->orWhereIn('id', $sailings->keys()))
+            ->orderBy('name')->get()
+            ->map(fn (Cruise $c) => [
+                'value' => $c->id,
+                'label' => $c->name.' · '.$c->nights.' '.($c->nights === 1 ? 'night' : 'nights'),
+                'all' => 'All sailings of this cruise (new ones too)',
+                'items' => ($sailings[$c->id] ?? collect())->mapWithKeys(fn (Sailing $s) => [
+                    $s->id => $s->code.' · '.$s->departure_date->format('D j M Y').($s->departure_date->lessThanOrEqualTo($cutoff) ? ' (departed)' : ''),
+                ])->all(),
+            ])
+            ->values()->all();
+    }
+
     /** Icon names drawn by core.js (SC.icon). */
     public static function icons(): array
     {

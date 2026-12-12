@@ -33,6 +33,17 @@ class Sailing extends Model
         return $this->hasMany(SailingCabinPrice::class);
     }
 
+    /**
+     * The active packages of this sailing (Admin → Cruises → Packages), e.g. "Ultimate Experience Bundle": shown
+     * after booking, never priced (App\Models\CruisePackage).
+     *
+     * @return \Illuminate\Support\Collection<int, CruisePackage>
+     */
+    public function packages(): \Illuminate\Support\Collection
+    {
+        return CruisePackage::forSailing($this);
+    }
+
     public function bookings(): HasMany
     {
         return $this->hasMany(Booking::class);

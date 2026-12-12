@@ -103,6 +103,8 @@ class BookingController extends Controller
             // "Included in your fare" / "Not included": the same lists as the cruise page (Admin → Cruise pages → Cruise details)
             'fare' => HomeSection::forPage('cruise')->only(['included', 'not_included'])
                 ->filter(fn (HomeSection $s) => $s->is_visible !== false && $s->items->isNotEmpty()),
+            // The packages of this sailing (Admin → Cruises → Packages): information only, not in the price
+            'packages' => $booking->sailing?->packages() ?? collect(),
         ]);
     }
 

@@ -336,6 +336,9 @@ return [
         'traveller_name' => 'الاسم',
         'traveller_type' => 'الفئة',
         'traveller_nationality' => 'الجنسية',
+        // The packages of the sailing (Admin → Cruises → Packages), one heading each: :name is the package name
+        'package_offer' => 'كما يمكنك الإستفادة من :name',
+        'package_includes' => 'تشمل',
         'view_in_account' => 'عرض في حجوزاتي',
         'home' => 'العودة إلى الرئيسية',
     ],
