@@ -143,6 +143,15 @@ final class Field
         return (new self($name, $label, 'checkboxes'))->options($options)->wide();
     }
 
+    /**
+     * Tick boxes in groups, each under a heading with an "all of this group" box (form only, not saved), e.g.
+     * sailings under their cruise. $groups: heading => [value => label]. Stored as a JSON list like checkboxes().
+     */
+    public static function checkboxGroups(string $name, string $label, array $groups): self
+    {
+        return (new self($name, $label, 'checkbox-groups'))->options($groups)->wide();
+    }
+
     /** One photo, picked from the media library or uploaded; stores a path under public/ or a photo URL. */
     public static function image(string $name, string $label): self
     {
@@ -318,6 +327,7 @@ final class Field
                 $this->name.'_upload' => ['nullable', 'array', 'max:12'], $this->name.'_upload.*' => $photo,
             ],
             'checkboxes' => [$this->name => ['nullable', 'array'], $this->name.'.*' => ['string', 'in:'.implode(',', array_keys($this->options))]],
+            'checkbox-groups' => [$this->name => ['nullable', 'array'], $this->name.'.*' => ['string', 'in:'.implode(',', array_keys(array_replace(...array_values($this->options ?: [[]]))))]],
             'image' => [
                 // a new upload replaces the picked photo, so the pick may be empty then
                 $this->name => array_merge(request()->hasFile($this->name.'_upload') ? ['nullable'] : ($rules ?: ['nullable']), ['string', $pick]),
@@ -356,7 +366,7 @@ final class Field
             // /u: without it \R also matches the byte 0x85, which is inside Arabic letters (e.g. "م" = D9 85)
             'lines' => array_values(array_filter(array_map('trim', preg_split('/\R/u', (string) $raw)), 'strlen')),
             'images' => array_values(array_unique(array_filter((array) $raw))),
-            'checkboxes' => array_values((array) ($raw ?? [])),
+            'checkboxes', 'checkbox-groups' => array_values((array) ($raw ?? [])),
             'datetime-local' => ($raw === '' || $raw === null) ? $this->default
                 : \Illuminate\Support\Carbon::parse($raw, $this->timezone ?? config('app.timezone'))->setTimezone(config('app.timezone')),
             'time' => ($raw === '' || $raw === null) ? $this->default : substr((string) $raw, 0, 5),

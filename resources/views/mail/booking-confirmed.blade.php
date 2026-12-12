@@ -74,15 +74,15 @@
 
   @include('mail.partials.booking-details', ['d' => $d])
 
-  {{-- What the cruise comes with (Admin → Cruises → Packages): information only, not in the price --}}
-  @php($packages = $booking->sailing?->cruise?->packages() ?? collect())
+  {{-- The packages of the sailing (Admin → Cruises → Packages): "You can also enjoy the …", not in the price --}}
+  @php($packages = $booking->sailing?->packages() ?? collect())
   @if ($packages->isNotEmpty())
-    <h2 style="margin:28px 0 10px;font-size:16px;font-weight:700;color:#124A80;">{{ __('emails.packages_title') }}</h2>
+    <div style="height:18px;line-height:18px;">&nbsp;</div>
     @foreach ($packages as $package)
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E3EAF1;border-radius:12px;margin-bottom:12px;">
         <tr>
           <td style="padding:14px 16px;text-align:{{ $rtl ? 'right' : 'left' }};">
-            <div style="font-weight:700;font-size:15px;">{{ $package->bi('name') }}</div>
+            <div style="font-weight:700;font-size:16px;color:#124A80;">{{ __('emails.package_offer', ['name' => $package->tr('name')]) }}</div>
             @if ($package->filledBi('description'))<div style="margin-top:4px;font-size:13px;color:#5B6B7C;">{{ $package->bi('description') }}</div>@endif
             <ul style="margin:10px 0 0;padding-{{ $rtl ? 'right' : 'left' }}:18px;font-size:14px;color:#1B2A3A;">
               @foreach ($package->itemsText() as $item)

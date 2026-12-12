@@ -352,8 +352,8 @@ return [
         'traveller_name' => 'Name',
         'traveller_type' => 'Guest',
         'traveller_nationality' => 'Nationality',
-        // What the cruise comes with (Admin → Cruises → Packages)
-        'packages_title' => 'Packages included with your cruise',
+        // The packages of the sailing (Admin → Cruises → Packages), one heading each: :name is the package name
+        'package_offer' => 'You can also enjoy the :name',
         'package_includes' => "What's included",
         'view_in_account' => 'View in my bookings',
         'home' => 'Back to home',

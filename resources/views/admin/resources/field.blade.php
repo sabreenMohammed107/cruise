@@ -48,6 +48,55 @@
         </div>
         @break
 
+      @case('checkbox-groups')
+        {{-- Field::checkboxGroups(): one box per group (e.g. a cruise and its sailings). The group's own tick box
+             (not sent) ticks or clears all of it, and shows "some" while only part is ticked. --}}
+        @php($picked = array_map('strval', (array) $value))
+        <div class="grid gap-3 mt-1" data-checkbox-groups>
+          @forelse ($field->options as $group => $items)
+            <div class="rounded-xl border border-line p-3 sm:p-4" data-group>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="flex items-center gap-2 cursor-pointer font-bold">
+                  <input type="checkbox" class="check" data-group-all aria-label="All sailings of {{ $group }}"> {{ $group }}
+                </label>
+                <span class="text-xs text-muted" data-group-count></span>
+              </div>
+              <div class="mt-3 grid sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-2">
+                @foreach ($items as $optValue => $optLabel)
+                  <label class="flex items-center gap-2 cursor-pointer text-sm">
+                    <input type="checkbox" name="{{ $name }}[]" value="{{ $optValue }}" class="check" data-group-item @checked(in_array((string) $optValue, $picked, true))> {{ $optLabel }}
+                  </label>
+                @endforeach
+              </div>
+            </div>
+          @empty
+            <p class="text-sm text-muted">Nothing to choose yet.</p>
+          @endforelse
+        </div>
+        <script>
+          (() => {
+            const root = document.currentScript.previousElementSibling;
+            const sync = (group) => {
+              const items = [...group.querySelectorAll('[data-group-item]')];
+              const on = items.filter((i) => i.checked).length;
+              const all = group.querySelector('[data-group-all]');
+              all.checked = on === items.length && on > 0;
+              all.indeterminate = on > 0 && on < items.length;
+              group.querySelector('[data-group-count]').textContent = `${on} of ${items.length} ticked`;
+            };
+            root.addEventListener('change', (e) => {
+              const group = e.target.closest('[data-group]');
+              if (!group) return;
+              if (e.target.matches('[data-group-all]')) {
+                group.querySelectorAll('[data-group-item]').forEach((i) => { i.checked = e.target.checked; });
+              }
+              sync(group);
+            });
+            root.querySelectorAll('[data-group]').forEach(sync);
+          })();
+        </script>
+        @break
+
       @case('image')
       @case('images')
         {{-- Media library: upload from the device or pick a photo already on the server --}}

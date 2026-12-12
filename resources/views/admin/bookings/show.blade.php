@@ -114,11 +114,11 @@
         </dl>
       </section>
 
-      {{-- What the cruise comes with (Admin → Cruises → Packages): shown to the guest on the voucher, not priced --}}
+      {{-- The packages of the sailing (Admin → Cruises → Packages): shown to the guest on the voucher, not priced --}}
       @if ($packages->isNotEmpty())
         <section class="card p-5 sm:p-6" id="booking-packages">
           <div class="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-            <h2 class="font-display font-semibold text-lg">Packages included</h2>
+            <h2 class="font-display font-semibold text-lg">Packages</h2>
             <span class="text-xs text-muted">Information only · not in the price</span>
           </div>
           <div class="grid sm:grid-cols-2 gap-4 text-sm">

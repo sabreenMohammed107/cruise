@@ -7,8 +7,9 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Cruise packages (Admin → Cruises → Packages), e.g. "Ultimate Experience Bundle": what a cruise comes with
  * (drinks package, internet, specialty dining, 30% off shisha …). Information only: shown to the guest after booking
- * (voucher, booking email) and to the team on the booking page, never added to the price. Each package lists the
- * cruises it belongs to (cruise_ids); every booking of those cruises shows it (App\Models\CruisePackage::forCruise()).
+ * (voucher, booking email) and to the team on the booking page, never added to the price. A package is on every
+ * sailing (sailing_ids null, new sailings included) or on the sailings it lists; every booking of those sailings
+ * shows it (App\Models\CruisePackage::forSailing()).
  */
 return new class extends Migration
 {
@@ -26,7 +27,8 @@ return new class extends Migration
             // Free text such as "120$ per person · children and infants free": shown only, not priced
             $table->string('note')->nullable();
             $table->string('note_ar')->nullable();
-            $table->json('cruise_ids');
+            // null: every sailing; else the sailings' ids
+            $table->json('sailing_ids')->nullable();
             $table->unsignedInteger('sort_order')->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestamps();

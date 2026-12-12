@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Collection;
 
 class Cruise extends Model
 {
@@ -77,17 +76,6 @@ class Cruise extends Model
     public function testimonials(): HasMany
     {
         return $this->hasMany(Testimonial::class);
-    }
-
-    /**
-     * The active packages this cruise comes with (Admin → Cruises → Packages), e.g. "Ultimate Experience Bundle":
-     * shown after booking, never priced (App\Models\CruisePackage).
-     *
-     * @return Collection<int, CruisePackage>
-     */
-    public function packages(): Collection
-    {
-        return CruisePackage::forCruise($this);
     }
 
     public function favoritedBy(): BelongsToMany

@@ -118,15 +118,14 @@
             @endforeach
           </div>
         @endif
-        {{-- What this cruise comes with (Admin → Cruises → Packages): information only, not in the price --}}
+        {{-- The packages of this sailing (Admin → Cruises → Packages): "You can also enjoy the …", not in the price --}}
         @if (! $cancelled && $packages->isNotEmpty())
           <div class="perf-x"></div>
           <div class="p-6 sm:p-7 voucher-packages" id="voucher-packages">
-            <h3 class="font-bold mb-4">{{ __('site.confirmation.packages_title') }}</h3>
             <div class="grid gap-4">
               @foreach ($packages as $package)
                 <section class="rounded-2xl border border-line p-4 sm:p-5" data-package="{{ $package->id }}">
-                  <h4 class="font-display font-semibold text-lg">{{ $package->bi('name') }}</h4>
+                  <h3 class="font-display font-semibold text-lg">{{ __('site.confirmation.package_offer', ['name' => $package->tr('name')]) }}</h3>
                   @if ($package->filledBi('description'))<p class="text-sm text-muted mt-1 leading-relaxed">{{ $package->bi('description') }}</p>@endif
                   <p class="text-xs font-semibold text-muted mt-3 mb-2">{{ __('site.confirmation.package_includes') }}</p>
                   <ul class="grid gap-2 text-sm">

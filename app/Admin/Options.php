@@ -78,6 +78,34 @@ final class Options
             ->all();
     }
 
+    /**
+     * Sailings grouped under their cruise, for tick boxes (Field::checkboxGroups): "New Year at Sea · 4 nights" =>
+     * [id => "NYS-261230 · Wed 30 Dec 2026"]. The ones still to depart, plus $keep (already chosen ones that have
+     * departed since, marked "departed", so saving doesn't drop them). Cruises A–Z, sailings by date.
+     *
+     * @param  list<int>  $keep
+     * @return array<string, array<int, string>>
+     */
+    public static function sailingGroups(array $keep = []): array
+    {
+        $cutoff = Sailing::archiveCutoff();
+
+        return Sailing::with('cruise')
+            ->where(fn ($q) => $q->current()->orWhereIn('id', $keep))
+            ->orderBy('departure_date')
+            ->get()
+            ->filter(fn (Sailing $s) => $s->cruise !== null)
+            ->groupBy('cruise_id')
+            ->sortBy(fn ($sailings) => $sailings->first()->cruise->name)
+            ->mapWithKeys(fn ($sailings) => [
+                $sailings->first()->cruise->name.' · '.$sailings->first()->cruise->nights.' '.($sailings->first()->cruise->nights === 1 ? 'night' : 'nights')
+                    => $sailings->mapWithKeys(fn (Sailing $s) => [
+                        $s->id => $s->code.' · '.$s->departure_date->format('D j M Y').($s->departure_date->lessThanOrEqualTo($cutoff) ? ' (departed)' : ''),
+                    ])->all(),
+            ])
+            ->all();
+    }
+
     /** Icon names drawn by core.js (SC.icon). */
     public static function icons(): array
     {

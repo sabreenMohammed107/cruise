@@ -8,12 +8,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
 /**
- * A package a cruise comes with (Admin → Cruises → Packages), e.g. "Ultimate Experience Bundle": a name, a short
+ * A package offered with a cruise (Admin → Cruises → Packages), e.g. "Ultimate Experience Bundle": a name, a short
  * description, what's included (items, one per line) and a free note such as "120$ per person · children free".
  *
- * Information only: it never changes a booking's price. Every booking of one of its cruises (cruise_ids) shows it
- * after booking: the guest voucher, the guest's booking email and the admin booking page. Read live, so editing a
- * package updates the bookings already made.
+ * On every sailing (sailing_ids null, sailings added later included) or on the sailings it lists. Information only:
+ * it never changes a booking's price. Every booking of one of its sailings shows it after booking: the guest voucher,
+ * the guest's booking email and the admin booking page. Read live, so editing a package updates the bookings already
+ * made.
  */
 class CruisePackage extends Model
 {
@@ -22,13 +23,13 @@ class CruisePackage extends Model
     /** Text columns with an Arabic twin ({column}_ar), see HasArabicCopy. */
     public const TRANSLATABLE = ['name', 'description', 'items', 'note'];
 
-    protected $fillable = ['name', 'description', 'items', 'note', 'cruise_ids', 'sort_order', 'is_active'];
+    protected $fillable = ['name', 'description', 'items', 'note', 'sailing_ids', 'sort_order', 'is_active'];
 
     protected function casts(): array
     {
         return [
             'items' => 'array',
-            'cruise_ids' => 'array',
+            'sailing_ids' => 'array',
             'sort_order' => 'integer',
             'is_active' => 'boolean',
         ];
@@ -40,25 +41,31 @@ class CruisePackage extends Model
     }
 
     /**
-     * The active packages of a cruise, in order. Filtered here rather than with a JSON query (the tests run on
+     * The active packages of a sailing, in order. Filtered here rather than with a JSON query (the tests run on
      * SQLite); there are only a few packages.
      *
      * @return Collection<int, self>
      */
-    public static function forCruise(?Cruise $cruise): Collection
+    public static function forSailing(?Sailing $sailing): Collection
     {
-        if (! $cruise) {
+        if (! $sailing) {
             return collect();
         }
 
         return static::query()->where('is_active', true)->ordered()->get()
-            ->filter(fn (self $p) => $p->belongsToCruise($cruise->id))
+            ->filter(fn (self $p) => $p->coversSailing($sailing->id))
             ->values();
     }
 
-    public function belongsToCruise(int $cruiseId): bool
+    /** On every sailing (null), or on its own list. */
+    public function onAllSailings(): bool
     {
-        return in_array($cruiseId, array_map('intval', $this->cruise_ids ?? []), true);
+        return $this->sailing_ids === null;
+    }
+
+    public function coversSailing(int $sailingId): bool
+    {
+        return $this->onAllSailings() || in_array($sailingId, array_map('intval', $this->sailing_ids), true);
     }
 
     /** What's included in the page language (Arabic falls back to English). */
@@ -67,11 +74,20 @@ class CruisePackage extends Model
         return array_values(array_filter((array) $this->tr('items'), 'filled'));
     }
 
-    /** Admin list: the cruises' names, e.g. "Red Sea Discovery, Saudi Coast Weekend". */
-    public function getCruisesLabelAttribute(): string
+    /**
+     * Admin list: "All sailings", or the sailings by cruise, e.g. "New Year at Sea: NYS-261230 · Winter Escape from
+     * Yanbu: WEY-261220, WEY-270103".
+     */
+    public function getSailingsLabelAttribute(): string
     {
-        $ids = array_map('intval', $this->cruise_ids ?? []);
+        if ($this->onAllSailings()) {
+            return 'All sailings';
+        }
 
-        return $ids ? Cruise::withTrashed()->whereIn('id', $ids)->orderBy('name')->pluck('name')->join(', ') : '';
+        return Sailing::with('cruise')->whereIn('id', array_map('intval', $this->sailing_ids))->orderBy('departure_date')->get()
+            ->groupBy(fn (Sailing $s) => $s->cruise?->name ?? '?')
+            ->sortKeys()
+            ->map(fn ($sailings, $cruise) => $cruise.': '.$sailings->pluck('code')->join(', '))
+            ->join(' · ');
     }
 }
