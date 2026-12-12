@@ -6,14 +6,17 @@ use App\Admin\Field;
 use App\Admin\Options;
 use App\Admin\Resource;
 use App\Models\CruisePackage;
+use App\Models\Sailing;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 
 /**
  * Admin → Cruises → Packages (/admin/cruise-packages): packages offered with the cruises, e.g. "Ultimate Experience
- * Bundle" (App\Models\CruisePackage). Information only, never priced: shown to the guest after booking. On all
- * sailings (the default, sailings added later included) or on the sailings ticked, grouped by cruise.
+ * Bundle" (App\Models\CruisePackage). Information only, never priced: shown to the guest after booking.
+ *
+ * Where: all sailings (the default, new ones included), or some cruises and sailings: each cruise in its own folding
+ * box, either whole (cruise_ids: all its sailings, new ones too) or some of its sailings (sailing_ids).
  */
 class CruisePackageResource extends Resource
 {
@@ -36,8 +39,8 @@ class CruisePackageResource extends Resource
 
     public static function fields(): array
     {
-        // Sailings already chosen stay in the list after they depart, so saving a package doesn't drop them
-        $chosen = CruisePackage::whereNotNull('sailing_ids')->pluck('sailing_ids')->flatten()->map(fn ($id) => (int) $id)->unique()->values()->all();
+        // What packages already point at stays in the lists after it ends, so saving a package doesn't drop it
+        $chosen = fn (string $column) => CruisePackage::whereNotNull($column)->pluck($column)->flatten()->map(fn ($id) => (int) $id)->unique()->values()->all();
 
         return [
             Field::text('name', 'Package name')->arabic()->rules(['required', 'string', 'max:120'])->index()
@@ -49,17 +52,17 @@ class CruisePackageResource extends Resource
             Field::text('note', 'Price / note')->arabic()->rules(['nullable', 'string', 'max:160'])
                 ->help('Optional text under the list, e.g. "120$ per person · children and infants free". Shown only: it doesn\'t change the booking price.'),
 
-            Field::heading('Sailings', 'Which bookings show this package.'),
+            Field::heading('Cruises and sailings', 'Which bookings show this package.'),
             Field::select('applies_to', 'Show on', [
                 'all' => 'All sailings',
-                'sailings' => 'Only some sailings',
-            ])->default('all')->virtual(fn (CruisePackage $p) => $p->onAllSailings() ? 'all' : 'sailings')
-                ->rules(['required', 'in:all,sailings'])
-                ->help('All sailings: every cruise and departure, new sailings included. Only some: tick them below, grouped by cruise.'),
-            Field::checkboxGroups('sailing_ids', 'Sailings', Options::sailingGroups($chosen))
-                ->showWhen('applies_to', 'sailings')
-                ->help('The box next to a cruise ticks all its sailings listed here. Sailings added to the cruise later are not ticked by themselves.'),
-            Field::text('sailings_label', 'Sailings')->indexOnly(),
+                'some' => 'Only some cruises / sailings',
+            ])->default('all')->virtual(fn (CruisePackage $p) => $p->onAllSailings() ? 'all' : 'some')
+                ->rules(['required', 'in:all,some'])
+                ->help('All sailings: every cruise and departure, new ones included. Only some: choose below.'),
+            Field::checkboxGroups('sailing_ids', 'Cruises and sailings', Options::cruiseSailingGroups($chosen('cruise_ids'), $chosen('sailing_ids')), 'cruise_ids')
+                ->showWhen('applies_to', 'some')
+                ->help('Open a cruise and tick "All sailings of this cruise" for all its departures, new ones too; or tick only some of its sailings.'),
+            Field::text('sailings_label', 'Shown on')->indexOnly(),
 
             Field::number('sort_order', 'Order')->rules(['nullable', 'integer', 'min:0'])
                 ->help('Packages of a sailing are shown smallest first. Empty = after the numbered ones.'),
@@ -68,27 +71,43 @@ class CruisePackageResource extends Resource
         ];
     }
 
-    /** "Only some sailings" needs at least one (list fields skip their own "required"). */
+    /** "Only some" needs a cruise or a sailing. */
     public static function rules(?Model $record): array
     {
         $rules = parent::rules($record);
-        $rules['sailing_ids'] = ['required_if:applies_to,sailings', ...$rules['sailing_ids']];
+        $rules['applies_to'][] = function ($attribute, $value, $fail) {
+            if ($value === 'some' && ! request()->input('cruise_ids') && ! request()->input('sailing_ids')) {
+                $fail('Tick a cruise or some sailings for this package, or choose "All sailings".');
+            }
+        };
 
         return $rules;
     }
 
-    public static function messages(): array
-    {
-        return parent::messages() + ['sailing_ids.required_if' => 'Tick the sailings of this package, or choose "All sailings".'];
-    }
-
-    /** All sailings: null. Some: their ids as numbers, once each. */
+    /**
+     * All sailings: both lists null. Some: the whole cruises and the single sailings as numbers, once each; a sailing
+     * of a whole cruise is dropped (the cruise covers it).
+     */
     public static function fill(Model $record, Request $request): void
     {
         parent::fill($record, $request);
 
-        $record->sailing_ids = $request->input('applies_to') === 'sailings'
-            ? collect($record->sailing_ids)->map(fn ($id) => (int) $id)->filter()->unique()->sort()->values()->all()
-            : null;
+        if ($request->input('applies_to') !== 'some') {
+            $record->cruise_ids = null;
+            $record->sailing_ids = null;
+
+            return;
+        }
+
+        $ids = fn ($list) => collect($list)->map(fn ($id) => (int) $id)->filter()->unique()->sort()->values();
+        $cruises = $ids($request->input('cruise_ids', []));
+        $sailings = $ids($record->sailing_ids);
+        if ($cruises->isNotEmpty() && $sailings->isNotEmpty()) {
+            $covered = Sailing::whereIn('id', $sailings)->whereIn('cruise_id', $cruises)->pluck('id');
+            $sailings = $sailings->diff($covered)->values();
+        }
+
+        $record->cruise_ids = $cruises->all();
+        $record->sailing_ids = $sailings->all();
     }
 }

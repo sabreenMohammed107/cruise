@@ -11,7 +11,8 @@ use Illuminate\Support\Collection;
  * A package offered with a cruise (Admin → Cruises → Packages), e.g. "Ultimate Experience Bundle": a name, a short
  * description, what's included (items, one per line) and a free note such as "120$ per person · children free".
  *
- * On every sailing (sailing_ids null, sailings added later included) or on the sailings it lists. Information only:
+ * On every sailing (cruise_ids and sailing_ids null, sailings added later included), or on every sailing of the
+ * cruises in cruise_ids (sailings added later too) and on the single sailings in sailing_ids. Information only:
  * it never changes a booking's price. Every booking of one of its sailings shows it after booking: the guest voucher,
  * the guest's booking email and the admin booking page. Read live, so editing a package updates the bookings already
  * made.
@@ -23,12 +24,13 @@ class CruisePackage extends Model
     /** Text columns with an Arabic twin ({column}_ar), see HasArabicCopy. */
     public const TRANSLATABLE = ['name', 'description', 'items', 'note'];
 
-    protected $fillable = ['name', 'description', 'items', 'note', 'sailing_ids', 'sort_order', 'is_active'];
+    protected $fillable = ['name', 'description', 'items', 'note', 'cruise_ids', 'sailing_ids', 'sort_order', 'is_active'];
 
     protected function casts(): array
     {
         return [
             'items' => 'array',
+            'cruise_ids' => 'array',
             'sailing_ids' => 'array',
             'sort_order' => 'integer',
             'is_active' => 'boolean',
@@ -53,19 +55,22 @@ class CruisePackage extends Model
         }
 
         return static::query()->where('is_active', true)->ordered()->get()
-            ->filter(fn (self $p) => $p->coversSailing($sailing->id))
+            ->filter(fn (self $p) => $p->coversSailing($sailing))
             ->values();
     }
 
-    /** On every sailing (null), or on its own list. */
+    /** On every sailing: no cruises and no sailings chosen. */
     public function onAllSailings(): bool
     {
-        return $this->sailing_ids === null;
+        return $this->cruise_ids === null && $this->sailing_ids === null;
     }
 
-    public function coversSailing(int $sailingId): bool
+    /** Every sailing, or one of its whole cruises, or one of its single sailings. */
+    public function coversSailing(Sailing $sailing): bool
     {
-        return $this->onAllSailings() || in_array($sailingId, array_map('intval', $this->sailing_ids), true);
+        return $this->onAllSailings()
+            || in_array((int) $sailing->cruise_id, array_map('intval', $this->cruise_ids ?? []), true)
+            || in_array((int) $sailing->id, array_map('intval', $this->sailing_ids ?? []), true);
     }
 
     /** What's included in the page language (Arabic falls back to English). */
@@ -75,8 +80,8 @@ class CruisePackage extends Model
     }
 
     /**
-     * Admin list: "All sailings", or the sailings by cruise, e.g. "New Year at Sea: NYS-261230 · Winter Escape from
-     * Yanbu: WEY-261220, WEY-270103".
+     * Admin list: "All sailings", or by cruise, e.g. "New Year at Sea (all sailings) · Winter Escape from Yanbu:
+     * YWE-270121, YWE-270225".
      */
     public function getSailingsLabelAttribute(): string
     {
@@ -84,10 +89,12 @@ class CruisePackage extends Model
             return 'All sailings';
         }
 
-        return Sailing::with('cruise')->whereIn('id', array_map('intval', $this->sailing_ids))->orderBy('departure_date')->get()
+        $whole = Cruise::withTrashed()->whereIn('id', array_map('intval', $this->cruise_ids ?? []))->pluck('name')
+            ->mapWithKeys(fn (string $name) => [$name => $name.' (all sailings)']);
+        $single = Sailing::with('cruise')->whereIn('id', array_map('intval', $this->sailing_ids ?? []))->orderBy('departure_date')->get()
             ->groupBy(fn (Sailing $s) => $s->cruise?->name ?? '?')
-            ->sortKeys()
-            ->map(fn ($sailings, $cruise) => $cruise.': '.$sailings->pluck('code')->join(', '))
-            ->join(' · ');
+            ->map(fn ($sailings, $cruise) => $cruise.': '.$sailings->pluck('code')->join(', '));
+
+        return $whole->union($single)->sortKeys()->join(' · ');
     }
 }

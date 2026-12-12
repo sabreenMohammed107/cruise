@@ -79,31 +79,32 @@ final class Options
     }
 
     /**
-     * Sailings grouped under their cruise, for tick boxes (Field::checkboxGroups): "New Year at Sea · 4 nights" =>
-     * [id => "NYS-261230 · Wed 30 Dec 2026"]. The ones still to depart, plus $keep (already chosen ones that have
-     * departed since, marked "departed", so saving doesn't drop them). Cruises A–Z, sailings by date.
+     * Cruises with their sailings, for the package form (Field::checkboxGroups): A–Z, each "New Year at Sea · 4
+     * nights" with its sailings by date ("NYS-261230 · Wed 30 Dec 2026"). The cruises still running
+     * (Cruise::current()) and their sailings still to depart, plus the ones already chosen ($keepCruises,
+     * $keepSailings), so saving doesn't drop them; departed sailings are marked "departed".
      *
-     * @param  list<int>  $keep
-     * @return array<string, array<int, string>>
+     * @param  list<int>  $keepCruises
+     * @param  list<int>  $keepSailings
+     * @return list<array{value: int, label: string, all: string, items: array<int, string>}>
      */
-    public static function sailingGroups(array $keep = []): array
+    public static function cruiseSailingGroups(array $keepCruises = [], array $keepSailings = []): array
     {
         $cutoff = Sailing::archiveCutoff();
+        $sailings = Sailing::where(fn ($q) => $q->current()->orWhereIn('id', $keepSailings))
+            ->orderBy('departure_date')->get()->groupBy('cruise_id');
 
-        return Sailing::with('cruise')
-            ->where(fn ($q) => $q->current()->orWhereIn('id', $keep))
-            ->orderBy('departure_date')
-            ->get()
-            ->filter(fn (Sailing $s) => $s->cruise !== null)
-            ->groupBy('cruise_id')
-            ->sortBy(fn ($sailings) => $sailings->first()->cruise->name)
-            ->mapWithKeys(fn ($sailings) => [
-                $sailings->first()->cruise->name.' · '.$sailings->first()->cruise->nights.' '.($sailings->first()->cruise->nights === 1 ? 'night' : 'nights')
-                    => $sailings->mapWithKeys(fn (Sailing $s) => [
-                        $s->id => $s->code.' · '.$s->departure_date->format('D j M Y').($s->departure_date->lessThanOrEqualTo($cutoff) ? ' (departed)' : ''),
-                    ])->all(),
+        return Cruise::where(fn ($q) => $q->current()->orWhereIn('id', $keepCruises)->orWhereIn('id', $sailings->keys()))
+            ->orderBy('name')->get()
+            ->map(fn (Cruise $c) => [
+                'value' => $c->id,
+                'label' => $c->name.' · '.$c->nights.' '.($c->nights === 1 ? 'night' : 'nights'),
+                'all' => 'All sailings of this cruise (new ones too)',
+                'items' => ($sailings[$c->id] ?? collect())->mapWithKeys(fn (Sailing $s) => [
+                    $s->id => $s->code.' · '.$s->departure_date->format('D j M Y').($s->departure_date->lessThanOrEqualTo($cutoff) ? ' (departed)' : ''),
+                ])->all(),
             ])
-            ->all();
+            ->values()->all();
     }
 
     /** Icon names drawn by core.js (SC.icon). */

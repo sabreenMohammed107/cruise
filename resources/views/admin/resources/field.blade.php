@@ -49,50 +49,91 @@
         @break
 
       @case('checkbox-groups')
-        {{-- Field::checkboxGroups(): one box per group (e.g. a cruise and its sailings). The group's own tick box
-             (not sent) ticks or clears all of it, and shows "some" while only part is ticked. --}}
-        @php($picked = array_map('strval', (array) $value))
-        <div class="grid gap-3 mt-1" data-checkbox-groups>
-          @forelse ($field->options as $group => $items)
-            <div class="rounded-xl border border-line p-3 sm:p-4" data-group>
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <label class="flex items-center gap-2 cursor-pointer font-bold">
-                  <input type="checkbox" class="check" data-group-all aria-label="All sailings of {{ $group }}"> {{ $group }}
-                </label>
-                <span class="text-xs text-muted" data-group-count></span>
-              </div>
-              <div class="mt-3 grid sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-2">
-                @foreach ($items as $optValue => $optLabel)
-                  <label class="flex items-center gap-2 cursor-pointer text-sm">
-                    <input type="checkbox" name="{{ $name }}[]" value="{{ $optValue }}" class="check" data-group-item @checked(in_array((string) $optValue, $picked, true))> {{ $optLabel }}
+        {{-- Field::checkboxGroups(): a search box, then one folding box per group (e.g. a cruise and its sailings).
+             The group's own box ({groupName}[], sent) stands for all of it, later items included: its items are then
+             ticked and locked (inert; the resource drops them). Boxes with something ticked start open. --}}
+        @php
+          $picked = array_map('strval', (array) $value);
+          $groupPicked = array_map('strval', (array) old($field->groupName, $record?->getAttribute($field->groupName) ?? []));
+        @endphp
+        <div class="mt-1" data-checkbox-groups>
+          @if (count($field->options) > 1)
+            <input type="search" class="field mb-3" placeholder="Search a cruise or sailing code…" aria-label="Search {{ strtolower($field->label) }}" data-group-search>
+          @endif
+          <div class="grid gap-2">
+            @forelse ($field->options as $group)
+              @php
+                $groupOn = in_array((string) $group['value'], $groupPicked, true);
+                $someOn = collect(array_keys($group['items']))->contains(fn ($v) => in_array((string) $v, $picked, true));
+              @endphp
+              <details class="group rounded-xl border border-line" data-group data-search="{{ mb_strtolower($group['label'].' '.implode(' ', $group['items'])) }}" @if ($groupOn || $someOn) open @endif>
+                <summary class="list-none flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-3 cursor-pointer">
+                  <span class="flex items-center gap-2 font-bold"><i data-icon="chevron-down" class="w-4 h-4 text-muted transition -rotate-90 group-open:rotate-0"></i> {{ $group['label'] }}</span>
+                  <span class="text-xs font-semibold text-muted" data-group-count></span>
+                </summary>
+                <div class="px-3 sm:px-4 pb-4 border-t border-line pt-3">
+                  <label class="inline-flex items-center gap-2 cursor-pointer text-sm font-semibold">
+                    <input type="checkbox" name="{{ $field->groupName }}[]" value="{{ $group['value'] }}" class="check" data-group-all @checked($groupOn)> {{ $group['all'] }}
                   </label>
-                @endforeach
-              </div>
-            </div>
-          @empty
-            <p class="text-sm text-muted">Nothing to choose yet.</p>
-          @endforelse
+                  @if ($group['items'])
+                    <div class="mt-3 grid sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-2 transition" data-group-items>
+                      @foreach ($group['items'] as $optValue => $optLabel)
+                        <label class="flex items-center gap-2 cursor-pointer text-sm">
+                          <input type="checkbox" name="{{ $name }}[]" value="{{ $optValue }}" class="check" data-group-item @checked($groupOn || in_array((string) $optValue, $picked, true))> {{ $optLabel }}
+                        </label>
+                      @endforeach
+                    </div>
+                  @else
+                    <p class="mt-2 text-sm text-muted">No sailings yet.</p>
+                  @endif
+                </div>
+              </details>
+            @empty
+              <p class="text-sm text-muted">Nothing to choose yet.</p>
+            @endforelse
+            <p class="hidden text-sm text-muted" data-group-none>Nothing matches.</p>
+          </div>
         </div>
         <script>
           (() => {
             const root = document.currentScript.previousElementSibling;
+            const groups = [...root.querySelectorAll('[data-group]')];
             const sync = (group) => {
-              const items = [...group.querySelectorAll('[data-group-item]')];
-              const on = items.filter((i) => i.checked).length;
               const all = group.querySelector('[data-group-all]');
-              all.checked = on === items.length && on > 0;
-              all.indeterminate = on > 0 && on < items.length;
-              group.querySelector('[data-group-count]').textContent = `${on} of ${items.length} ticked`;
+              const items = [...group.querySelectorAll('[data-group-item]')];
+              const box = group.querySelector('[data-group-items]');
+              // The whole group: its items ticked and locked (still sent; the resource drops them)
+              if (all.checked) items.forEach((i) => { i.checked = true; });
+              if (box) { box.inert = all.checked; box.classList.toggle('opacity-50', all.checked); }
+              const on = items.filter((i) => i.checked).length;
+              group.querySelector('[data-group-count]').textContent = all.checked
+                ? 'All sailings, new ones too'
+                : (items.length ? `${on} of ${items.length} ticked` : 'No sailings yet');
             };
             root.addEventListener('change', (e) => {
               const group = e.target.closest('[data-group]');
               if (!group) return;
-              if (e.target.matches('[data-group-all]')) {
-                group.querySelectorAll('[data-group-item]').forEach((i) => { i.checked = e.target.checked; });
+              // Unticking the whole group: back to choosing its items one by one, none ticked
+              if (e.target.matches('[data-group-all]') && !e.target.checked) {
+                group.querySelectorAll('[data-group-item]').forEach((i) => { i.checked = false; });
               }
               sync(group);
             });
-            root.querySelectorAll('[data-group]').forEach(sync);
+            const search = root.querySelector('[data-group-search]');
+            search?.addEventListener('input', () => {
+              const q = search.value.trim().toLowerCase();
+              let shown = 0;
+              groups.forEach((g) => {
+                const hit = !q || g.dataset.search.includes(q);
+                g.hidden = !hit;
+                if (hit) shown++;
+                if (q && hit) g.open = true;
+              });
+              root.querySelector('[data-group-none]').classList.toggle('hidden', shown > 0);
+            });
+            // The search box isn't a form value: Enter must not submit the form
+            search?.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+            groups.forEach(sync);
           })();
         </script>
         @break

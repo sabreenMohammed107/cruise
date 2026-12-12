@@ -69,6 +69,12 @@ final class Field
     /** Blade partial drawing this field's index cell (gets $record, $field, $value), e.g. a badge with a button. */
     public ?string $cell = null;
 
+    /**
+     * checkboxGroups(): the input name of the groups' own tick boxes (e.g. "cruise_ids"), sent with the form. A ticked
+     * group stands for all of it, later items included: its items are ticked and locked (so not sent).
+     */
+    public ?string $groupName = null;
+
     private function __construct(public string $name, public string $label, public string $type) {}
 
     public static function text(string $name, string $label): self
@@ -144,12 +150,29 @@ final class Field
     }
 
     /**
-     * Tick boxes in groups, each under a heading with an "all of this group" box (form only, not saved), e.g.
-     * sailings under their cruise. $groups: heading => [value => label]. Stored as a JSON list like checkboxes().
+     * Tick boxes in groups, e.g. sailings under their cruise, with a search box; each group folds and has its own
+     * tick box ({groupName}[], see groupName()). Items are stored as a JSON list like checkboxes(); the group boxes
+     * are read by the resource. $groups: list of ['value' => group value, 'label' => heading, 'all' => group box label,
+     * 'items' => [value => label]].
      */
-    public static function checkboxGroups(string $name, string $label, array $groups): self
+    public static function checkboxGroups(string $name, string $label, array $groups, string $groupName): self
     {
-        return (new self($name, $label, 'checkbox-groups'))->options($groups)->wide();
+        $field = (new self($name, $label, 'checkbox-groups'))->options($groups)->wide();
+        $field->groupName = $groupName;
+
+        return $field;
+    }
+
+    /** checkboxGroups(): every item value of every group. */
+    public function groupItemValues(): array
+    {
+        return collect($this->options)->flatMap(fn (array $g) => array_keys($g['items']))->map(fn ($v) => (string) $v)->all();
+    }
+
+    /** checkboxGroups(): every group value. */
+    public function groupValues(): array
+    {
+        return collect($this->options)->pluck('value')->map(fn ($v) => (string) $v)->all();
     }
 
     /** One photo, picked from the media library or uploaded; stores a path under public/ or a photo URL. */
@@ -327,7 +350,10 @@ final class Field
                 $this->name.'_upload' => ['nullable', 'array', 'max:12'], $this->name.'_upload.*' => $photo,
             ],
             'checkboxes' => [$this->name => ['nullable', 'array'], $this->name.'.*' => ['string', 'in:'.implode(',', array_keys($this->options))]],
-            'checkbox-groups' => [$this->name => ['nullable', 'array'], $this->name.'.*' => ['string', 'in:'.implode(',', array_keys(array_replace(...array_values($this->options ?: [[]]))))]],
+            'checkbox-groups' => [
+                $this->name => ['nullable', 'array'], $this->name.'.*' => ['string', \Illuminate\Validation\Rule::in($this->groupItemValues())],
+                $this->groupName => ['nullable', 'array'], $this->groupName.'.*' => ['string', \Illuminate\Validation\Rule::in($this->groupValues())],
+            ],
             'image' => [
                 // a new upload replaces the picked photo, so the pick may be empty then
                 $this->name => array_merge(request()->hasFile($this->name.'_upload') ? ['nullable'] : ($rules ?: ['nullable']), ['string', $pick]),

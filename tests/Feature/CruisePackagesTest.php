@@ -13,8 +13,8 @@ use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /**
- * Admin → Cruises → Packages: packages offered with the cruises (e.g. "Ultimate Experience Bundle"), on all sailings
- * or on the sailings ticked, shown after booking on the voucher ("You can also enjoy the …"), in the guest's email
+ * Admin → Cruises → Packages: packages offered with the cruises (e.g. "Ultimate Experience Bundle"), on all sailings,
+ * whole cruises (new sailings too) or single sailings, shown after booking on the voucher ("You can also enjoy the …"), in the guest's email
  * and on the admin booking page. Information only: never in the price.
  */
 class CruisePackagesTest extends TestCase
@@ -48,7 +48,7 @@ class CruisePackagesTest extends TestCase
         return Sailing::where('cruise_id', $booked->cruise_id)->whereKeyNot($booked->id)->current()->orderBy('departure_date')->firstOrFail();
     }
 
-    /** On all sailings unless sailing_ids is given. */
+    /** On all sailings unless cruise_ids / sailing_ids are given. */
     private function bundle(array $attributes = []): CruisePackage
     {
         return CruisePackage::create($attributes + [
@@ -58,6 +58,7 @@ class CruisePackagesTest extends TestCase
             'items' => ['AROYA Essential Drinks Package', 'AROYA Net (5GB) package', '30% discount on shisha'],
             'items_ar' => ['باقة المشروبات الأساسية', 'إنترنت 5 جيجا', 'خصم 30% على الشيشة'],
             'note' => '120$ per person · children and infants free',
+            'cruise_ids' => null,
             'sailing_ids' => null,
             'is_active' => true,
         ]);
@@ -97,25 +98,61 @@ class CruisePackagesTest extends TestCase
 
     public function test_a_new_package_is_on_all_sailings(): void
     {
+        $cruise = $this->sailing()->cruise;
         $this->admin()->get('/admin/cruise-packages/create')->assertOk()
             ->assertSee('What&#039;s included', false)
             ->assertSee('<option value="all" selected>All sailings</option>', false)
-            // The sailings to pick from, under their cruise
+            // Each cruise in its own box: the whole cruise, or some of its sailings
             ->assertSee('Red Sea Discovery · 7 nights')
-            ->assertSee('value="'.$this->sailing()->id.'" class="check" data-group-item', false)
-            ->assertSee('RSD-261213 · Sun 13 Dec 2026');
+            ->assertSee('name="cruise_ids[]" value="'.$cruise->id.'" class="check" data-group-all', false)
+            ->assertSee('All sailings of this cruise (new ones too)')
+            ->assertSee('name="sailing_ids[]" value="'.$this->sailing()->id.'" class="check" data-group-item', false)
+            ->assertSee('RSD-261213 · Sun 13 Dec 2026')
+            ->assertSee('data-group-search', false);
 
         $this->post('/admin/cruise-packages', ['name' => 'Bundle'])->assertSessionHasErrors('items');
 
-        // Ticked sailings are ignored while "All sailings" is chosen (the form doesn't send them)
-        $this->post('/admin/cruise-packages', $this->form(['sailing_ids' => [(string) $this->sailing()->id]]))
+        // Ticks are ignored while "All sailings" is chosen (the form doesn't send them)
+        $this->post('/admin/cruise-packages', $this->form(['cruise_ids' => [(string) $cruise->id], 'sailing_ids' => [(string) $this->sailing()->id]]))
             ->assertSessionHasNoErrors()->assertRedirect('/admin/cruise-packages');
 
         $package = CruisePackage::firstOrFail();
         $this->assertSame(['AROYA Essential Drinks Package', 'AROYA Net (5GB) package', '30% discount on shisha'], $package->items);
         $this->assertSame(['باقة المشروبات', 'خصم 30% على الشيشة'], $package->items_ar);
+        $this->assertNull($package->cruise_ids);
         $this->assertNull($package->sailing_ids);
+        $this->assertTrue($package->coversSailing($this->sailing('SCW-261105')));
         $this->get('/admin/cruise-packages')->assertOk()->assertSee('Ultimate Experience Bundle')->assertSee('All sailings');
+    }
+
+    public function test_a_package_on_a_whole_cruise_covers_its_new_sailings_too(): void
+    {
+        $cruise = $this->sailing()->cruise;
+
+        // "Only some" needs a cruise or a sailing, and real ones
+        $this->admin()->post('/admin/cruise-packages', $this->form(['applies_to' => 'some']))->assertSessionHasErrors('applies_to');
+        $this->post('/admin/cruise-packages', $this->form(['applies_to' => 'some', 'cruise_ids' => ['999999']]))->assertSessionHasErrors('cruise_ids.0');
+
+        // The whole cruise; its own sailings sent with it (the form locks them ticked) are dropped
+        $this->post('/admin/cruise-packages', $this->form([
+            'applies_to' => 'some', 'cruise_ids' => [(string) $cruise->id], 'sailing_ids' => [(string) $this->sailing()->id],
+        ]))->assertSessionHasNoErrors();
+
+        $package = CruisePackage::firstOrFail();
+        $this->assertSame([$cruise->id], $package->cruise_ids);
+        $this->assertSame([], $package->sailing_ids);
+        $this->assertTrue($package->coversSailing($this->otherSailingOfTheCruise()));
+        $this->assertFalse($package->coversSailing($this->sailing('SCW-261105')));
+
+        // A sailing added to the cruise later gets it too
+        $later = Sailing::create(['cruise_id' => $cruise->id, 'code' => 'RSD-270601', 'departure_date' => '2027-06-01', 'return_date' => '2027-06-08', 'status' => 'open']);
+        $this->assertTrue($package->coversSailing($later));
+        $this->assertSame([$package->id], $later->packages()->pluck('id')->all());
+
+        $this->get('/admin/cruise-packages')->assertOk()->assertSee('Red Sea Discovery (all sailings)');
+        $this->get("/admin/cruise-packages/{$package->id}/edit")->assertOk()
+            ->assertSee('<option value="some" selected>Only some cruises / sailings</option>', false)
+            ->assertSee('name="cruise_ids[]" value="'.$cruise->id.'" class="check" data-group-all checked', false);
     }
 
     public function test_a_package_on_some_sailings(): void
@@ -123,26 +160,26 @@ class CruisePackagesTest extends TestCase
         $a = $this->sailing();
         $b = $this->otherSailingOfTheCruise();
 
-        // "Only some sailings" needs at least one
-        $this->admin()->post('/admin/cruise-packages', $this->form(['applies_to' => 'sailings']))->assertSessionHasErrors('sailing_ids');
-        $this->post('/admin/cruise-packages', $this->form(['applies_to' => 'sailings', 'sailing_ids' => ['999999']]))->assertSessionHasErrors('sailing_ids.0');
-
-        $this->post('/admin/cruise-packages', $this->form(['applies_to' => 'sailings', 'sailing_ids' => [(string) $b->id, (string) $a->id, (string) $a->id]]))
+        $this->admin()->post('/admin/cruise-packages', $this->form(['applies_to' => 'some', 'sailing_ids' => ['999999']]))->assertSessionHasErrors('sailing_ids.0');
+        $this->post('/admin/cruise-packages', $this->form(['applies_to' => 'some', 'sailing_ids' => [(string) $b->id, (string) $a->id, (string) $a->id]]))
             ->assertSessionHasNoErrors();
 
         $package = CruisePackage::firstOrFail();
+        $this->assertSame([], $package->cruise_ids);
         $this->assertSame(collect([$a->id, $b->id])->sort()->values()->all(), $package->sailing_ids);
-        $this->assertTrue($package->coversSailing($a->id));
-        $this->assertFalse($package->coversSailing($this->sailing('SCW-261105')->id));
+        $this->assertTrue($package->coversSailing($a));
+        $this->assertFalse($package->coversSailing($this->sailing('SCW-261105')));
 
         $this->get('/admin/cruise-packages')->assertOk()->assertSee('Red Sea Discovery: ');
         $this->get("/admin/cruise-packages/{$package->id}/edit")->assertOk()
-            ->assertSee('<option value="sailings" selected>Only some sailings</option>', false)
-            ->assertSee('value="'.$a->id.'" class="check" data-group-item checked', false);
+            ->assertSee('name="sailing_ids[]" value="'.$a->id.'" class="check" data-group-item checked', false)
+            ->assertDontSee('data-group-all checked', false);
 
         // Back to all sailings
         $this->put("/admin/cruise-packages/{$package->id}", $this->form(['applies_to' => 'all']))->assertSessionHasNoErrors();
-        $this->assertNull($package->fresh()->sailing_ids);
+        $package->refresh();
+        $this->assertNull($package->cruise_ids);
+        $this->assertNull($package->sailing_ids);
     }
 
     public function test_voucher_email_and_admin_page_show_the_sailing_packages_without_changing_the_price(): void
@@ -154,6 +191,8 @@ class CruisePackagesTest extends TestCase
         $this->bundle(['name' => 'Hidden bundle', 'is_active' => false]);
         $this->bundle(['name' => 'Spa bundle', 'name_ar' => null, 'sailing_ids' => [$this->sailing()->id]]);
         $this->bundle(['name' => 'Other sailing bundle', 'sailing_ids' => [$this->otherSailingOfTheCruise()->id]]);
+        $this->bundle(['name' => 'Whole cruise bundle', 'cruise_ids' => [$this->sailing()->cruise_id], 'sailing_ids' => []]);
+        $this->bundle(['name' => 'Other cruise bundle', 'cruise_ids' => [$this->sailing('SCW-261105')->cruise_id], 'sailing_ids' => []]);
 
         Mail::fake();
         $booking = $this->book();
@@ -162,6 +201,8 @@ class CruisePackagesTest extends TestCase
         $this->get(route('booking.confirmation', $booking))->assertOk()
             ->assertSee('You can also enjoy the Ultimate Experience Bundle')
             ->assertSee('You can also enjoy the Spa bundle')
+            ->assertSee('You can also enjoy the Whole cruise bundle')
+            ->assertDontSee('Other cruise bundle')
             ->assertSee('30% discount on shisha')
             ->assertSee('120$ per person · children and infants free')
             ->assertDontSee('Hidden bundle')
