@@ -84,10 +84,12 @@
   @endif
 
   @if ($booking->inDisplayCurrency())
-    {{-- The guest's voucher and email show this currency: quote the same figure when arranging payment --}}
+    {{-- The guest's voucher and email show this currency only (no rate, no USD amount, step 62): quote the same
+         figure when arranging payment. The rate is shown here and to staff only. --}}
     <div class="mt-5 rounded-2xl border border-[#5B2A86]/25 bg-[#F1E9FB] p-4 text-sm text-[#3E1C5C]" role="note">
       <p class="font-bold">The guest booked in {{ $booking->display_currency === 'EGP' ? 'Egyptian pounds' : $booking->display_currency }} ({{ $booking->display_currency }})</p>
-      <p class="mt-1 tabular">Their voucher and email show <b>{{ $booking->money($booking->grand_total) }}</b>, at 1 USD = {{ number_format((float) $booking->exchange_rate, 2) }} {{ $booking->display_currency }} on the booking day.
+      <p class="mt-1 tabular">Their voucher, emails and account show only <b>{{ $booking->money($booking->grand_total) }}</b>, without an exchange rate or a USD amount.
+        Booked at 1 USD = {{ number_format((float) $booking->exchange_rate, 2) }} {{ $booking->display_currency }} on the booking day (staff only).
         Amounts on this page and payments are in USD: total <b>{{ Format::money($booking->grand_total) }}</b>@if (! $cancelled && $booking->amountDue() > 0), still due <b>{{ Format::money($booking->amountDue()) }}</b> ({{ $booking->money($booking->amountDue()) }})@endif.</p>
     </div>
   @endif

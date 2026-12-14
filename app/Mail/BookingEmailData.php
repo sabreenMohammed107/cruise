@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\BookingCabin;
 use App\Models\BookingTraveller;
 use App\Support\Bi;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * The booking as both booking emails show it (resources/views/mail/partials/booking-details.blade.php),
@@ -48,7 +49,6 @@ final class BookingEmailData
     public static function make(Booking $booking, bool $team = false): array
     {
         $money = $team ? static::money(...) : $booking->money(...);
-        $rate = ['currency' => $booking->display_currency, 'rate' => number_format((float) $booking->exchange_rate, 2)];
         $sailing = $booking->sailing;
         $cruise = $sailing->cruise;
         $date = fn ($d) => $d->translatedFormat('l j F Y');
@@ -90,12 +90,15 @@ final class BookingEmailData
             'tax_included' => (float) $booking->fees_total <= 0,
             'paid' => $money($booking->amount_paid),
             'due' => $money($booking->amountDue()),
+            // Guest email of an EGP booking: the booked currency only, never the rate or a USD amount (step 62), so
+            // nothing differs from the guest's bank rate; the rate is shown in the admin panel only (Admin → Bookings)
             'prices_note' => $team || ! $booking->inDisplayCurrency()
                 ? __('emails.prices_note')
-                : __('emails.prices_note_display', $rate + ['usd' => static::money($booking->grand_total)]),
-            // Team email, booked in EGP: shown at the top, next to the amount to collect
+                : __('emails.prices_note_display', ['currency' => Lang::has($name = "emails.currency_names.{$booking->display_currency}")
+                    ? __($name) : $booking->display_currency]),
+            // Team email, booked in EGP: the guest's amount at the top, next to the USD to collect; no rate (step 62)
             'guest_currency' => $team && $booking->inDisplayCurrency()
-                ? __('emails.guest_currency', $rate + ['total' => $booking->money($booking->grand_total)])
+                ? __('emails.guest_currency', ['currency' => $booking->display_currency, 'total' => $booking->money($booking->grand_total)])
                 : null,
             'guests' => static::guests($booking->guestCounts()),
             'contact' => ['email' => $booking->contact_email, 'phone' => trim($booking->contact_dial.' '.$booking->contact_phone)],

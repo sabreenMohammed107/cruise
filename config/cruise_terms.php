@@ -38,7 +38,7 @@ return [
             '"Safer Cruise", "we" and "us" mean the booking agency that operates cruises.safer.travel. "AROYA" or "the Carrier" means AROYA Cruises Limited, which operates the ship and the cruise.',
             '"Guest" means every person named on the booking. A "minor" is anyone under 18 years of age.',
             'The cruise fare covers your cabin and the cruise. Port & departure taxes, when they apply, are shown as a separate line of your booking total. Drinks, specialty dining, service charges, gratuities, shore excursions and fuel surcharges are not included unless your booking says otherwise.',
-            'Booking prices are charged in US dollars (USD); an amount shown in another currency is a guide at that day\'s rate. Charges set by AROYA, such as change fees and fines, are stated in Saudi riyals (SAR).',
+            'Booking prices are charged in US dollars (USD). Charges set by AROYA, such as change fees and fines, are stated in Saudi riyals (SAR).',
         ]],
         ['Booking & payment', [
             'Your booking is confirmed as soon as you submit it, and you receive a booking reference by email. There is no online payment on this website.',
@@ -135,7 +135,7 @@ return [
             'يُقصد بـ «Safer Cruise» و«نحن» وكالة الحجز التي تدير موقع cruises.safer.travel، ويُقصد بـ «أرويا» أو «الناقل» شركة أرويا للرحلات البحرية المحدودة التي تُشغِّل السفينة والرحلة.',
             'يُقصد بـ «الضيف» كل شخص مذكور اسمه في الحجز، و«القاصر» كل من لم يبلغ 18 عامًا.',
             'تشمل أجرة الرحلة المقصورة والرحلة البحرية. تظهر ضرائب الميناء والمغادرة، عند تطبيقها، بندًا مستقلًا في إجمالي الحجز. ولا تشمل الأجرة المشروبات والمطاعم المتخصصة ورسوم الخدمة والإكراميات والرحلات الشاطئية ورسوم الوقود الإضافية ما لم يُذكر خلاف ذلك في حجزك.',
-            'تُحتسب أسعار الحجز بالدولار الأمريكي، وأي مبلغ يظهر بعملة أخرى هو للاسترشاد بسعر صرف ذلك اليوم. أما الرسوم التي تحددها أرويا، مثل رسوم التعديل والغرامات، فهي بالريال السعودي.',
+            'تُحتسب أسعار الحجز بالدولار الأمريكي. أما الرسوم التي تحددها أرويا، مثل رسوم التعديل والغرامات، فهي بالريال السعودي.',
         ]],
         ['الحجز والدفع', [
             'يُؤكَّد حجزك فور إرساله، ويصلك رقم مرجعي للحجز عبر البريد الإلكتروني. لا يتوفر الدفع الإلكتروني على هذا الموقع.',
