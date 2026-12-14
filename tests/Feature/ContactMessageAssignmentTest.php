@@ -184,6 +184,36 @@ class ContactMessageAssignmentTest extends TestCase
         $index(['assigned' => 'nobody'])->assertSee('Seller Sami')->assertSee('Mine Mona')->assertSee('Unassigned Una');
     }
 
+    public function test_assigning_right_from_the_list_without_opening_the_message(): void
+    {
+        Notification::fake();
+        $admin = $this->staff('admin');
+        $seller = $this->staff('seller');
+        $message = $this->message();
+        $this->actingAs($admin, 'admin');
+        $list = route('admin.contact-messages.index', ['assigned' => 'none', 'page' => 1]);
+
+        // Each row has its own picker, saved on change, and the list doesn't mark the message read
+        $this->get($list)->assertOk()
+            ->assertSee('action="'.route('admin.contact-messages.assign', $message).'"', false)
+            ->assertSee('id="assign-'.$message->id.'"', false)
+            ->assertSee('Assigned to, for the message from Reem Alharbi');
+        $this->assertFalse($message->fresh()->is_read);
+
+        // Back to the same list, its filters kept
+        $this->from($list)->patch(route('admin.contact-messages.assign', $message), ['assigned_to' => $seller->id])
+            ->assertRedirect($list)->assertSessionHas('status', "Message assigned to {$seller->name}.");
+        $this->assertSame($seller->id, $message->fresh()->assigned_to);
+        $this->assertFalse($message->fresh()->is_read);
+        Notification::assertSentTo($seller, ContactMessageAssignedNotification::class);
+
+        $this->get(route('admin.contact-messages.index'))->assertSee('<option value="'.$seller->id.'" selected>', false);
+
+        // A seller's list shows the name, no picker
+        $this->actingAs($seller, 'admin')->get(route('admin.contact-messages.index'))->assertOk()
+            ->assertSee('Reem Alharbi')->assertDontSee('id="assign-'.$message->id.'"', false);
+    }
+
     public function test_removing_the_staff_member_leaves_the_message_unassigned(): void
     {
         $seller = $this->staff('seller');

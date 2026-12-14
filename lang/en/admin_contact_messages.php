@@ -59,6 +59,7 @@ return [
         'heading' => 'Assign to Staff',
         'field' => 'Staff member',
         'none' => 'Unassigned',
+        'row_label' => 'Assigned to, for the message from :name',
         'save' => 'Save',
         'help' => 'Any admin, supervisor or seller. They get a notification in the bell and can open this message, reply and mark it unread.',
         'by' => 'Assigned by :name on :date',
