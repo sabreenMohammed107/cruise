@@ -11,8 +11,6 @@
     </div>
   </div>
 
-  @include('admin.partials.flash')
-
   {{-- Status and on / off switch --}}
   <section class="card p-5 mt-5 flex flex-wrap items-center gap-4">
     <div class="flex-1 min-w-60">

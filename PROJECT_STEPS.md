@@ -3400,3 +3400,17 @@ label. Full suite: 534 passed. Checked in a headless browser as admin and seller
 `resources/views/admin/contact-messages/show.blade.php`, `resources/views/admin/notifications/index.blade.php`,
 `public/assets/js/admin-notifications.js`, `lang/en/admin_contact_messages.php`, `lang/ar/admin_contact_messages.php`;
 then `php artisan migrate --force`, `route:clear` (or `route:cache`) and `view:clear`.
+
+### Step 61b: Flash messages shown once in the admin panel (2026-12-14)
+
+`layouts/admin` already shows the flash message and form errors (`admin.partials.flash`) on every page, but four
+pages included it again, so "Saved." (or the errors box) appeared twice: Agent requests (list and one request),
+Assistant chats and Assistant tickets. The include is removed from those pages (the contact message pages were fixed
+in step 61); only the layout shows it now.
+
+**Tests:** `AdminFlashMessagesTest` (a status and an error appear exactly once on the six pages; fails without the
+fix). Full suite: 536 passed.
+
+**Deploy:** `resources/views/admin/agent-requests/index.blade.php`, `resources/views/admin/agent-requests/show.blade.php`,
+`resources/views/admin/assistant/index.blade.php`, `resources/views/admin/assistant/tickets.blade.php`; then
+`view:clear`. No migration.
