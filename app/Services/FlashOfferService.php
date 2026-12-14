@@ -14,7 +14,9 @@ use Illuminate\Support\Carbon;
  *              time: PromoCode::windowAt()), for this visitor (everyone / customers and guests / agents) and with uses
  *              left. Several: the one ending first (open-ended last), then the newest.
  *   popup()    what resources/views/partials/flash-offer.blade.php shows: the copy in the visitor's language (standard
- *              lines when the admin left one empty), the window's end for the countdown, the server's clock.
+ *              lines when the admin left one empty), the window's end for the countdown, the server's clock. A code
+ *              limited to some cruises (step 58) says where it works: in the standard description, or on its own
+ *              line ("scope") under the admin's description.
  *   claim()    "Claim" (POST /flash-offer/claim): the code is kept in the session (CLAIMED), the booking page applies it.
  */
 class FlashOfferService
@@ -49,13 +51,18 @@ class FlashOfferService
             return null;
         }
         $ends = $promo->endsAtNow();
+        // Step 58: where a limited code works ("Red Sea Discovery · 7 nights · from Jeddah"): in the standard
+        // description, or its own line under the admin's description
+        $where = $promo->conditionsSummary();
+        $description = $promo->tr('popup_description');
 
         return [
             'id' => $promo->id,
             'code' => $promo->code,
             'title' => $promo->tr('popup_title') ?: __('site.flash.default_title'),
             'headline' => $promo->tr('popup_headline') ?: $this->headline($promo),
-            'description' => $promo->tr('popup_description') ?: $this->minimumLine($promo),
+            'description' => $description ?: $this->minimumLine($promo, $where),
+            'scope' => $description && $where ? __('site.flash.valid_on', ['where' => $where]) : null,
             'terms' => $promo->tr('popup_terms'),
             // The countdown runs to the end of this window; the page corrects its own clock with serverNow
             'endsAt' => $ends?->toIso8601String(),
@@ -99,11 +106,14 @@ class FlashOfferService
         return __('site.flash.amount_off', ['amount' => $this->currency->format((float) $promo->value, $promo->currency ?: 'USD', 1.0)]);
     }
 
-    private function minimumLine(PromoCode $promo): string
+    /** "On all cruises, no minimum spend"; a limited code (step 58): "Only on 7 nights · from Jeddah, no minimum spend". */
+    private function minimumLine(PromoCode $promo, ?string $where = null): string
     {
+        $scoped = $where ? 'scoped_' : '';
+
         return (float) $promo->min_booking_amount > 0
-            ? __('site.flash.min_spend', ['amount' => $this->currency->format((float) $promo->min_booking_amount, $promo->currency ?: 'USD', 1.0)])
-            : __('site.flash.no_min_spend');
+            ? __("site.flash.{$scoped}min_spend", ['where' => $where, 'amount' => $this->currency->format((float) $promo->min_booking_amount, $promo->currency ?: 'USD', 1.0)])
+            : __("site.flash.{$scoped}no_min_spend", ['where' => $where]);
     }
 
     /** Seconds left in the current window (null: no end), for tests and logs. */

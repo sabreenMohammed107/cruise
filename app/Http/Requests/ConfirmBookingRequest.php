@@ -144,7 +144,8 @@ class ConfirmBookingRequest extends FormRequest
     /**
      * The code exists, is running now (its one-time period or weekly hours, Cairo time: a flash offer may have
      * ended while the guest was filling in the form), is for this visitor (customers / agents), has uses left (in all
-     * and for this guest), and fits this booking: every offer that takes something off allows a promo code, the code
+     * and for this guest), and fits this booking: its cruises / sailings / lengths / ports / cabin types (step 58),
+     * every offer that takes something off allows a promo code, the code
      * stacks with offers if any does, and the fare reaches its minimum (PricingService::quoteBooking(), checked again
      * when the booking is saved).
      */
@@ -164,13 +165,27 @@ class ConfirmBookingRequest extends FormRequest
 
         $offers = app(OfferService::class)->forSailing($this->sailing, $this->user('web'));
         $quote = app(PricingService::class)->quoteBooking($this->cabins, $promo, $offers, $this->sailing->departure_date);
-        if ($quote['promoBlocked']) {
+        if ($quote['promoNotApplicable']) {
+            // Step 58: the code is for other cruises / sailing dates / lengths / ports / cabin types
+            $validator->errors()->add('promoCode', self::notApplicableMessage($promo, $quote['promoNotApplicable']));
+        } elseif ($quote['promoBlocked']) {
             // An offer used by this booking (Admin → Offers, "Can be combined with promo codes" off), or a code that
             // doesn't stack with offers
             $validator->errors()->add('promoCode', __('site.booking.errors.promo_not_combinable'));
         } elseif ($quote['promoBelowMinimum']) {
             $validator->errors()->add('promoCode', self::minimumMessage($promo));
         }
+    }
+
+    /**
+     * Step 58: "This promo code is not valid for the selected cruise or sailing date. It works on: 7 nights · from
+     * Jeddah." ($reason: promo_not_for_sailing or promo_not_for_cabin, PromoCode::conditionsRefusal()).
+     */
+    public static function notApplicableMessage(PromoCode $promo, string $reason): string
+    {
+        $where = $promo->conditionsSummary();
+
+        return __('site.booking.errors.'.$reason).($where ? ' '.__('site.booking.errors.promo_valid_on', ['where' => $where]) : '');
     }
 
     /** "This code needs a booking of at least EGP 5,000 (cruise fare after offers)." */

@@ -107,6 +107,29 @@ final class Options
             ->values()->all();
     }
 
+    /**
+     * The departure ports of the cruises (CruiseFilters::ports(), the English names cruises store) as tick boxes,
+     * labelled in both languages, e.g. "Alexandria" => "Alexandria · الإسكندرية" (Admin → Route ports). Offers and
+     * promo codes.
+     *
+     * @return array<string, string>
+     */
+    public static function departurePorts(): array
+    {
+        $ports = CruiseFilters::ports();
+        $arabic = Port::whereIn('name_en', $ports)->pluck('name_ar', 'name_en');
+
+        return collect($ports)->mapWithKeys(fn (string $p) => [
+            $p => filled($arabic[$p] ?? null) && $arabic[$p] !== $p ? $p.' · '.$arabic[$p] : $p,
+        ])->all();
+    }
+
+    /** Cruise lengths of the cruises as tick boxes, e.g. [4 => "4 nights", 7 => "7 nights"]. Offers and promo codes. */
+    public static function cruiseNights(): array
+    {
+        return collect(CruiseFilters::nights())->mapWithKeys(fn (int $n) => [$n => $n.' '.($n === 1 ? 'night' : 'nights')])->all();
+    }
+
     /** Icon names drawn by core.js (SC.icon). */
     public static function icons(): array
     {

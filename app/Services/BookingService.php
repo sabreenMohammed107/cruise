@@ -95,6 +95,10 @@ class BookingService
             }
 
             $quote = $this->pricing->quoteBooking($cabins, $promo, $offers, $sailing->departure_date, $agent);
+            // Step 58: a code for other cruises / sailings / cabin types (its conditions may have changed since)
+            if ($quote['promoNotApplicable']) {
+                throw ValidationException::withMessages(['promoCode' => \App\Http\Requests\ConfirmBookingRequest::notApplicableMessage($promo, $quote['promoNotApplicable'])]);
+            }
             // An offer that can't be combined with a promo code started after the request was checked
             if ($quote['promoBlocked']) {
                 throw ValidationException::withMessages(['promoCode' => __('site.booking.errors.promo_not_combinable')]);

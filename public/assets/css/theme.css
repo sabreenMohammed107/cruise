@@ -454,6 +454,8 @@ body.has-mobile-bar { --fab-lift: 4.75rem; }
 .flash-title { margin-top: .55rem; font-weight: 600; font-size: .8rem; color: #CFE3F5; }
 .flash-headline { margin-top: .2rem; font-family: 'Sora', 'IBM Plex Sans Arabic', sans-serif; font-weight: 800; font-size: 1.6rem; line-height: 1.15; color: #FFC778; letter-spacing: -.01em; }
 .flash-desc { margin-top: .35rem; font-size: .8rem; line-height: 1.45; color: #E6F0FA; }
+/* Step 58: where a limited code works, under the admin's own description */
+.flash-scope { font-weight: 600; color: #FFE2B8; }
 .flash-body { padding: .9rem 1.1rem 1.1rem; }
 .flash-timer { text-align: center; }
 .flash-timer-label { font-size: .7rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }

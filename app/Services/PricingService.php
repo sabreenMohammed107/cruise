@@ -153,7 +153,8 @@ class PricingService
      *   per offer    summed over the booking, rounded to the cent, then capped at max_discount
      *   promo        on fare − offers, and only when every offer used is combinable and the code is stackable
      *                (otherwise left out: ConfirmBookingRequest refuses that code first), and fare − offers reaches
-     *                the code's minimum booking amount (promoBelowMinimum otherwise)
+     *                the code's minimum booking amount (promoBelowMinimum otherwise); a code limited to some
+     *                cruises / sailings / lengths / ports / cabin types only on those (promoNotApplicable otherwise)
      *   total        fare + fees − offers − promo (fees: port & departure taxes, never discounted)
      *
      * An offer marked "instead of the commission" drops the agent rate: the booking is priced at the public prices.
@@ -187,6 +188,18 @@ class PricingService
 
         $offerLines = array_map(fn ($l) => array_diff_key($l, ['offer' => true]), $used);
         $offerDiscount = self::cents(array_sum(array_column($offerLines, 'discount')));
+        // Step 58: a code limited to some cruises / sailings / lengths / ports / cabin types only on those
+        // (PromoCode::conditionsRefusal(): promo_not_for_sailing or promo_not_for_cabin)
+        $promoNotApplicable = null;
+        if ($promo && $promo->hasConditions() && $cabins !== []) {
+            $promoNotApplicable = $promo->conditionsRefusal(
+                $cabins[0]['price']->sailing,
+                array_map(fn ($c) => $c['price']->loadMissing('cabinCategory')->cabinCategory->slug, $cabins),
+            );
+            if ($promoNotApplicable) {
+                $promo = null;
+            }
+        }
         // A promo code only with offers that allow it (among the ones that took something off), and a code that
         // doesn't stack with offers (step 48) only when no offer took anything off
         $promoBlocked = $promo && collect($used)->contains(fn ($l) => ! $l['offer']->combinable || ! $promo->stackable);
@@ -230,6 +243,8 @@ class PricingService
             'promo' => $promo?->snapshot(),
             'promoBlocked' => $promoBlocked,
             'promoBelowMinimum' => $promoBelowMinimum,
+            // Step 58: why the code doesn't work on this booking (a key of site.booking.errors), null when it does
+            'promoNotApplicable' => $promoNotApplicable,
             'agent' => $agent,
             'total' => $fare + $fees - $offerDiscount - $discount,
             'count' => (int) array_sum(array_column($parts, 'count')),

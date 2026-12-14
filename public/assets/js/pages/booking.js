@@ -84,13 +84,22 @@ document.addEventListener('sc:ready', () => {
     if (wrap) h = h.replace(/ ([−×=·]) /g, ' $1 ');
     return `<span class="block text-xs font-normal text-muted mt-0.5 leading-relaxed" data-offer-hint>${SC.esc(h)}</span>`;
   };
-  // r.data.message: why a code is refused (unknown, flash offer over, used up, …), kept for the promo form
+  // r.data.message: why a code is refused (unknown, flash offer over, used up, for other cruises, …), kept for the
+  // promo form; r.data.reason: its key (e.g. promo_not_for_sailing)
   let promoRefusal = '';
+  let promoReason = '';
   const checkPromo = async (code) => {
-    const r = await SC.api('POST', SC.route('bookingPromo'), { code, sailing: b.sailingId });
+    // Step 58: with the cabins too, so a code for other cruises / dates / cabin types is refused saying where it works
+    const r = await SC.api('POST', SC.route('bookingPromo'), { code, sailing: b.sailingId, cabins: b.rooms.map((room) => room.cabinId) });
     if (r.ok) D.promos[r.data.code] = r.data;
     promoRefusal = r.ok ? '' : (r.data && r.data.message) || '';
+    promoReason = r.ok ? '' : (r.data && r.data.reason) || '';
     return r.ok;
+  };
+  // Step 58: "This promo code is not valid for the selected cruise or sailing date. It works on: 7 nights · from Jeddah."
+  const notApplicableError = (code, reason) => {
+    const where = ((D.promos[code] || {}).scope || {}).summary;
+    return err(reason) + (where ? ` ${err('promo_valid_on', { where })}` : '');
   };
   // "This code needs a booking of at least EGP 5,000 …" (the code's own currency is in the server's message; here USD
   // shown in the visitor's currency)
@@ -116,8 +125,13 @@ document.addEventListener('sc:ready', () => {
   const applyFlash = async (announce) => {
     const c = SC.flashClaim.get();
     if (!c || b.promoCode) return;
-    if (!(await checkPromo(c.code))) { SC.flashClaim.clear(); if (announce && promoRefusal) SC.toast(promoRefusal, 'error'); return; }
+    if (!(await checkPromo(c.code))) {
+      // Step 58: a flash code for other cruises / dates / cabins stays claimed (for another booking); the guest is told why
+      if (promoReason.startsWith('promo_not_for_')) { if (promoRefusal) SC.toast(promoRefusal, 'error'); return; }
+      SC.flashClaim.clear(); if (announce && promoRefusal) SC.toast(promoRefusal, 'error'); return;
+    }
     const q = quote(c.code);
+    if (q.promoNotApplicable) { SC.toast(notApplicableError(c.code, q.promoNotApplicable), 'error'); return; }
     if (q.promoBlocked || q.promoBelowMinimum) {
       if (announce) SC.toast(q.promoBlocked ? err('promo_not_combinable') : minimumError(c.code), 'error');
       return;
@@ -475,7 +489,7 @@ document.addEventListener('sc:ready', () => {
           <input id="promo" class="field uppercase" placeholder="${t('promo_placeholder')}" value="${SC.esc(b.promoCode || '')}">
           ${b.promoCode ? `<button type="button" class="btn btn-outline shrink-0" id="promo-remove">${t('remove')}</button>` : `<button class="btn btn-outline shrink-0">${t('apply')}</button>`}
         </form>
-        <p class="err ${q.promoBlocked || q.promoBelowMinimum ? 'show' : ''}" id="promo-err">${q.promoBlocked ? err('promo_not_combinable') : q.promoBelowMinimum ? minimumError(b.promoCode) : t('promo_error')}</p>
+        <p class="err ${q.promoNotApplicable || q.promoBlocked || q.promoBelowMinimum ? 'show' : ''}" id="promo-err">${q.promoNotApplicable ? SC.esc(notApplicableError(b.promoCode, q.promoNotApplicable)) : q.promoBlocked ? err('promo_not_combinable') : q.promoBelowMinimum ? minimumError(b.promoCode) : t('promo_error')}</p>
         ${q.promo && q.promo.endsAt ? `<p class="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-sun-600" data-flash-note>${SC.icon('clock', 'w-4 h-4')}${SC.esc(SC.t('flash.code_until', { time: new Date(q.promo.endsAt).toLocaleTimeString(SC.t('date_locale'), { hour: '2-digit', minute: '2-digit' }) }))}</p>` : ''}
 
         <div class="mt-6 rounded-2xl bg-ocean-50 p-5 flex flex-wrap items-end justify-between gap-3">
@@ -494,6 +508,8 @@ document.addEventListener('sc:ready', () => {
       if (!ok) { refuse(promoRefusal && code ? promoRefusal : t('promo_error')); return; }
       // An offer of this booking can't be combined with a promo code (the server refuses it too)
       const check = quote(code);
+      // Step 58: for other cruises / sailing dates / cabin types (the server refuses it too)
+      if (check.promoNotApplicable) { refuse(notApplicableError(code, check.promoNotApplicable)); return; }
       if (check.promoBlocked) { refuse(err('promo_not_combinable')); return; }
       if (check.promoBelowMinimum) { refuse(minimumError(code)); return; }
       b.promoCode = code; save(); renderReview(); renderSummary(); SC.toast(t('promo_applied', { code, label: D.promos[code].label }));
