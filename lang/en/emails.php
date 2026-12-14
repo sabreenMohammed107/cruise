@@ -35,6 +35,15 @@ return [
     'cancelled_again' => 'Still want to sail? You can book again at any time, subject to availability.',
     'cancelled_button' => 'Book again',
     'cancelled_paid' => 'Already paid? Message us on WhatsApp with your payment receipt and we will sort it out.',
+    // ... cancelled again after a restore (step 57): nothing paid within the new hold
+    'cancelled_intro_restored' => "We didn't receive a payment for this booking within :hours hours of it being restored, so it was cancelled automatically and its cabin released.",
+
+    // Guest (and agent): booking restored by our team (App\Mail\BookingRestored, step 57), the booking email's layout
+    'restored_subject' => 'Your booking :ref is active again',
+    'restored_title' => 'Your booking is active again',
+    'restored_intro' => 'Good news: our team has restored your booking :ref. It is active again under the same reference, and your cabin is held for you.',
+    'restored_hold_title' => 'New :hours-hour hold to complete payment',
+    'restored_hold' => 'Your booking is held for :hours hours from now, until :date, :time Cairo time. Please complete your payment before then: if no payment is received, the booking is cancelled automatically.',
 
     // Team: new booking
     'team_subject' => 'New booking :ref: arrange payment',

@@ -16,6 +16,9 @@ use Throwable;
  *
  * Any payment recorded before the hold is over keeps the booking (part payments too): only bookings with nothing
  * paid are cancelled. Bookings from before the hold have no hold_until and are never cancelled this way.
+ *
+ * A booking staff restored with nothing paid (step 57) has a new hold_until, config cruise.hold_hours from the
+ * restore: it is picked up here like any other, and cancelled again only once that new hold is over.
  */
 class UnpaidBookings
 {
@@ -30,8 +33,10 @@ class UnpaidBookings
                 if (! $booking) {
                     return null;
                 }
+                // A booking held again after a restore (step 57) counts its hours from the restore
                 $note = '['.now()->format('j M Y, H:i').'] Cancelled automatically: nothing paid within '
-                    .$booking->confirmed_at?->diffInHours($booking->hold_until).' hours of booking. The guest was emailed.';
+                    .$booking->holdHours().' hours of '.($booking->holdIsFromRestore() ? 'being restored' : 'booking')
+                    .'. The guest was emailed.';
                 $booking->forceFill([
                     'status' => BookingStatus::Cancelled,
                     'cancelled_at' => now(),

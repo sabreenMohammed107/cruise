@@ -21,7 +21,7 @@ class Booking extends Model
         'reference', 'user_id', 'agent_id', 'agent_tier_id', 'sailing_id', 'cabin_category_id', 'promo_code_id', 'status', 'payment_status',
         'adults', 'children', 'infants', 'contact_email', 'contact_dial', 'contact_phone',
         'fare_total', 'fees_total', 'discount_total', 'offer_discount_total', 'agent_discount_total', 'grand_total', 'amount_paid', 'currency', 'display_currency', 'exchange_rate', 'locale',
-        'price_snapshot', 'confirmed_at', 'paid_at', 'cancelled_at', 'hold_until', 'admin_notes', 'seller_id',
+        'price_snapshot', 'confirmed_at', 'paid_at', 'cancelled_at', 'hold_until', 'restored_at', 'admin_notes', 'seller_id',
     ];
 
     protected function casts(): array
@@ -51,6 +51,7 @@ class Booking extends Model
             'paid_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'hold_until' => 'datetime',
+            'restored_at' => 'datetime',
         ];
     }
 
@@ -295,9 +296,36 @@ class Booking extends Model
         $until = $this->heldUntil();
 
         return $until ? [
-            'hours' => (int) round($this->confirmed_at ? $this->confirmed_at->diffInMinutes($until) / 60 : (int) config('cruise.hold_hours')),
+            'hours' => $this->holdHours(),
             'until' => $until->copy()->setTimezone(config('cruise.hold_timezone', config('app.timezone'))),
+            // Held again after staff restored it (step 57): the guest and the team are told so
+            'restored' => $this->holdIsFromRestore(),
         ] : null;
+    }
+
+    /**
+     * When the current hold began: when staff restored the booking (step 57: a restore with nothing paid holds it
+     * again from that moment), otherwise when it was booked.
+     */
+    public function holdStartedAt(): ?CarbonInterface
+    {
+        return $this->holdIsFromRestore() ? $this->restored_at : $this->confirmed_at;
+    }
+
+    /** The hold was set by a restore, not by the booking itself. */
+    public function holdIsFromRestore(): bool
+    {
+        return $this->restored_at !== null && $this->hold_until !== null && $this->hold_until->gt($this->restored_at);
+    }
+
+    /** The hold's length in whole hours (24 by default), from holdStartedAt() to hold_until. */
+    public function holdHours(): int
+    {
+        $start = $this->holdStartedAt();
+
+        return $start && $this->hold_until
+            ? (int) round($start->diffInMinutes($this->hold_until) / 60)
+            : (int) config('cruise.hold_hours');
     }
 
     /** Held, nothing paid, and the hold is over: to cancel (App\Services\UnpaidBookings). */

@@ -3150,3 +3150,62 @@ console errors. Not run on a real iPhone or in WebKit (no matching WebKit driver
 (new), `resources/views/pages/catalog.blade.php`, `resources/views/booking/show.blade.php`,
 `resources/views/account/dashboard.blade.php`, `lang/en/site.php`, `lang/ar/site.php`; then `php artisan view:clear`.
 Check on an iPhone after the deploy.
+
+---
+
+## Step 57: A restored booking is held 24 hours again, and the guest is emailed (2026-12-14)
+
+Client report: restoring a cancelled booking (Admin → Bookings → a booking → **Restore booking**,
+`Admin\BookingController::restore()`) made it confirmed again, but with **no hold** (`hold_until` was cleared, so
+`bookings:cancel-unpaid` never looked at it again) and **no email** to the guest.
+
+**Now, when staff restore a booking:**
+- **Nothing paid** → held again for `config('cruise.hold_hours')` (24) hours **from the restore**: `hold_until = now()
+  + 24h`, and the new column **`bookings.restored_at`** (migration `2026_12_14_000001_add_restored_at_to_bookings`)
+  records when. `bookings:cancel-unpaid` (every 5 minutes, `App\Services\UnpaidBookings`) handles it like any held
+  booking: kept during the new 24 hours, cancelled again (with the "cancelled" email) only if still nothing is paid
+  when they are over. The hold instant is the same in every zone; it is shown in Cairo time
+  (`cruise.hold_timezone`), e.g. restored 3 Dec 14:00 Riyadh → "until 4 Dec 2026, 13:00 Cairo time".
+- **Something paid** (in part or in full) → no hold, as for every booking: any payment keeps a booking
+  (`Booking::scopeHoldExpired()` only takes bookings with nothing paid). The auto-cancel never cancels a part-paid
+  booking, so a 24-hour deadline would be a false promise. The email then has no deadline (and no "what happens
+  next" box when fully paid).
+- **Email** `App\Mail\BookingRestored`, subject "Your booking :ref is active again" / "تمت إعادة تفعيل حجزك :ref", in
+  the booking's language (`bookings.locale`). It reuses the booking email's template (`mail/booking-confirmed`) with
+  its own title and intro (active again under the same reference) and a highlighted box "New 24-hour hold to complete
+  payment / مهلة جديدة 24 ساعة لإتمام الدفع" with the Cairo day and time. Booking details, the "View your booking"
+  button (signed voucher link) and the cancellation policy as in the booking email. Sent to the booking's contact
+  email and, on an **agent (B2B) booking**, also to the agent (greeted by name) when that is another address.
+  Sent after the restore is saved: a mail failure doesn't undo the restore; it is reported, written in the team
+  notes and shown in red on the page ("let them know yourself").
+- **Team notes** (the booking's log): "Restored to confirmed by Sara. Nothing paid: held again for 24 hours, until
+  4 Dec 2026, 13:00 Cairo time, then cancelled automatically if still unpaid." (or "Already paid in part or in full:
+  no hold."), then "Restore email sent to noura@example.com and agent@example.com." The success message repeats
+  the hold and who was emailed. If the new hold runs out: "Cancelled automatically: nothing paid within 24 hours of
+  being restored."
+
+**Where the new hold shows** (`Booking::holdForDisplay()` now returns `restored` too; the hold length comes from
+`Booking::holdHours()`, counted from `holdStartedAt()` = `restored_at` for a restore's hold, else `confirmed_at`,
+so it says 24 hours, not the time since the booking was first made):
+- Guest confirmation page / voucher: "This booking was restored and is held again for 24 hours, until …" /
+  "تمت استعادة هذا الحجز وهو معلّق من جديد لمدة 24 ساعة، حتى …" (`site.confirmation.hold_restored`).
+- Admin booking page: "Held 24 hours again since it was restored on 3 Dec 2026, 13:00, until 4 Dec 2026, 13:00 Cairo
+  time …"; a restored paid booking shows "Restored on …". The restore panel and its confirm dialog now say the guest
+  is emailed and the booking is held 24 hours if nothing is paid (they said "the guest is not notified").
+- The "cancelled" email after a restore's hold: "… within 24 hours of it being restored …"
+  (`emails.cancelled_intro_restored`).
+
+**Words:** `lang/{en,ar}/emails.php` (`restored_*`, `cancelled_intro_restored`), `lang/{en,ar}/site.php`
+(`confirmation.hold_restored`).
+
+**Tests** (`BookingRestoreTest`): unpaid restore held 24 hours from the restore, said in the email (English),
+voucher and admin page, kept at 23:59 into the new hold and cancelled after it with the "restored" wording; a payment
+within the new hold keeps it; Arabic booking → Arabic email and voucher; agent booking → two emails (guest and agent);
+part-paid restore → no hold, email without a deadline. Full suite: 515 passed. The email checked by eye in both
+languages (rendered from a scratch copy).
+
+**Deploy:** the migration, `app/Models/Booking.php`, `app/Http/Controllers/Admin/BookingController.php`,
+`app/Mail/BookingRestored.php` (new), `app/Services/UnpaidBookings.php`, `resources/views/mail/booking-confirmed.blade.php`,
+`resources/views/mail/booking-cancelled.blade.php`, `resources/views/booking/confirmation.blade.php`,
+`resources/views/admin/bookings/show.blade.php`, `lang/en/emails.php`, `lang/ar/emails.php`, `lang/en/site.php`,
+`lang/ar/site.php`; then `php artisan migrate`, `view:clear`. Bookings restored before this deploy keep no hold.
