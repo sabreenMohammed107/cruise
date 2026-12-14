@@ -3313,3 +3313,34 @@ the departure day before it sails. Full suite: 526 passed. Checked in a headless
 `app/Services/Assistant/Tools/QuotePrice.php`, `public/assets/js/core.js`, `public/assets/js/pages/details.js`,
 `public/assets/js/pages/booking.js`, `lang/en/site.php`, `lang/ar/site.php`; then `view:clear` and `cache:clear` (the
 cached cruise list). No migration.
+
+## Step 60: The logo in Arabic: "سافر كروز / من سافر ترافيل" (2026-12-14)
+
+**Why:** the logo was English on the Arabic site too (Step 5d had kept "SaferCruise / by safer.travel" as a fixed
+brand). It now follows the page language (`app()->getLocale()`): **Arabic** "سافر" (ocean-800 / white) + "كروز"
+(lagoon) with "من سافر ترافيل" under it; **English** unchanged, "SaferCruise / by safer.travel". The ship icon,
+colours, sizes and fonts are the same (the Arabic letters use IBM Plex Sans Arabic, the fallback of `.font-display`).
+
+**Words:** `lang/{en,ar}/site.php` → new group `brand` (`first`, `second`, `tagline`, `parent` = the link text
+"safer.travel" / "سافر ترافيل" in the emails). The logo's screen-reader label (`site.nav.logo`) in Arabic is now
+"الصفحة الرئيسية لسافر كروز".
+
+**Where:**
+- `partials/logo.blade.php` → desktop header, mobile menu (drawer), footer on every page, so also the booking
+  (checkout) page and the booking confirmation / voucher page. Arabic has a space between the two words (English is
+  one word in two colours); the name and the line under it don't wrap. The row follows `dir`: ship on the left in
+  English, on the right in Arabic, text aligned to the start.
+- `mail/layout.blade.php` → header of every booking email (confirmed, restored, cancelled, team), in the booking's
+  language (`bookings.locale`); the line under the name is still a white link to https://safer.travel.
+- `assistant/report-print.blade.php` → chat report print page (name and tab title).
+- **Not changed:** the voucher banners (`public/images/voucher/*.jpg`) are pictures of the Menatours and Safer (سافر)
+  logos, already in both languages, with no SaferCruise text. The admin panel is always English (`SetLocale`).
+
+**Tests:** `HomeContentTest` (the logo is in Arabic 3 times — header, drawer, footer — on `/`, `/cruises`, `/ship`
+and `/login` in Arabic, and in English in English), `BookingEmailsTest` (English and Arabic email headers). Full
+suite: 526 passed. Checked in a headless browser at 1280 px and 375 px, Arabic and English: header, mobile header,
+open drawer and footer aligned, nothing cut off, 0 console errors.
+
+**Deploy:** `lang/en/site.php`, `lang/ar/site.php`, `resources/views/partials/logo.blade.php`,
+`resources/views/mail/layout.blade.php`, `resources/views/assistant/report-print.blade.php`; then `view:clear`. No
+migration.

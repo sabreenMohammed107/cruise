@@ -170,13 +170,22 @@ class HomeContentTest extends TestCase
         $ar = ['ميناء المغادرة','شهر المغادرة', 'الضيوف', 'رحلة مطابقة', 'الرحلات', 'حجوزاتي', 'تواصل معنا', '© '.now()->year.' Safer. جميع الحقوق محفوظة.'];
         $this->get('/')->assertOk()->assertSee($en)->assertSee('>عربي</button>', false);
 
-        // Header and footer on every page; the logo stays as it is
+        // Header and footer on every page; the logo (header, mobile menu, footer) in the page language:
+        // "SaferCruise / by safer.travel" in English, "سافر كروز / من سافر ترافيل" in Arabic
         foreach (['/', '/cruises', '/ship', '/login'] as $url) {
-            $this->inArabic()->get($url)->assertOk()
+            $page = $this->inArabic()->get($url)->assertOk()
                 ->assertSee(array_slice($ar, 4))
                 ->assertSee('>English</button>', false)
-                ->assertSee('>Safer</span><span', false)
-                ->assertSee('by safer.travel');
+                ->assertSee('aria-label="الصفحة الرئيسية لسافر كروز"', false)
+                ->assertDontSee('>Safer</span>', false)
+                ->assertDontSee('>by safer.travel</span>', false); // (the page script's words carry both languages)
+            $this->assertSame(3, substr_count($page->getContent(), '>سافر</span> <span'), $url);
+            $this->assertSame(3, substr_count($page->getContent(), '>كروز</span>'), $url);
+            $this->assertSame(3, substr_count($page->getContent(), '>من سافر ترافيل</span>'), $url);
+
+            $page = $this->withUnencryptedCookie('sc_lang', 'en')->get($url)->assertOk()->assertSee('aria-label="Safer Cruise home"', false)->assertDontSee('>سافر</span>', false);
+            $this->assertSame(3, substr_count($page->getContent(), '>Safer</span><span'), $url);
+            $this->assertSame(3, substr_count($page->getContent(), '>by safer.travel</span>'), $url);
         }
         $response = $this->inArabic()->get('/')->assertSee(array_slice($ar, 0, 4));
 

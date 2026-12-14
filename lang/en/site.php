@@ -8,7 +8,16 @@
 
 return [
 
-    // Header and mobile menu (the logo text "SaferCruise / by safer.travel" is a fixed brand and is not translated)
+    // Logo text (partials/logo.blade.php: header, mobile menu, footer; also the booking emails' header and the report
+    // print page): "Safer" + "Cruise" in two colours, then the line under it. Arabic: "سافر كروز / من سافر ترافيل".
+    'brand' => [
+        'first' => 'Safer',
+        'second' => 'Cruise',
+        'tagline' => 'by safer.travel',
+        'parent' => 'safer.travel',     // the link text of "by :site" in the emails' header (emails.tagline)
+    ],
+
+    // Header and mobile menu
     'nav' => [
         'home' => 'Home',
         'catalog' => 'Cruises',
