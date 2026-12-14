@@ -3414,3 +3414,20 @@ fix). Full suite: 536 passed.
 **Deploy:** `resources/views/admin/agent-requests/index.blade.php`, `resources/views/admin/agent-requests/show.blade.php`,
 `resources/views/admin/assistant/index.blade.php`, `resources/views/admin/assistant/tickets.blade.php`; then
 `view:clear`. No migration.
+
+### Step 61c: "Messages assigned to me" on the dashboard (2026-12-14)
+
+Admin → Dashboard has a wide card under the four figures, for every staff member (admins, supervisors, sellers):
+**{n} Messages assigned to me**, with an amber "{n} unread" tag (or "All read"), and **View messages**. It counts only
+the contact messages assigned to the person signed in (also for admins, who can see everyone's). The card opens the
+list: on the "Assigned to me" filter for admins and supervisors (`?assigned=me`), their own list for sellers. The
+card is amber while some are unread. It has its own row so the four money figures keep their width.
+
+**Words:** `lang/{en,ar}/admin_contact_messages.php` → `dashboard` (`label`, `unread`, `all_read`, `open`).
+
+**Tests:** `ContactMessageAssignmentTest::test_the_dashboard_counts_the_messages_assigned_to_me` (seller 2 / 1 unread,
+admin only theirs, the two links, "All read", 0 with no unread tag). Checked in a headless browser at 1366 px and
+1100 px, as admin and seller, 0 console errors.
+
+**Deploy:** `app/Http/Controllers/Admin/DashboardController.php`, `resources/views/admin/dashboard.blade.php`,
+`lang/en/admin_contact_messages.php`, `lang/ar/admin_contact_messages.php`; then `view:clear`. No migration.

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\BookingStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
+use App\Models\ContactMessage;
 use App\Models\Sailing;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -19,6 +20,8 @@ class DashboardController extends Controller
 
         $confirmed = $bookings()->where('status', BookingStatus::Confirmed);
         $awaiting = $bookings()->awaitingPayment();
+        // Contact messages assigned to me (step 61), for every staff member: how many, and how many still unread
+        $myMessages = fn () => ContactMessage::where('assigned_to', $user->id);
 
         return view('admin.dashboard', [
             'stats' => [
@@ -26,6 +29,12 @@ class DashboardController extends Controller
                 'awaitingCount' => (clone $awaiting)->count(),
                 'outstanding' => (float) (clone $awaiting)->selectRaw('SUM(grand_total - amount_paid) as due')->value('due'),
                 'collectedThisMonth' => (float) (clone $confirmed)->where('paid_at', '>=', now()->startOfMonth())->sum('amount_paid'),
+            ],
+            'myMessages' => [
+                'total' => $myMessages()->count(),
+                'unread' => $myMessages()->unread()->count(),
+                // Admins and supervisors see everyone's messages: the link opens the "Assigned to me" filter
+                'url' => route('admin.contact-messages.index', $user->can('assign-contact-messages') ? ['assigned' => 'me'] : []),
             ],
             'awaiting' => $awaiting->with(['sailing.cruise', 'cabinCategory', 'cabins.cabinCategory', 'seller'])->oldest('confirmed_at')->limit(10)->get(),
             'recent' => $bookings()->with(['sailing.cruise', 'cabinCategory', 'cabins.cabinCategory', 'seller'])->latest('confirmed_at')->limit(8)->get(),
