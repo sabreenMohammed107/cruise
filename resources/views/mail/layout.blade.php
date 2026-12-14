@@ -28,14 +28,15 @@
     <tr>
       <td align="center" style="padding:24px 12px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#FFFFFF;border-radius:16px;overflow:hidden;">
-          {{-- Header: the site logo as text (images are often blocked in email) --}}
+          {{-- Header: the site logo as text (images are often blocked in email), in the booking's language:
+               "SaferCruise / by safer.travel" or "سافر كروز / من سافر ترافيل" (lang/{en,ar}/site.php → brand) --}}
           <tr>
             <td style="background:#124A80;padding:22px 28px;text-align:{{ $rtl ? 'right' : 'left' }};">
-              <span style="font-size:22px;font-weight:700;color:#FFFFFF;">Safer</span><span style="font-size:22px;font-weight:700;color:#2BC4D9;">Cruise</span>
+              <span style="font-size:22px;font-weight:700;color:#FFFFFF;">{{ __('site.brand.first') }}</span>{{ $rtl ? ' ' : '' }}<span style="font-size:22px;font-weight:700;color:#2BC4D9;">{{ __('site.brand.second') }}</span>
               {{-- "safer.travel" as a white link. Mail apps recolour links (and turn plain "safer.travel" into a blue
                    one), so the colour is on the link, on a span inside it (what Outlook / Gmail keep) and in a
                    head rule with !important (Apple Mail, Outlook.com). --}}
-              <div style="font-size:12px;color:#FFFFFF;margin-top:2px;">{!! __('emails.tagline', ['site' => '<a href="https://safer.travel" class="sc-white-link" style="color:#FFFFFF !important;text-decoration:none !important;font-weight:600;"><span style="color:#FFFFFF;text-decoration:none;">safer.travel</span></a>']) !!}</div>
+              <div style="font-size:12px;color:#FFFFFF;margin-top:2px;">{!! __('emails.tagline', ['site' => '<a href="https://safer.travel" class="sc-white-link" style="color:#FFFFFF !important;text-decoration:none !important;font-weight:600;"><span style="color:#FFFFFF;text-decoration:none;">'.e(__('site.brand.parent')).'</span></a>']) !!}</div>
             </td>
           </tr>
           <tr>

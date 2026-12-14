@@ -6,7 +6,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>{{ $report->title }} · Safer Cruise</title>
+  <title>{{ $report->title }} · {{ __('site.brand.first') }} {{ __('site.brand.second') }}</title>
   @include('partials.favicon')
   {{-- Print page of a chat report (AssistantReportController@print): the browser's "Save as PDF" makes the PDF --}}
   <style>
@@ -42,7 +42,7 @@
   <main>
     <header>
       <div>
-        <div class="brand">Safer<span>Cruise</span></div>
+        <div class="brand">{{ __('site.brand.first') }}{{ $ar ? ' ' : '' }}<span>{{ __('site.brand.second') }}</span></div>
         <h1>{{ $report->title }}</h1>
         <p class="meta">
           {{ $user->name }} · {{ $ar ? 'تاريخ الإنشاء' : 'Generated' }} {{ now()->format('Y-m-d H:i') }}

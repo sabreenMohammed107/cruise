@@ -82,6 +82,9 @@ class BookingEmailsTest extends TestCase
             $this->assertStringContainsString(e($text), $html, $text);
         }
         $this->assertStringNotContainsString('Born ', $html); // dates of birth are for the team only
+        // Logo in the header: "SaferCruise / by safer.travel"
+        $this->assertStringContainsString('#FFFFFF;">Safer</span><span style="font-size:22px;font-weight:700;color:#2BC4D9;">Cruise</span>', $html);
+        $this->assertStringContainsString('text-decoration:none;">safer.travel</span></a>', $html);
 
         $team = $this->sent(NewBookingForTeam::class);
         $team->assertHasSubject("New booking {$booking->reference}: arrange payment");
@@ -108,6 +111,11 @@ class BookingEmailsTest extends TestCase
             $this->assertStringContainsString(e($text), $html, $text);
         }
         $this->assertStringNotContainsString('Your cruise is booked', $html);
+        // Logo in the header: "سافر كروز / من سافر ترافيل" (still a link to safer.travel)
+        $this->assertStringContainsString('#FFFFFF;">سافر</span> <span style="font-size:22px;font-weight:700;color:#2BC4D9;">كروز</span>', $html);
+        $this->assertStringContainsString('من <a href="https://safer.travel"', $html);
+        $this->assertStringContainsString('text-decoration:none;">سافر ترافيل</span></a>', $html);
+        $this->assertStringNotContainsString('>Safer</span>', $html);
 
         $team = $this->sent(NewBookingForTeam::class);
         $this->assertSame('ar', $team->locale);
@@ -187,7 +195,7 @@ class BookingEmailsTest extends TestCase
 
         // White in every mail app: on the link, on a span inside it, and in a head rule
         $this->assertStringContainsString('<a href="https://safer.travel" class="sc-white-link" style="color:#FFFFFF !important;', $html);
-        $this->assertStringContainsString('<span style="color:#FFFFFF;text-decoration:none;">safer.travel</span>', $html);
+        $this->assertStringContainsString('<span style="color:#FFFFFF;text-decoration:none;">سافر ترافيل</span>', $html); // Arabic logo
         $this->assertStringContainsString('a.sc-white-link, a.sc-white-link span', $html);
         $this->assertStringContainsString('لديك سؤال؟ راسلنا عبر واتساب.', $html);
         $this->assertStringNotContainsString('رُدّ على هذه الرسالة', $html);
