@@ -42,7 +42,6 @@
     @endif
   </div>
 
-  @include('admin.partials.flash')
 
   <div class="card overflow-hidden mt-5">
     <div class="overflow-x-auto">
@@ -66,7 +65,19 @@
               </td>
               <td class="p-3 max-w-md {{ $m->is_read ? 'text-muted' : '' }}" dir="auto">{{ Str::limit($m->message, 110) }}</td>
               <td class="p-3 whitespace-nowrap" data-assigned-cell>
-                @if ($m->assignedTo)
+                @if ($assigns)
+                  {{-- Assign right from the list: saved as soon as a name is chosen (back to this page, filters kept) --}}
+                  <form method="POST" action="{{ route('admin.contact-messages.assign', $m) }}">
+                    @csrf @method('PATCH')
+                    <label for="assign-{{ $m->id }}" class="sr-only">{{ $t('assign.row_label', ['name' => $m->name]) }}</label>
+                    <select id="assign-{{ $m->id }}" name="assigned_to" onchange="this.form.submit()"
+                            class="field !py-1.5 !px-2 !w-auto text-xs min-w-36 {{ $m->assigned_to ? 'font-semibold' : '!bg-sun-50 !border-sun-100 text-sun-600 font-semibold' }}">
+                      <option value="">{{ $t('unassigned') }}</option>
+                      @include('admin.bookings.assignee-options', ['selected' => $m->assigned_to, 'assignedUser' => $m->assignedTo])
+                    </select>
+                    <noscript><button class="btn btn-ghost btn-sm">{{ $t('assign.save') }}</button></noscript>
+                  </form>
+                @elseif ($m->assignedTo)
                   <span class="inline-flex items-center gap-1.5 font-semibold"><i data-icon="user" class="w-4 h-4 text-ocean-600"></i>{{ $m->assignedTo->name }}@if ($m->assigned_to === $me) <span class="text-xs text-muted font-normal">{{ $t('you') }}</span>@endif</span>
                 @else
                   <span class="tag tag-sun">{{ $t('unassigned') }}</span>

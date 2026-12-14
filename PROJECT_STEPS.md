@@ -3370,6 +3370,8 @@ three. `ContactMessage`: relations `assignedTo()` / `assignedBy()`, scope `visib
 dropdown of staff (`?assigned=me|none|{id}`, combined with `?unread=1`; an unknown value shows everything). A seller's
 list is only their messages, without the assignment filters; their sidebar has **My messages** with the unread count.
 
+**Assign from the list** (follow-up): for admins and supervisors the **Assigned To** column is a dropdown on every row (same as the bookings list): choosing a name saves at once, without opening the message (so it stays unread), and comes back to the same list with its filters and page; "Unassigned" rows are amber. Sellers still see the name. The contact pages no longer include `admin.partials.flash` themselves: `layouts/admin` already shows it, so the message appeared twice.
+
 **One message** (`/admin/contact-messages/{id}`): an **Assign to Staff** card (staff dropdown or "Unassigned", Save)
 showing "Assigned by {name} on {date}". Sellers see the name only (card titled "Assigned To").
 
@@ -3383,9 +3385,9 @@ a **Messages assigned to me** tab (the booking tab is now "Bookings assigned to 
 message screens, the flash messages and the notification. The panel itself stays in English (`SetLocale`); the
 screens use logical `ms-` / `text-start` classes and `dir="auto"` on the message text, so they work RTL too.
 
-**Tests:** `ContactMessageAssignmentTest` (8): assign + notification + bell JSON + history tab, no repeat or
+**Tests:** `ContactMessageAssignmentTest` (9): assign + notification + bell JSON + history tab, no repeat or
 self notification, unassign, only staff accepted and only admins / supervisors assign, the assigned seller opens /
-replies / marks unread but not other messages or delete, list column and filters, `nullOnDelete`, Arabic keys match
+replies / marks unread but not other messages or delete, list column and filters, assigning from the list (filters kept, message still unread, no picker for sellers), `nullOnDelete`, Arabic keys match
 English. `ContactMessagesTest`: a seller now gets their (empty) list instead of 403. `StaffNotificationsTest`: new tab
 label. Full suite: 534 passed. Checked in a headless browser as admin and seller: list, filters, assign card, bell,
 0 console errors.

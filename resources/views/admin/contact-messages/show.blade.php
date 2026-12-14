@@ -10,7 +10,6 @@
 @section('content')
   <nav class="text-sm text-muted mb-3" aria-label="Breadcrumb"><a href="{{ route('admin.contact-messages.index') }}" class="hover:text-ocean-600">{{ $t('title') }}</a> <span class="mx-1">/</span> <span class="text-ink">{{ $msg->name }}</span></nav>
 
-  @include('admin.partials.flash')
 
   <div class="flex flex-wrap items-start justify-between gap-4">
     <div>
