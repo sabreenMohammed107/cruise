@@ -20,6 +20,8 @@
         <p class="flash-title">{{ $f['title'] }}</p>
         <p id="flash-offer-headline" class="flash-headline">{{ $f['headline'] }}</p>
         @if ($f['description'])<p class="flash-desc">{{ $f['description'] }}</p>@endif
+        {{-- Step 58: where a limited code works, under the admin's own description --}}
+        @if (! empty($f['scope']))<p class="flash-desc flash-scope">{{ $f['scope'] }}</p>@endif
       </div>
 
       <div class="flash-body">

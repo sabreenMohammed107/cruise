@@ -6,6 +6,7 @@ use App\Http\Requests\ConfirmBookingRequest;
 use App\Models\Booking;
 use App\Models\HomeSection;
 use App\Models\PromoCode;
+use App\Models\Sailing;
 use App\Services\BookingService;
 use App\Services\FlashOfferService;
 use App\Support\BookingPause;
@@ -42,15 +43,32 @@ class BookingController extends Controller
      * Checks a discount code. Codes are not published in SC_DATA, so booking.js asks here. Step 48: also its window
      * (Cairo time), audience and uses; the answer has what SC.quoteRooms needs (value and minAmount in USD, stackable,
      * endsAt of a flash window). "reason" says why a code is refused (e.g. promo_expired).
+     *
+     * Step 58: with the booking's sailing (code) and cabins (slugs), also the code's conditions: a code for other
+     * cruises / sailing dates / lengths / ports / cabin types is refused (promo_not_for_sailing, promo_not_for_cabin),
+     * saying where it works. The answer's "scope" lets the page check the same when the guest changes cabins.
      */
     public function promo(Request $request): JsonResponse
     {
-        $request->validate(['code' => ['required', 'string', 'max:40']]);
+        $request->validate([
+            'code' => ['required', 'string', 'max:40'],
+            'sailing' => ['nullable', 'string', 'max:20'],
+            'cabins' => ['nullable', 'array', 'max:'.config('cruise.max_cabins_per_booking')],
+            'cabins.*' => ['string', 'max:40'],
+        ]);
         $promo = PromoCode::lookup($request->input('code'));
         $refusal = $promo ? $promo->refusal($request->user('web')) : 'promo_unknown';
 
         if ($refusal) {
             return response()->json(['message' => __('site.booking.errors.'.$refusal), 'reason' => $refusal], 422);
+        }
+
+        if ($promo->hasConditions() && $request->filled('sailing')) {
+            $sailing = Sailing::with('cruise')->where('code', $request->input('sailing'))->first();
+            $reason = $sailing ? $promo->conditionsRefusal($sailing, array_values(array_filter((array) $request->input('cabins', [])))) : null;
+            if ($reason) {
+                return response()->json(['message' => ConfirmBookingRequest::notApplicableMessage($promo, $reason), 'reason' => $reason], 422);
+            }
         }
 
         return response()->json($promo->toScript());

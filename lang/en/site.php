@@ -293,6 +293,10 @@ return [
             'promo_used_up' => 'This code has been used the maximum number of times.',
             'promo_used_by_you' => "You've already used this code the maximum number of times.",
             'promo_minimum' => 'This code needs a booking of at least :amount (cruise fare after offers, before port taxes).',
+            // Step 58: a code limited to some cruises / sailings / cabin types (App\Models\PromoCode::conditionsRefusal())
+            'promo_not_for_sailing' => 'This promo code is not valid for the selected cruise or sailing date.',
+            'promo_not_for_cabin' => 'This promo code is not valid for the selected cabin type.',
+            'promo_valid_on' => 'It works on: :where.',
         ],
     ],
 
@@ -303,6 +307,10 @@ return [
         'amount_off' => ':amount OFF',
         'min_spend' => 'On all cruises, for bookings from :amount',
         'no_min_spend' => 'On all cruises, no minimum spend',
+        // Step 58: a code limited to some cruises (:where = site.promo_scope parts)
+        'scoped_min_spend' => 'Only on :where, for bookings from :amount',
+        'scoped_no_min_spend' => 'Only on :where, no minimum spend',
+        'valid_on' => 'Valid on: :where',
         'ends_in' => 'Offer ends in',
         'days' => 'Days',
         'hours' => 'Hours',
@@ -317,6 +325,17 @@ return [
         'applied' => 'Flash offer :code applied to your trip.',
         'ended' => 'Sorry, this offer has just ended.',
         'code_until' => 'Flash offer: book before :time to keep this discount.',
+    ],
+
+    // Step 58: where a promo code / flash offer works (App\Models\PromoCode::conditionsSummary()), parts joined by " · "
+    'promo_scope' => [
+        'some_cruises' => 'selected cruises',
+        'sailing_between' => 'sailing :from – :until',
+        'sailing_from' => 'sailing from :from',
+        'sailing_until' => 'sailing until :until',
+        'nights' => '{1} :nights night|[2,*] :nights nights',
+        'from' => 'from :ports',
+        'cabins' => ':cabins cabins',
     ],
 
     // Values of the traveller forms: the stored value (English) is the key, the text shown is the value

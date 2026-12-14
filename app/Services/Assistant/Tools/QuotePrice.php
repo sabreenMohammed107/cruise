@@ -103,7 +103,13 @@ class QuotePrice extends Tool
             'cabin_fare' => $this->money($quote['fare']),
             'offers' => array_map(fn ($o) => ['name' => $this->isArabic() && filled($o['nameAr'] ?? null) ? $o['nameAr'] : $o['name'], 'discount' => $this->money($o['discount'])], $quote['offers']),
             'promo_discount' => $quote['discount'] > 0 ? $this->money($quote['discount']) : null,
-            'promo_note' => $quote['promoBlocked'] ? 'This promo code cannot be combined with the current offer.' : $promoNote,
+            'promo_note' => match (true) {
+                // Step 58: a code limited to other cruises / sailings / lengths / ports / cabin types
+                (bool) $quote['promoNotApplicable'] => 'This promo code does not apply to this cruise, sailing date or cabin type; the price is without it.'
+                    .(($where = $promo?->conditionsSummary()) ? ' It works on: '.$where.'.' : ''),
+                $quote['promoBlocked'] => 'This promo code cannot be combined with the current offer.',
+                default => $promoNote,
+            },
             'port_taxes' => $this->money($quote['fees']),
             'total' => $this->money($quote['total']),
             'agent_rate' => $agent ? true : null,

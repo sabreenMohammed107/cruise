@@ -3209,3 +3209,59 @@ languages (rendered from a scratch copy).
 `resources/views/mail/booking-cancelled.blade.php`, `resources/views/booking/confirmation.blade.php`,
 `resources/views/admin/bookings/show.blade.php`, `lang/en/emails.php`, `lang/ar/emails.php`, `lang/en/site.php`,
 `lang/ar/site.php`; then `php artisan migrate`, `view:clear`. Bookings restored before this deploy keep no hold.
+
+## Step 58: Promo codes & flash offers limited to some cruises, sailings, lengths, ports or cabin types (2026-12-14)
+
+**Why:** a promo code / flash offer worked on every cruise. The admin can now limit it like the offers (Step 26, 55):
+e.g. only 7-night cruises, only some departure dates, only from Alexandria, only suites. Nothing chosen = every cruise,
+as before (existing codes are unchanged).
+
+**Database** (`2026_12_14_000002_add_scope_to_promo_codes_table`, all nullable): `cruise_ids`, `sailing_ids` (JSON,
+as the packages store them: whole cruises incl. new sailings, and single sailings), `sailing_starts_on`,
+`sailing_ends_on` (departure window, both days included), `cruise_nights`, `departure_ports` (English names, as
+`cruises.departure_port`), `cabin_categories` (slugs; every cabin of the booking must be one of them).
+
+**Admin → Offers → Promo codes & flash offers**, new section **"Where & which cruises"** (between "Who can use it" and
+"When"), built like the Offers conditions:
+- Cruises & sailings: "All cruises" or "Specific cruises / sailings" → the packages' picker (each cruise folds open,
+  "All sailings of this cruise (new ones too)" or some of its departures, with a search box). A sailing of a whole
+  cruise is dropped on save (the cruise covers it).
+- Switches, each with its own fields: "Only some departure dates" (from / until), "Specific cruise length" (the lengths
+  of the cruises, e.g. 3 / 4 / 5 / 7 nights), "Only specific departure ports" (labelled "Jeddah · جدة"), "Only some
+  cabin types". A switch off clears its values; a switch on needs values; "Specific" needs a cruise or a sailing.
+  Choices are kept after a validation error and shown again when editing.
+- The list has an "Applies to" column ("All cruises", or e.g. "Red Sea Discovery · 7 nights · from Jeddah").
+- `Options::departurePorts()` / `Options::cruiseNights()` now serve both the Offers and the Promo codes forms.
+
+**Checks** (`PromoCode::conditionsRefusal()` → `promo_not_for_sailing` / `promo_not_for_cabin`; all conditions must be met):
+- `POST /booking/promo` now takes the booking's `sailing` and `cabins` (booking.js sends them) and refuses a code for
+  other cruises: "This promo code is not valid for the selected cruise or sailing date. It works on: 7 nights · from
+  Jeddah." / "هذا الكود غير متاح للرحلة أو موعد الإبحار المختار. يسري على: …" (cabin type: "… not valid for the
+  selected cabin type" / "هذا الكود غير متاح لنوع الكابينة المختار").
+- `PricingService::quoteBooking()` returns `promoNotApplicable` (the code is then left out); `ConfirmBookingRequest`
+  and `BookingService` (inside the booking transaction) refuse the booking with the same message; the chat
+  assistant's price quote says the code does not apply here.
+- In the browser, `PromoCode::toScript()` carries a `scope` (cruise slugs, sailing codes, window, nights, ports, cabin
+  slugs, summary) and `SC.promoConditionsRefusal()` / `SC.quoteRooms()` (core.js) check the same, so the cruise page
+  doesn't show a claimed flash discount on a cruise it isn't for. On the booking page a claimed flash code that
+  doesn't fit this cruise stays claimed (for another booking) and the guest is told why.
+
+**Flash pop-up:** a limited code's standard description says where it works ("Only on 7 nights · from Jeddah, no
+minimum spend" / "فقط على 7 ليالٍ · من جدة، بدون حد أدنى للحجز") instead of "On all cruises …"; with the admin's own
+description, a "Valid on: …" line is added under it (`.flash-scope` in theme.css).
+
+**Words:** `lang/{en,ar}/site.php` (`booking.errors.promo_not_for_sailing`, `promo_not_for_cabin`, `promo_valid_on`;
+`flash.scoped_min_spend`, `scoped_no_min_spend`, `valid_on`; `promo_scope.*`), `lang/{en,ar}/admin_promo_codes.php` (new).
+
+**Tests** (`PromoCodeScopeTest`, 6): each condition (cruise, single sailing, window, nights, port, cabin types), the
+promo check with its English / Arabic message, a booking refused on another cruise / cabin type and discounted on its
+own, the pop-up copy, and the admin form (save, sailing of a whole cruise dropped, switches off clear, required
+values). Full suite: 521 passed. Admin form and the browser-side check also verified in a headless browser.
+
+**Deploy:** the migration, `app/Models/PromoCode.php`, `app/Admin/Resources/PromoCodeResource.php`,
+`app/Admin/Resources/OfferResource.php`, `app/Admin/Options.php`, `app/Services/PricingService.php`,
+`app/Services/BookingService.php`, `app/Services/FlashOfferService.php`, `app/Services/Assistant/Tools/QuotePrice.php`,
+`app/Http/Controllers/BookingController.php`, `app/Http/Requests/ConfirmBookingRequest.php`,
+`resources/views/partials/flash-offer.blade.php`, `public/assets/js/core.js`, `public/assets/js/pages/booking.js`,
+`public/assets/css/theme.css`, `lang/en/site.php`, `lang/ar/site.php`, `lang/en/admin_promo_codes.php`,
+`lang/ar/admin_promo_codes.php`; then `php artisan migrate`, `view:clear`.

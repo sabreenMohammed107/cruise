@@ -399,6 +399,21 @@
   };
   // Laravel: percent codes are rounded to $5; fixed codes take at most the fare (PricingService::discount). value is
   // always USD: an EGP code comes already converted at today's rate (POST /booking/promo, PromoCode::toScript)
+  /* Step 58: where a promo code works (its "scope" from POST /booking/promo, PromoCode::conditionsForScript(); null =
+     everywhere), checked as PromoCode::conditionsRefusal(): its cruises (slugs) or sailings (codes), sailing window,
+     lengths, departure ports, and every cabin one of its types. Null when it works here, else the reason
+     ('promo_not_for_sailing' / 'promo_not_for_cabin', keys of booking.errors). */
+  SC.promoConditionsRefusal = (promo, cruise, sailing, rooms = []) => {
+    const s = promo && promo.scope;
+    if (!s || !cruise || !sailing) return null;
+    if ((s.cruises || s.sailings) && !((s.cruises || []).includes(cruise.id) || (s.sailings || []).includes(sailing.id))) return 'promo_not_for_sailing';
+    if ((s.from && sailing.departure < s.from) || (s.until && sailing.departure > s.until)) return 'promo_not_for_sailing';
+    if (s.nights && !s.nights.includes(Number(cruise.nights))) return 'promo_not_for_sailing';
+    if (s.ports && !s.ports.includes(cruise.departurePort)) return 'promo_not_for_sailing';
+    const cabins = rooms.map((r) => r.cabinId).filter(Boolean);
+    if (s.cabins && cabins.length && !cabins.every((c) => s.cabins.includes(c))) return 'promo_not_for_cabin';
+    return null;
+  };
   SC.promoDiscount = (promo, fare) => (!promo ? 0 : promo.type === 'fixed' ? Math.min(promo.value, fare) : r5(fare * promo.value / 100));
   /* Laravel (step 26): time-limited offers, Admin → Pricing & offers → Offers. sailing.offers holds the live offers of
      this sailing for this visitor (customer or agent, ScDataPresenter); the rest is PricingService::selectOffers() /
@@ -600,11 +615,13 @@
     const offers = used.map(({ offer, ...line }) => line);
     const offerDiscount = cents(offers.reduce((s, o) => s + o.discount, 0));
     const promoFound = promoCode && D.promos[promoCode.toUpperCase()];
+    // Step 58: a code limited to some cruises / sailings / lengths / ports / cabin types only on those
+    const promoNotApplicable = (promoFound && SC.promoConditionsRefusal(promoFound, cruise, sailing, rooms)) || null;
     // A promo code only with offers that allow it (among the ones that took something off), and a code that doesn't
     // stack with offers only when none took anything off; then fare − offers must reach its minimum (step 48)
-    const promoBlocked = !!promoFound && used.some((l) => !l.offer.combinable || promoFound.stackable === false);
-    const promoBelowMinimum = !!promoFound && !promoBlocked && fare - offerDiscount + 0.005 < (promoFound.minAmount || 0);
-    const promo = promoBlocked || promoBelowMinimum ? null : promoFound;
+    const promoBlocked = !!promoFound && !promoNotApplicable && used.some((l) => !l.offer.combinable || promoFound.stackable === false);
+    const promoBelowMinimum = !!promoFound && !promoNotApplicable && !promoBlocked && fare - offerDiscount + 0.005 < (promoFound.minAmount || 0);
+    const promo = promoNotApplicable || promoBlocked || promoBelowMinimum ? null : promoFound;
     const discount = SC.promoDiscount(promo, fare - offerDiscount);
     // Agent saving over every cabin; one percent only if all cabins had the same rate (as PricingService::quoteBooking)
     const percents = [...new Set(parts.map((p) => (p.agent ? p.agent.percent : 0)))];
@@ -613,7 +630,7 @@
       : null;
     return {
       rooms: parts, lines: parts.flatMap((p) => p.lines.map((l) => ({ ...l, cabin: p.position }))), fare, fees, portTax: D.portTax || 0, offers, offerDiscount, discount,
-      promo: promo ? { code: promoCode.toUpperCase(), ...promo } : null, promoBlocked, promoBelowMinimum, agent,
+      promo: promo ? { code: promoCode.toUpperCase(), ...promo } : null, promoNotApplicable, promoBlocked, promoBelowMinimum, agent,
       total: fare + fees - offerDiscount - discount, count: parts.reduce((s, p) => s + p.count, 0)
     };
   };

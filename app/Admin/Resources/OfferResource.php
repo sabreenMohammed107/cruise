@@ -2,7 +2,6 @@
 
 namespace App\Admin\Resources;
 
-use App\Admin\CruiseFilters;
 use App\Admin\Field;
 use App\Admin\Options;
 use App\Admin\Resource;
@@ -12,7 +11,6 @@ use App\Enums\OfferTarget;
 use App\Enums\OfferType;
 use App\Models\CabinCategory;
 use App\Models\Offer;
-use App\Models\Port;
 use App\Models\Sailing;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -129,10 +127,10 @@ class OfferResource extends Resource
             Field::checkboxes('nationalities', 'Nationalities', array_combine(config('cruise.nationalities'), config('cruise.nationalities')))
                 ->showWhen('if_nationality', '1'),
             $switch('if_nights', 'Cruise length', 'Only cruises of these lengths. One offer per length gives each its own price, e.g. children $100 on 4 nights and, in another offer, $70 on 7 nights.'),
-            Field::checkboxes('cruise_nights', 'Nights', collect(CruiseFilters::nights())->mapWithKeys(fn (int $n) => [$n => $n.' '.($n === 1 ? 'night' : 'nights')])->all())
+            Field::checkboxes('cruise_nights', 'Nights', Options::cruiseNights())
                 ->showWhen('if_nights', '1'),
             $switch('if_ports', __('admin_offers.departure_ports.switch'), __('admin_offers.departure_ports.help')),
-            Field::checkboxes('departure_ports', __('admin_offers.departure_ports.field'), self::departurePorts())
+            Field::checkboxes('departure_ports', __('admin_offers.departure_ports.field'), Options::departurePorts())
                 ->showWhen('if_ports', '1'),
 
             // ---- 3. Where, when, for whom ----
@@ -252,21 +250,5 @@ class OfferResource extends Resource
         if ($record->departure_ports) {
             $record->departure_ports = collect($record->departure_ports)->map(fn ($p) => (string) $p)->unique()->sort()->values()->all();
         }
-    }
-
-    /**
-     * The departure ports of the cruises (CruiseFilters::ports(), the English names cruises store) as tick boxes,
-     * labelled in both languages, e.g. "Alexandria" => "Alexandria · الإسكندرية" (Admin → Route ports).
-     *
-     * @return array<string, string>
-     */
-    private static function departurePorts(): array
-    {
-        $ports = CruiseFilters::ports();
-        $arabic = Port::whereIn('name_en', $ports)->pluck('name_ar', 'name_en');
-
-        return collect($ports)->mapWithKeys(fn (string $p) => [
-            $p => filled($arabic[$p] ?? null) && $arabic[$p] !== $p ? $p.' · '.$arabic[$p] : $p,
-        ])->all();
     }
 }
