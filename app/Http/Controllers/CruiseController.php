@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Cruise;
 use App\Models\HomeSection;
+use App\Models\Sailing;
 use App\Support\ScDataPresenter;
 use App\Support\Seo;
 use Illuminate\Http\RedirectResponse;
@@ -26,6 +27,10 @@ class CruiseController extends Controller
     {
         abort_unless($cruise->is_active, 404);
 
+        if ($closed = $this->closedSailingRedirect($request, $cruise)) {
+            return $closed;
+        }
+
         if (! $cruise->sailings()->upcoming()->exists()) {
             $next = $this->nextOfSameCruise($cruise);
 
@@ -47,6 +52,32 @@ class CruiseController extends Controller
             'sections' => HomeSection::forPage('cruise'), // headings and texts (Admin → Cruise pages)
             'scData' => $presenter->make($request->user('web'), ['cruise' => $cruise->slug]),
         ]);
+    }
+
+    /**
+     * Step 59: a link to one of this cruise's sailings whose bookings closed (?sailing=CODE, within 24 hours of its
+     * departure day: Sailing::bookingCutoffDate()) goes to the cruise's next bookable date, or the same cruise on a
+     * later date, or the cruises list, with a notice in the page language ("Bookings for the 15 December 2026 sailing
+     * closed 24 hours before departure …"). Null: no such link.
+     */
+    private function closedSailingRedirect(Request $request, Cruise $cruise): ?RedirectResponse
+    {
+        $code = $request->query('sailing');
+        $linked = is_string($code) && $code !== '' ? $cruise->sailings()->where('code', $code)->first() : null;
+        if (! $linked || Sailing::bookingRefusal($linked->setRelation('cruise', $cruise)) !== 'sailing_closed') {
+            return null;
+        }
+
+        $date = $linked->departure_date->copy()->locale(app()->getLocale())->translatedFormat('j F Y');
+        $next = $cruise->sailings()->upcoming()->reorder('departure_date')->first();
+        if ($next) {
+            return redirect()->to(route('cruises.show', $cruise).'?sailing='.rawurlencode($next->code))
+                ->with('status', __('site.booking.sailing_closed_next', ['date' => $date]));
+        }
+        $other = $this->nextOfSameCruise($cruise);
+
+        return redirect()->to($other ? route('cruises.show', $other) : route('cruises.index'))
+            ->with('status', __($other ? 'site.booking.sailing_closed_next' : 'site.booking.sailing_closed_none', ['date' => $date]));
     }
 
     /**

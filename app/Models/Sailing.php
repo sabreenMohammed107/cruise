@@ -49,28 +49,69 @@ class Sailing extends Model
         return $this->hasMany(Booking::class);
     }
 
+    /** Step 59: the booking cutoff is read in Cairo time, whatever the app's timezone (Asia/Riyadh). */
+    public const BOOKING_TIMEZONE = 'Africa/Cairo';
+
     /**
-     * Bookable departures: open and leaving after today (the template's daysUntil > 0).
+     * Step 59, booking cutoff: bookings on a sailing close at 00:00 Cairo time on the day before it departs (24 hours
+     * before its departure day starts). E.g. a sailing departing 15 Dec closes at 00:00 on 14 Dec: on 14 Dec only
+     * sailings departing 16 Dec or later can be booked. This is the last departure date that is closed (tomorrow in
+     * Cairo), as Y-m-d: departure_date has no time.
+     *
+     * The website (upcoming(), isBookable()) uses it; the admin keeps archiveCutoff() (today), so tomorrow's sailings
+     * stay in Admin → Cruises, and past bookings (My bookings) are never filtered by it.
+     */
+    public static function bookingCutoffDate(?\DateTimeInterface $at = null): string
+    {
+        return Carbon::instance($at ?? now())->setTimezone(self::BOOKING_TIMEZONE)->startOfDay()->addDay()->toDateString();
+    }
+
+    /**
+     * Bookable departures (the website's lists, the cruise page's dates, the search, the chat): open and departing
+     * after the booking cutoff (bookingCutoffDate()).
      */
     public function scopeUpcoming(Builder $query): void
     {
         $query->where('status', SailingStatus::Open)
-            ->whereDate('departure_date', '>', today());
+            ->whereDate('departure_date', '>', self::bookingCutoffDate());
     }
 
     /**
-     * Can be booked right now: status open (not closed / cancelled), not archived (departs after today, as
+     * Can be booked right now: status open (not closed / cancelled), departs after the booking cutoff (as
      * upcoming()), and its cruise is active and not deleted. The one rule ConfirmBookingRequest and
      * BookingService both apply, so a direct link or an old page can't book anything else.
      */
     public function isBookable(): bool
     {
         return $this->status === SailingStatus::Open
-            && $this->departure_date !== null
-            && $this->departure_date->greaterThan(self::archiveCutoff())
+            && ! $this->isPastBookingCutoff()
             && $this->cruise !== null
             && $this->cruise->is_active
             && ! $this->cruise->trashed();
+    }
+
+    /**
+     * Why it can't be booked, as a key of site.booking.errors (null: it can): sailing_closed when only the booking
+     * cutoff stands in the way (open, departing today or tomorrow in Cairo), sailing_gone otherwise (closed,
+     * cancelled, departed, cruise hidden or deleted, unknown).
+     */
+    public static function bookingRefusal(?self $sailing): ?string
+    {
+        if ($sailing?->isBookable()) {
+            return null;
+        }
+        $todayCairo = now(self::BOOKING_TIMEZONE)->toDateString();
+
+        return $sailing && $sailing->status === SailingStatus::Open && $sailing->departure_date
+            && $sailing->departure_date->toDateString() >= $todayCairo
+            && $sailing->cruise?->is_active && ! $sailing->cruise->trashed()
+            ? 'sailing_closed' : 'sailing_gone';
+    }
+
+    /** Step 59: departs on or before the booking cutoff (tomorrow in Cairo, or earlier): no new bookings. */
+    public function isPastBookingCutoff(): bool
+    {
+        return $this->departure_date === null || $this->departure_date->toDateString() <= self::bookingCutoffDate();
     }
 
     /**

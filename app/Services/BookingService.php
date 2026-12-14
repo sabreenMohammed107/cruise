@@ -237,9 +237,11 @@ class BookingService
         $sailingIds = array_values(array_unique($sailingIds));
         $sailing = count($sailingIds) === 1 ? Sailing::with('cruise')->lockForUpdate()->find($sailingIds[0]) : null;
 
-        if (! $sailing?->isBookable()) {
+        // Step 59: "closed 24 hours before departure" when only the booking cutoff stands in the way (it may have
+        // passed midnight in Cairo since the request was checked)
+        if ($refusal = Sailing::bookingRefusal($sailing)) {
             throw ValidationException::withMessages([
-                'sailing' => __('site.booking.errors.sailing_gone'),
+                'sailing' => __('site.booking.errors.'.$refusal),
             ]);
         }
 
