@@ -24,6 +24,20 @@
     @endforeach
   </div>
 
+  {{-- Contact messages assigned to me (step 61), for every staff member: opens them; amber while some are unread --}}
+  <a href="{{ $myMessages['url'] }}" data-my-messages
+     class="card mt-4 px-5 py-4 flex flex-wrap items-center gap-x-4 gap-y-2 hover:border-ocean-300 hover:shadow-md transition {{ $myMessages['unread'] ? 'ring-1 ring-sun-400/60' : '' }}">
+    <span class="grid place-items-center w-11 h-11 rounded-xl {{ $myMessages['unread'] ? 'bg-sun-50 text-sun-600' : 'bg-ocean-50 text-ocean-600' }}"><i data-icon="chat" class="w-5 h-5"></i></span>
+    <p class="font-display font-bold text-2xl tabular" data-my-messages-total>{{ $myMessages['total'] }}</p>
+    <p class="text-muted">{{ __('admin_contact_messages.dashboard.label') }}</p>
+    @if ($myMessages['total'])
+      <span class="tag {{ $myMessages['unread'] ? 'tag-sun' : 'tag-ocean' }}" data-my-messages-unread>
+        {{ $myMessages['unread'] ? __('admin_contact_messages.dashboard.unread', ['count' => $myMessages['unread']]) : __('admin_contact_messages.dashboard.all_read') }}
+      </span>
+    @endif
+    <span class="ms-auto inline-flex items-center gap-1 text-sm font-bold text-ocean-600">{{ __('admin_contact_messages.dashboard.open') }} <i data-icon="arrow-right" class="w-4 h-4 rtl:rotate-180"></i></span>
+  </a>
+
   <div class="grid {{ $sailings ? 'xl:grid-cols-[1.4fr_1fr]' : '' }} gap-6 mt-8 items-start">
     <section class="card overflow-hidden">
       <div class="p-5 flex items-center justify-between gap-3">

@@ -214,6 +214,38 @@ class ContactMessageAssignmentTest extends TestCase
             ->assertSee('Reem Alharbi')->assertDontSee('id="assign-'.$message->id.'"', false);
     }
 
+    public function test_the_dashboard_counts_the_messages_assigned_to_me(): void
+    {
+        $admin = $this->staff('admin');
+        $seller = $this->staff('seller');
+        $this->message('One')->assignTo($seller, $admin);
+        $this->message('Two')->assignTo($seller, $admin);
+        $this->message('Three')->assignTo($admin, $admin);
+        $this->message('Nobody');
+        ContactMessage::where('name', 'One')->update(['is_read' => true]);
+        $card = fn (string $html) => \Illuminate\Support\Str::between($html, 'data-my-messages', '</a>');
+
+        // Seller: their 2 messages, 1 unread; the card opens their list
+        $html = $this->actingAs($seller, 'admin')->get(route('admin.dashboard'))->assertOk()->getContent();
+        $this->assertStringContainsString('href="'.route('admin.contact-messages.index').'"', $html);
+        $this->assertStringContainsString('>2</p>', $card($html));
+        $this->assertStringContainsString('Messages assigned to me', $card($html));
+        $this->assertStringContainsString('1 unread', $card($html));
+
+        // Admin: only theirs (1, unread), not everyone's; the card opens the "Assigned to me" filter
+        $html = $this->actingAs($admin, 'admin')->get(route('admin.dashboard'))->assertOk()->getContent();
+        $this->assertStringContainsString('href="'.e(route('admin.contact-messages.index', ['assigned' => 'me'])).'"', $html);
+        $this->assertStringContainsString('>1</p>', $card($html));
+        $this->assertStringContainsString('1 unread', $card($html));
+
+        // All read: "All read"; none at all: just 0
+        ContactMessage::query()->update(['is_read' => true]);
+        $this->assertStringContainsString('All read', $card($this->get(route('admin.dashboard'))->getContent()));
+        $html = $this->actingAs($this->staff('supervisor'), 'admin')->get(route('admin.dashboard'))->getContent();
+        $this->assertStringContainsString('>0</p>', $card($html));
+        $this->assertStringNotContainsString('data-my-messages-unread', $card($html));
+    }
+
     public function test_removing_the_staff_member_leaves_the_message_unassigned(): void
     {
         $seller = $this->staff('seller');

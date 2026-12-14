@@ -71,6 +71,14 @@ return [
         'no_longer_staff' => ':name (no longer staff)',
     ],
 
+    // Admin → Dashboard: the "Messages assigned to me" card
+    'dashboard' => [
+        'label' => 'Messages assigned to me',
+        'unread' => ':count unread',
+        'all_read' => 'All read',
+        'open' => 'View messages',
+    ],
+
     'status' => [
         'marked_unread' => 'Message marked as unread.',
         'deleted' => 'Message deleted.',
