@@ -37,7 +37,9 @@
       <div class="mt-2 flex flex-wrap gap-1.5">@include('admin.partials.badge', ['status' => $booking])@include('admin.partials.badge', ['status' => $booking->payment_status])@include('admin.partials.currency-tag')</div>
       {{-- Nothing paid yet: cancelled automatically when the hold is over (App\Services\UnpaidBookings) --}}
       @if ($hold = $booking->holdForDisplay())
-        <p class="mt-2 text-sm font-semibold text-sun-600"><i data-icon="clock" class="w-4 h-4 inline -mt-0.5"></i> Held {{ $hold['hours'] }} hours, until {{ \App\Support\Format::date($hold['until'], 'j M Y, H:i') }} Cairo time: cancelled automatically if nothing is paid by then.</p>
+        <p class="mt-2 text-sm font-semibold text-sun-600"><i data-icon="clock" class="w-4 h-4 inline -mt-0.5"></i> Held {{ $hold['hours'] }} hours{{ $hold['restored'] ? ' again since it was restored on '.\App\Support\Format::date($booking->restored_at->copy()->setTimezone(config('cruise.hold_timezone')), 'j M Y, H:i') : '' }}, until {{ \App\Support\Format::date($hold['until'], 'j M Y, H:i') }} Cairo time: cancelled automatically if nothing is paid by then.</p>
+      @elseif ($booking->restored_at && ! $cancelled)
+        <p class="mt-2 text-sm text-muted">Restored on {{ \App\Support\Format::date($booking->restored_at->copy()->setTimezone(config('cruise.hold_timezone')), 'j M Y, H:i') }} Cairo time.</p>
       @endif
     </div>
     <div class="flex flex-wrap gap-2">
@@ -62,13 +64,15 @@
         <p class="mt-1 text-muted">It can't be restored: {{ implode(' ', $restore['blocking']) }}</p>
       @else
         <p class="mt-1 text-muted">If the guest has paid or wants to keep it after all, restore it: it becomes confirmed again and its cabins are taken back. Record the payment below as well.</p>
+        {{-- Step 57: the new hold and the email --}}
+        <p class="mt-1 text-muted">The guest is emailed that it is active again{{ $booking->isAgentBooking() ? ' (the agent too)' : '' }}. With nothing paid, it is held for {{ (int) config('cruise.hold_hours') }} hours from the restore and cancelled automatically again if still unpaid by then.</p>
         @if ($restore['availability'])
           <ul class="mt-2 list-disc ps-5 font-semibold text-sun-600">
             @foreach ($restore['availability'] as $problem)<li>{{ $problem }}</li>@endforeach
           </ul>
         @endif
         <form method="POST" action="{{ route('admin.bookings.restore', $booking) }}" class="mt-3 flex flex-wrap items-center gap-3"
-              onsubmit="return confirm('Restore booking {{ $booking->reference }}? It becomes active (confirmed) again and its cabins are taken back. The guest is not notified automatically.')">
+              onsubmit="return confirm('Restore booking {{ $booking->reference }}? It becomes active (confirmed) again, its cabins are taken back and the guest is emailed. With nothing paid it is held {{ (int) config('cruise.hold_hours') }} hours from now.')">
           @csrf
           @if ($restore['availability'])
             <label class="flex items-center gap-2 font-semibold"><input type="checkbox" name="override_availability" value="1" required> Restore anyway</label>

@@ -339,6 +339,8 @@ return [
         'pending' => 'Pending payment',
         // The hold (bookings.hold_until)
         'hold' => 'This booking is held for :hours hours, until :date, :time Cairo time. If no payment is received by then, it is cancelled automatically.',
+        // ... held again after our team restored it (step 57)
+        'hold_restored' => 'This booking was restored and is held again for :hours hours, until :date, :time Cairo time. If no payment is received by then, it is cancelled automatically.',
         'cancelled' => 'Cancelled',
         'total' => 'Total',
         'download' => 'Download voucher',

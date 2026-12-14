@@ -82,7 +82,8 @@
           <div class="voucher-hold-wrap px-6 sm:px-7 pt-6 sm:pt-7">
             <p class="flex gap-2 items-start rounded-xl bg-sun-50 text-sun-600 px-4 py-3 text-sm font-semibold">
               <i data-icon="clock" class="w-4 h-4 mt-0.5 shrink-0"></i>
-              <span>{{ __('site.confirmation.hold', ['hours' => $hold['hours'], 'date' => $date($hold['until']), 'time' => $hold['until']->format('H:i')]) }}</span>
+              {{-- Held again after staff restored it (step 57): says so --}}
+              <span>{{ __($hold['restored'] ? 'site.confirmation.hold_restored' : 'site.confirmation.hold', ['hours' => $hold['hours'], 'date' => $date($hold['until']), 'time' => $hold['until']->format('H:i')]) }}</span>
             </p>
           </div>
         @endif

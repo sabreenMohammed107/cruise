@@ -7,7 +7,8 @@
   $guest = $booking->primaryTraveller();
   $rtl = app()->getLocale() === 'ar';
   $start = $rtl ? 'right' : 'left';
-  $hours = (int) round($booking->confirmed_at->diffInHours($booking->hold_until ?? $booking->confirmed_at->copy()->addHours((int) config('cruise.hold_hours'))));
+  // Counted from the booking, or from the restore when staff restored it and it was held again (step 57)
+  $hours = $booking->holdHours();
 @endphp
 
 @section('title', __('emails.cancelled_title'))
@@ -17,7 +18,7 @@
 @section('content')
   <h1 style="margin:0 0 8px;font-size:24px;line-height:1.3;color:#124A80;">{{ __('emails.cancelled_title') }}</h1>
   @if ($guest)<p style="margin:0 0 6px;">{{ __('emails.guest_greeting', ['name' => $guest->first_name]) }}</p>@endif
-  <p style="margin:0 0 18px;color:#3A4B5C;">{{ __('emails.cancelled_intro', ['hours' => $hours]) }}</p>
+  <p style="margin:0 0 18px;color:#3A4B5C;">{{ __($booking->holdIsFromRestore() ? 'emails.cancelled_intro_restored' : 'emails.cancelled_intro', ['hours' => $hours]) }}</p>
 
   {{-- Reference card --}}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F8FB;border:1px solid #E3EAF1;border-radius:12px;">

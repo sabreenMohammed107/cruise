@@ -9,6 +9,7 @@ use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Mail\BookingRestored;
 use App\Models\AgentTier;
 use App\Models\Booking;
 use App\Models\Payment;
@@ -24,6 +25,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -155,8 +157,13 @@ class BookingController extends Controller
      * Restore a cancelled booking to confirmed, e.g. one cancelled automatically for non-payment whose guest has
      * since paid. Same people as cancelling (gate cancel-bookings, also on the route). Never on a sailing that has
      * departed or was cancelled; when its cabins are no longer available (closed, sold out, capacity) only with
-     * override_availability ticked (BookingService::restoreProblems()). The staff member takes over from the
-     * unpaid hold, so the booking is no longer cancelled automatically.
+     * override_availability ticked (BookingService::restoreProblems()).
+     *
+     * Step 57: with nothing paid, the booking is held again for config cruise.hold_hours (24) hours from now
+     * (hold_until; restored_at marks where that hold began), so bookings:cancel-unpaid cancels it again only if that
+     * new hold passes with nothing paid. Anything paid (part payments too) keeps it, as for every booking: no hold.
+     * The guest is emailed (App\Mail\BookingRestored, in the booking's language), and the agent too on an agent
+     * booking; the team notes record the restore, the new hold and who was emailed.
      */
     public function restore(Request $request, Booking $booking, BookingService $bookings): RedirectResponse
     {
@@ -181,18 +188,22 @@ class BookingController extends Controller
                     .' Tick "Restore anyway" to restore it regardless.';
             }
 
+            $locked->forceFill(['status' => BookingStatus::Confirmed, 'cancelled_at' => null, 'restored_at' => now()])->save();
+            // Payments may have been recorded while it was cancelled: the totals first, then the hold
+            $locked->syncPaymentTotals();
+            // Nothing paid: a new hold from now, then cancelled automatically again if still nothing is paid
+            $hours = (int) config('cruise.hold_hours');
+            $locked->forceFill(['hold_until' => $hours > 0 && (float) $locked->amount_paid <= 0 ? now()->addHours($hours) : null]);
+
             // The hidden super admin is not named (as on payments)
             $who = $staff->isSuperAdmin() ? 'an administrator' : $staff->name;
+            $hold = $locked->holdForDisplay();
             $note = '['.now()->format('j M Y, H:i')."] Restored to confirmed by {$who}."
-                .($problems['availability'] ? ' Availability overridden: '.implode(' ', $problems['availability']) : '');
-            $locked->forceFill([
-                'status' => BookingStatus::Confirmed,
-                'cancelled_at' => null,
-                // Staff restored it on purpose: bookings:cancel-unpaid must not cancel it again
-                'hold_until' => null,
-                'admin_notes' => trim(($locked->admin_notes ? $locked->admin_notes."\n" : '').$note),
-            ])->save();
-            $locked->syncPaymentTotals();
+                .($problems['availability'] ? ' Availability overridden: '.implode(' ', $problems['availability']) : '')
+                .($hold
+                    ? " Nothing paid: held again for {$hold['hours']} hours, until ".$hold['until']->format('j M Y, H:i').' Cairo time, then cancelled automatically if still unpaid.'
+                    : ' Already paid in part or in full: no hold.');
+            $locked->forceFill(['admin_notes' => trim(($locked->admin_notes ? $locked->admin_notes."\n" : '').$note)])->save();
 
             return null;
         });
@@ -201,8 +212,50 @@ class BookingController extends Controller
             return redirect()->route('admin.bookings.show', $booking)->with('error', $error);
         }
 
-        return redirect()->route('admin.bookings.show', $booking)
-            ->with('status', "Booking {$booking->reference} restored to confirmed.");
+        // After the transaction: the booking is restored whatever happens to the emails
+        $booking->refresh();
+        [$sent, $failed] = $this->sendRestoredEmails($booking);
+        $line = '['.now()->format('j M Y, H:i').'] '.($sent ? 'Restore email sent to '.implode(' and ', $sent).'.' : '')
+            .($failed ? ($sent ? ' ' : '').'Restore email could not be sent to '.implode(' and ', $failed).'.' : '');
+        $booking->forceFill(['admin_notes' => trim($booking->admin_notes."\n".$line)])->save();
+
+        $hold = $booking->holdForDisplay();
+        $status = "Booking {$booking->reference} restored to confirmed."
+            .($hold ? " Held {$hold['hours']} hours, until ".$hold['until']->format('j M Y, H:i').' Cairo time.' : '')
+            .($sent ? ' Emailed to '.implode(' and ', $sent).'.' : '');
+        $redirect = redirect()->route('admin.bookings.show', $booking)->with('status', $status);
+
+        return $failed
+            ? $redirect->with('error', 'The restore email could not be sent to '.implode(' and ', $failed).': let them know yourself.')
+            : $redirect;
+    }
+
+    /**
+     * The restore email (App\Mail\BookingRestored): to the booking's contact email and, on an agent booking, to the
+     * agent as well when that is another address. Sent now, like the booking email; a failure is reported.
+     *
+     * @return array{0: list<string>, 1: list<string>} the addresses sent to, and those that failed
+     */
+    private function sendRestoredEmails(Booking $booking): array
+    {
+        $to = [$booking->contact_email => null];
+        $agent = $booking->isAgentBooking() ? $booking->agent : null;
+        if ($agent?->email && strcasecmp($agent->email, $booking->contact_email) !== 0) {
+            $to[$agent->email] = $agent->name;
+        }
+
+        $sent = $failed = [];
+        foreach ($to as $email => $greet) {
+            try {
+                Mail::to($email)->send(new BookingRestored($booking, $greet));
+                $sent[] = $email;
+            } catch (Throwable $e) {
+                report($e);
+                $failed[] = $email;
+            }
+        }
+
+        return [$sent, $failed];
     }
 
     /**

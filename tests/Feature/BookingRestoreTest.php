@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\UserRole;
+use App\Http\Controllers\BookingController;
+use App\Mail\BookingCancelled;
+use App\Mail\BookingRestored;
 use App\Models\Booking;
 use App\Models\SailingCabinPrice;
 use App\Models\User;
@@ -44,9 +47,10 @@ class BookingRestoreTest extends TestCase
     }
 
     /** A booking of one balcony cabin on the upcoming sailing RSD-261213 (held 24 hours, nothing paid). */
-    private function book(string $email = 'noura@example.com'): Booking
+    private function book(string $email = 'noura@example.com', string $locale = 'en'): Booking
     {
-        $ref = $this->postJson('/booking/confirm', [
+        $request = $locale === 'ar' ? $this->withCredentials()->withUnencryptedCookie('sc_lang', 'ar') : $this;
+        $ref = $request->postJson('/booking/confirm', [
             'sailing' => 'RSD-261213',
             'cabins' => [['cabin' => 'balcony', 'guests' => ['adult' => 2, 'child' => 0, 'infant' => 0], 'travellers' => [
                 'adult-1' => ['first' => 'Noura', 'last' => 'Alqahtani', 'dob' => '1991-03-02', 'gender' => 'Female', 'nationality' => 'Saudi Arabia'],
@@ -94,12 +98,18 @@ class BookingRestoreTest extends TestCase
             ->assertDontSee('Restore anyway')->assertDontSee('Cancel booking');
 
         $this->actingAs($admin, 'admin')->post(route('admin.bookings.restore', $booking))
-            ->assertRedirect($page)->assertSessionHas('status', "Booking {$booking->reference} restored to confirmed.");
+            ->assertRedirect($page)->assertSessionHas('status', "Booking {$booking->reference} restored to confirmed. Emailed to noura@example.com.");
 
         $booking->refresh();
         $this->assertSame(BookingStatus::Confirmed, $booking->status);
         $this->assertNull($booking->cancelled_at);
+        // Part paid: kept like any booking with a payment, so no new hold (step 57)
         $this->assertNull($booking->hold_until);
+        $this->assertStringContainsString('Already paid in part or in full: no hold.', $booking->admin_notes);
+        // The guest is told it is active again, without a deadline
+        Mail::assertSent(BookingRestored::class, fn ($m) => $m->hasTo('noura@example.com')
+            && $m->envelope()->subject === "Your booking {$booking->reference} is active again"
+            && ! str_contains($m->render(), 'hold to complete payment'));
         $this->assertSame(PaymentStatus::Partial, $booking->payment_status);
         $this->assertEquals(500, $booking->amount_paid);
         $this->assertStringContainsString('Cancelled automatically', $booking->admin_notes);
@@ -136,6 +146,116 @@ class BookingRestoreTest extends TestCase
 
         $this->assertSame(BookingStatus::Confirmed, $booking->fresh()->status);
         $this->assertSame(PaymentStatus::Unpaid, $booking->fresh()->payment_status);
+    }
+
+    /**
+     * Step 57: restored with nothing paid → held again for 24 hours from the restore, said everywhere, and cancelled
+     * automatically again only once that new hold is over. Riyadh (app.timezone) is an hour ahead of Cairo.
+     */
+    public function test_an_unpaid_restore_is_held_24_hours_again_and_cancelled_only_after_the_new_hold(): void
+    {
+        $booking = $this->book();
+        $this->travelTo('2026-12-01 10:05:00');
+        $this->artisan('bookings:cancel-unpaid')->assertSuccessful();
+        $this->assertSame(BookingStatus::Cancelled, $booking->fresh()->status);
+
+        $admin = $this->admin();
+        $page = route('admin.bookings.show', $booking);
+        $this->actingAs($admin, 'admin')->get($page)->assertSee('The guest is emailed that it is active again')
+            ->assertSee('held for 24 hours from the restore');
+
+        $this->travelTo('2026-12-03 14:00:00');
+        $this->actingAs($admin, 'admin')->post(route('admin.bookings.restore', $booking))->assertRedirect($page)
+            ->assertSessionHas('status', "Booking {$booking->reference} restored to confirmed. Held 24 hours, until 4 Dec 2026, 13:00 Cairo time. Emailed to noura@example.com.");
+
+        $booking->refresh();
+        $this->assertSame(BookingStatus::Confirmed, $booking->status);
+        $this->assertSame('2026-12-03 14:00:00', $booking->restored_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-04 14:00:00', $booking->hold_until->format('Y-m-d H:i:s'));
+        $this->assertSame(['hours' => 24, 'restored' => true], array_intersect_key($booking->holdForDisplay(), ['hours' => 1, 'restored' => 1]));
+        $this->assertStringContainsString("[3 Dec 2026, 14:00] Restored to confirmed by {$admin->name}. Nothing paid: held again for 24 hours, until 4 Dec 2026, 13:00 Cairo time, then cancelled automatically if still unpaid.", $booking->admin_notes);
+        $this->assertStringContainsString('[3 Dec 2026, 14:00] Restore email sent to noura@example.com.', $booking->admin_notes);
+
+        // The guest's email: active again, same reference, the new hold, the voucher link and the policy
+        Mail::assertSent(BookingRestored::class, 1);
+        Mail::assertSent(BookingRestored::class, function ($m) use ($booking) {
+            $html = $m->render();
+
+            return $m->hasTo('noura@example.com') && $m->envelope()->subject === "Your booking {$booking->reference} is active again"
+                && str_contains($html, "our team has restored your booking {$booking->reference}")
+                && str_contains($html, 'New 24-hour hold to complete payment')
+                && str_contains($html, 'Your booking is held for 24 hours from now, until 4 Dec 2026, 13:00 Cairo time.')
+                && str_contains($html, 'View your booking') && str_contains($html, 'Cancellation &amp; Modification Policy');
+        });
+        // The voucher and the admin page say so too
+        $this->get(BookingController::signedConfirmationUrl($booking))->assertOk()
+            ->assertSee('This booking was restored and is held again for 24 hours, until 4 Dec 2026, 13:00 Cairo time.');
+        $this->actingAs($admin, 'admin')->get($page)
+            ->assertSee('Held 24 hours again since it was restored on 3 Dec 2026, 13:00, until 4 Dec 2026, 13:00 Cairo time');
+
+        // Inside the new hold: kept
+        $this->travelTo('2026-12-04 13:59:00');
+        $this->artisan('bookings:cancel-unpaid')->assertSuccessful();
+        $this->assertSame(BookingStatus::Confirmed, $booking->fresh()->status);
+
+        // New hold over, still nothing paid: cancelled again, counted from the restore
+        $this->travelTo('2026-12-04 14:01:00');
+        $this->artisan('bookings:cancel-unpaid')->expectsOutputToContain($booking->reference)->assertSuccessful();
+        $booking->refresh();
+        $this->assertSame(BookingStatus::Cancelled, $booking->status);
+        $this->assertStringContainsString('Cancelled automatically: nothing paid within 24 hours of being restored.', $booking->admin_notes);
+        Mail::assertSent(BookingCancelled::class, fn ($m) => $m->booking->is($booking)
+            && str_contains($m->render(), 'within 24 hours of it being restored, so it was cancelled automatically'));
+    }
+
+    public function test_a_payment_within_the_new_hold_keeps_the_booking(): void
+    {
+        $booking = $this->cancelled();
+        $admin = $this->admin();
+        $this->actingAs($admin, 'admin')->post(route('admin.bookings.restore', $booking))->assertRedirect();
+        $this->assertNotNull($booking->fresh()->hold_until);
+
+        $this->actingAs($admin, 'admin')->post(route('admin.bookings.payments.store', $booking), [
+            'type' => 'payment', 'method' => 'bank_transfer', 'amount' => 100, 'received_at' => now()->toDateTimeString(),
+        ])->assertRedirect();
+        $this->travelTo('2026-12-02 10:00:00');
+        $this->artisan('bookings:cancel-unpaid')->assertSuccessful();
+        $this->assertSame(BookingStatus::Confirmed, $booking->fresh()->status);
+        $this->assertNull($booking->fresh()->holdForDisplay());
+    }
+
+    public function test_the_restore_email_is_in_the_booking_language(): void
+    {
+        $booking = $this->book(locale: 'ar');
+        $this->actingAs($this->admin(), 'admin')->post(route('admin.bookings.cancel', $booking))->assertRedirect();
+        $this->actingAs($this->admin(), 'admin')->post(route('admin.bookings.restore', $booking))->assertRedirect();
+
+        Mail::assertSent(BookingRestored::class, function ($m) use ($booking) {
+            $html = $m->render();
+
+            // Read in the mail's own locale, as sending does (outside a send, envelope() uses the current one)
+            return $m->locale === 'ar' && $m->withLocale('ar', fn () => $m->envelope()->subject) === "تمت إعادة تفعيل حجزك {$booking->reference}"
+                && str_contains($html, 'مهلة جديدة 24 ساعة لإتمام الدفع')
+                && str_contains($html, 'حتى 1 ديسمبر 2026 الساعة 09:00 بتوقيت القاهرة');
+        });
+        $this->get(BookingController::signedConfirmationUrl($booking))->assertOk()
+            ->assertSee('تمت استعادة هذا الحجز وهو معلّق من جديد لمدة 24 ساعة، حتى 1 ديسمبر 2026 الساعة 09:00 بتوقيت القاهرة.');
+    }
+
+    public function test_an_agent_booking_emails_the_guest_and_the_agent(): void
+    {
+        $agent = User::factory()->create(['name' => 'Sami Travel', 'email' => 'agent@example.com']);
+        $agent->forceFill(['role' => UserRole::Agent])->save();
+        $this->actingAs($agent, 'web');
+        $booking = $this->book();
+        $this->assertSame($agent->id, $booking->agent_id);
+        $this->actingAs($this->admin(), 'admin')->post(route('admin.bookings.cancel', $booking))->assertRedirect();
+        $this->actingAs($this->admin(), 'admin')->post(route('admin.bookings.restore', $booking))
+            ->assertSessionHas('status', fn ($s) => str_contains($s, 'Emailed to noura@example.com and agent@example.com.'));
+
+        Mail::assertSent(BookingRestored::class, 2);
+        Mail::assertSent(BookingRestored::class, fn ($m) => $m->hasTo('agent@example.com') && str_contains($m->render(), 'Hello Sami Travel,'));
+        Mail::assertSent(BookingRestored::class, fn ($m) => $m->hasTo('noura@example.com') && str_contains($m->render(), 'Hello Noura,'));
     }
 
     public function test_supervisors_sellers_and_customers_cannot_restore(): void
