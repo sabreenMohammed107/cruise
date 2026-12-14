@@ -171,7 +171,6 @@ return [
         'first_name' => 'الاسم الأول',
         'last_name' => 'اسم العائلة',
         'dob' => 'تاريخ الميلاد',
-        'dob_placeholder' => 'يوم / شهر / سنة',
         'gender' => 'الجنس',
         'select' => 'اختر',
         'nationality' => 'الجنسية',
@@ -435,5 +434,11 @@ return [
 
     // Arabic month names with Western digits, like the prices on the site
     'date_locale' => 'ar-u-nu-latn',
+
+    // Date fields (SC.datePicker in core.js, step 56): what an empty one shows, and the calendar's year dropdown
+    'date_picker' => [
+        'placeholder' => 'يوم / شهر / سنة',
+        'year' => 'السنة',
+    ],
 
 ];

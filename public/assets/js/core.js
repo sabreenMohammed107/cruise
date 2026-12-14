@@ -126,6 +126,78 @@
   SC.plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
   SC.daysUntil = (iso) => Math.ceil((SC.parseDate(iso) - new Date().setHours(0, 0, 0, 0)) / 864e5);
 
+  /* ---------- Date fields (step 56) ----------
+     Every date field of the website (the catalog's "Departing on or after", the date of birth on the booking page and
+     in the account) is a flatpickr calendar, loaded by partials/date-picker.blade.php, instead of the browser's own
+     <input type="date">. That one shows the browser's order, placeholder and icon (mm/dd/yyyy in English under the
+     Arabic words, the icon over "يوم"), and iPhones fill it in their own way (2026/13/12). Here:
+     - the field (`el`) keeps yyyy-mm-dd (flatpickr dateFormat Y-m-d): what the page scripts and the server read;
+     - the box the visitor sees (flatpickr's altInput, id "<id>-shown") shows "12 / 12 / 2026" (altFormat d / m / Y),
+       placeholder "dd / mm / yyyy" or "يوم / شهر / سنة" (site.date_picker.placeholder). It is dir="ltr" in both
+       languages, so day, month and year never swap places, and right-aligned in Arabic (theme.css .date-box);
+     - the calendar icon sits on the right, with the field's padding kept clear for it (theme.css), never over text;
+     - phones get this calendar too (disableMobile), never iOS's own picker; month and year are dropdowns. On a touch
+       screen the box takes no typing (no keyboard over the calendar, no zoom); elsewhere "12/12/1990" can be typed.
+     Options: min / max (yyyy-mm-dd), onClose(). Changes reach the field as 'change' + 'input' events (flatpickr).
+     Returns the flatpickr instance, or null when flatpickr didn't load (the field then stays a plain text box). */
+  SC.datePicker = (el, { min, max, onClose } = {}) => {
+    if (!el || !window.flatpickr) return null;
+    if (!el.parentElement.classList.contains('date-box')) {
+      const box = document.createElement('div');
+      box.className = 'date-box';
+      el.before(box); box.append(el);
+    }
+    el.type = 'text';
+    el.insertAdjacentHTML('afterend', SC.icon('calendar', 'date-icon'));
+    // Typed dates: 12/12/1990, 12-12-1990, 12 / 12 / 1990, 12121990, also in Arabic-Indic digits (١٢/١٢/١٩٩٠);
+    // yyyy-mm-dd from the field and the options. A day that doesn't exist (31/02) is refused, not moved on.
+    const parse = (s) => {
+      const txt = String(s).trim().replace(/[٠-٩۰-۹]/g, (c) => c.charCodeAt(0) % 16);
+      const iso = txt.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      const dmy = txt.match(/^(\d{1,2})\D+(\d{1,2})\D+(\d{4})$/) || txt.match(/^(\d{2})(\d{2})(\d{4})$/);
+      if (!iso && !dmy) return undefined;
+      const [y, m, d] = iso ? [iso[1], iso[2], iso[3]].map(Number) : [dmy[3], dmy[2], dmy[1]].map(Number);
+      const date = new Date(y, m - 1, d);
+      return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d ? date : undefined;
+    };
+    const ar = SC.lang() === 'ar';
+    let yearSel = null; // the year dropdown, made below
+    const fp = window.flatpickr(el, {
+      dateFormat: 'Y-m-d', altInput: true, altFormat: 'd / m / Y', altInputClass: el.className,
+      parseDate: parse, errorHandler: () => {}, // a mistyped date just leaves the field empty
+      allowInput: !matchMedia('(pointer: coarse)').matches, disableMobile: true,
+      minDate: min || null, maxDate: max || null, monthSelectorType: 'dropdown',
+      locale: ar && window.flatpickr.l10ns.ar ? 'ar' : 'default', position: ar ? 'auto right' : 'auto left',
+      onYearChange: (_, __, f) => syncYear(f), onMonthChange: (_, __, f) => syncYear(f), onOpen: (_, __, f) => syncYear(f),
+      onClose: () => onClose && onClose()
+    });
+    const shown = fp.altInput;
+    Object.assign(shown, { id: `${el.id}-shown`, dir: 'ltr', autocomplete: 'off', placeholder: el.placeholder || SC.t('date_picker.placeholder') });
+    const label = el.id && document.querySelector(`label[for="${el.id}"]`);
+    if (label) label.htmlFor = shown.id;
+    /* The year: a dropdown (like the month) instead of flatpickr's small number box, whose arrows phones don't show and
+       which only takes a typed year. Past dates (birth) newest year first, future dates (departures) soonest first. */
+    const yearBox = fp.yearElements[0]?.closest('.numInputWrapper');
+    if (yearBox) {
+      const now = new Date().getFullYear();
+      const hi = fp.config.maxDate ? fp.config.maxDate.getFullYear() : now + 5;
+      const lo = fp.config.minDate ? fp.config.minDate.getFullYear() : now - 120;
+      yearSel = document.createElement('select');
+      yearSel.className = 'flatpickr-yearSelect';
+      yearSel.setAttribute('aria-label', SC.t('date_picker.year'));
+      const years = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+      (hi <= now ? years.reverse() : years).forEach((y) => yearSel.add(new Option(String(y), String(y))));
+      yearSel.addEventListener('change', () => { fp.changeYear(Number(yearSel.value)); syncYear(fp); });
+      yearBox.style.display = 'none';
+      yearBox.after(yearSel);
+    }
+    function syncYear(f) { if (yearSel) yearSel.value = String(f.currentYear); }
+    syncYear(fp);
+    return fp;
+  };
+  // The box a date field shows (flatpickr's altInput) or the field itself: where focus and error marks go
+  SC.shownField = (el) => el?._flatpickr?.altInput || el;
+
   /* Laravel: fixed website words from lang/{en,ar}/site.php (SC_DATA.i18n). The language is <html lang>,
      switched by the header's عربي button; listen for 'sc:lang' to redraw script-built text. */
   SC.lang = () => (document.documentElement.lang === 'ar' ? 'ar' : 'en');

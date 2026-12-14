@@ -3088,3 +3088,65 @@ Full suite: 493 passed.
 `app/Admin/Resources/OfferResource.php`, `lang/en/admin_offers.php`, `lang/ar/admin_offers.php`, then
 `php artisan migrate`, `config:clear`, `view:clear`. Then in the admin panel, edit or add the offer and tick "Only
 specific departure ports" → Alexandria.
+
+---
+
+## Step 56: One calendar for every date field, Arabic and English, iOS Safari included (2026-12-14)
+
+Client report (cruises.safer.travel, Arabic, desktop and iPhone):
+- **"المغادرة في أو بعد"** (catalog filter) was the browser's `<input type="date">`: its own English placeholder
+  `mm / dd / yyyy` showed under the Arabic, and on the phone a picked date came out jumbled (`2026/13/12`).
+- **"تاريخ الميلاد"** (booking page) showed "/ شهر / سنة": the calendar icon sat on top of "يوم". Root cause: the
+  room for the icon was a Tailwind `ps-11` on the field, but `theme.css` loads after `site.css` and its
+  `.field { padding: … }` (same specificity) won, so the padding was back to .9rem under the icon.
+
+**What changed: one helper, `SC.datePicker(el, { min, max, onClose })` in `core.js`**, used by all three date fields of
+the website: the catalog's `#f-date`, the booking's `r…-dob` fields and the account profile's `#p-dob`. It runs
+flatpickr 4.6.13 + its Arabic words (`ar.js`), loaded by the new **`partials/date-picker.blade.php`** (include it in
+`@push('scripts')` before the page script, like the phone widget). For each field:
+- **The field keeps `yyyy-mm-dd`** (`dateFormat: 'Y-m-d'`), so no controller, validation rule, query or page script
+  changed: the catalog still reads `?date=2026-12-12`, the booking and the profile still send `dob: 1990-04-25`.
+- **The visitor sees flatpickr's alt box** (`id="<field id>-shown"`, the label points to it): `12 / 12 / 2026`
+  (`altFormat: 'd / m / Y'`) in both languages, placeholder **`dd / mm / yyyy`** / **`يوم / شهر / سنة`**
+  (`lang/{en,ar}/site.php` → `date_picker.placeholder`, which replaces `booking.dob_placeholder`). The box is always
+  `dir="ltr"`, so day, month and year never swap places; in Arabic it is right-aligned.
+- **Icon:** the calendar icon on the right in both languages (as decided in step 49), in a `.date-box` wrapper the
+  helper adds. `theme.css` `.date-box > .field` (two classes, so it beats `.field`) keeps `padding-right: 2.9rem`:
+  the text always stops 11px before the icon.
+- **Phones / iOS Safari:** `disableMobile: true` (never iOS's own picker). On a touch screen (`pointer: coarse`) the
+  box is read-only: a tap opens the calendar with no keyboard over it and no zoom. With a mouse a date can also be
+  typed: `12/12/1990`, `12-12-1990`, `12121990`, and Arabic-Indic digits (`١٢/١٢/١٩٩٠`). A day that doesn't exist
+  (31/02) or falls outside the limits leaves the box empty.
+- **Month and year are dropdowns** (big enough to tap). The year list covers the field's limits: date of birth
+  newest year first (adult 1920…18 years before departure; child and infant only their band's years; account:
+  `UpdateProfileRequest` limits), catalog filter today's year to the year of the last departure.
+- **Arabic calendar reads right to left** (flatpickr forces `ltr`): Saturday on the right, month before year,
+  "previous month" on the right and "next" on the left.
+
+Per page:
+- `pages/catalog.blade.php` + `catalog.js`: `#f-date` is a text field; calendar from today to the last departure
+  (widened to an older or later `?date=` in a shared link, so it is still shown). The chip's ✕ and "Clear all"
+  clear the calendar too (`clearDate()`). Picks reach the form's `change` listener as before (flatpickr fires
+  `change` + `input` on the field).
+- `booking.js`: the DOB markup is a plain `.field`; `SC.datePicker` replaces the page's own flatpickr setup and year
+  dropdown; the old `ps-11 / start-4` classes and `dir="rtl"` are gone. The flatpickr CSS / style block moved out of
+  `booking/show.blade.php` (into the partial and `theme.css`).
+- `account/dashboard.blade.php` + `dashboard.js`: `#p-dob` (was `type="date"`) uses the calendar within its `min` /
+  `max`; `fill()` sets it with `setDate`; an error marks the box the visitor sees (`SC.shownField`).
+
+Not changed: the admin panel's date fields (English only, staff use) stay `type="date"`; `legacy-html/` is the old
+static template.
+
+**Checked:** full suite 511 passed. Headless Chromium on a throwaway SQLite copy (`artisan serve`), Arabic and English,
+desktop 1280px and touch phone 390px: placeholder, `dir="ltr"`, right-aligned in Arabic, 11px between text and icon,
+read-only on touch; catalog pick → field `2027-02-12`, box `12 / 02 / 2027`, URL `?date=2027-02-12`, chip
+"من 12 فبراير 2027", Clear all empties both, reload from the URL shows it again; booking DOB via the year / month
+dropdowns → `1990-04-25` saved in the booking session, typing (plain, packed, Arabic-Indic, 31/02) as above, child's
+year list 2008–2024; account profile saved with `dob: 1992-07-09` (200) and shown back as `09 / 07 / 1992`. No
+console errors. Not run on a real iPhone or in WebKit (no matching WebKit driver here).
+
+**Deploy:** `public/assets/js/core.js`, `public/assets/js/pages/catalog.js`, `public/assets/js/pages/booking.js`,
+`public/assets/js/pages/dashboard.js`, `public/assets/css/theme.css`, `resources/views/partials/date-picker.blade.php`
+(new), `resources/views/pages/catalog.blade.php`, `resources/views/booking/show.blade.php`,
+`resources/views/account/dashboard.blade.php`, `lang/en/site.php`, `lang/ar/site.php`; then `php artisan view:clear`.
+Check on an iPhone after the deploy.

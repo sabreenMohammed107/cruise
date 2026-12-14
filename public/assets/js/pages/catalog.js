@@ -57,8 +57,14 @@ document.addEventListener('sc:ready', () => {
 
   [...new Set(ALL.map((s) => s.departure.slice(0, 7)))].forEach((m) => $('#f-month').add(new Option(SC.fmtMonth(m), m)));
   $('#f-month').value = state.month;
+  /* "Departing on or after" (step 56, SC.datePicker): a calendar from today to the last departure, "12 / 12 / 2026"
+     in both languages, never the browser's date field. A pick reaches #filter-form's 'change' listener below. A link
+     with a date outside that span keeps it shown (the span then reaches it). */
+  const today = SC.toISO(new Date());
+  const lastDeparture = ALL.reduce((last, s) => (s.departure > last ? s.departure : last), state.date > today ? state.date : today);
   $('#f-date').value = state.date;
-  $('#f-date').min = SC.toISO(new Date());
+  const datePick = SC.datePicker($('#f-date'), { min: state.date && state.date < today ? state.date : today, max: lastDeparture });
+  const clearDate = () => { if (datePick) datePick.clear(false); $('#f-date').value = ''; };
 
   $('#f-nights').innerHTML = [...new Set(ALL.map((s) => s.nights))].sort((a, b) => a - b)
     .map((n) => `<button type="button" class="chip" data-night="${n}" aria-pressed="${state.nights.includes(n)}">${SC.tc('nights', n)}</button>`).join('');
@@ -273,7 +279,7 @@ document.addEventListener('sc:ready', () => {
   $('#active-chips').addEventListener('click', (e) => {
     const b = e.target.closest('[data-remove]'); if (!b) return;
     const k = b.dataset.remove, v = b.dataset.value;
-    const resets = { q: () => { $('#q').value = ''; return { q: '' }; }, visit: () => { $('#f-visit').value = ''; return { visit: '' }; }, month: () => { $('#f-month').value = ''; return { month: '' }; }, date: () => { $('#f-date').value = ''; return { date: '' }; }, maxPrice: () => { range.value = priceMax; return { maxPrice: priceMax }; } };
+    const resets = { q: () => { $('#q').value = ''; return { q: '' }; }, visit: () => { $('#f-visit').value = ''; return { visit: '' }; }, month: () => { $('#f-month').value = ''; return { month: '' }; }, date: () => { clearDate(); return { date: '' }; }, maxPrice: () => { range.value = priceMax; return { maxPrice: priceMax }; } };
     if (resets[k]) return update(resets[k]());
     if (k === 'nights') { $(`[data-night="${v}"]`).setAttribute('aria-pressed', 'false'); return update({ nights: state.nights.filter((x) => x !== Number(v)) }); }
     const box = $(`[data-group="${k}"][value="${v}"]`); if (box) box.checked = false;
@@ -283,7 +289,8 @@ document.addEventListener('sc:ready', () => {
   const clearAll = () => {
     $$('#filter-form input[type=checkbox]').forEach((c) => (c.checked = false));
     $$('[data-night]').forEach((c) => c.setAttribute('aria-pressed', 'false'));
-    ['#f-visit', '#f-month', '#f-date', '#q'].forEach((s) => ($(s).value = ''));
+    ['#f-visit', '#f-month', '#q'].forEach((s) => ($(s).value = ''));
+    clearDate();
     range.value = priceMax;
     update({ q: '', depart: [], visit: '', month: '', date: '', nights: [], maxPrice: priceMax, cabins: [], ships: [], highlights: [] });
   };

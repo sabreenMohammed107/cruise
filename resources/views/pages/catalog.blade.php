@@ -56,7 +56,7 @@
               <button type="button" class="acc-trigger w-full flex items-center justify-between font-bold" aria-expanded="true">{{ __('pages.catalog.dates') }} <i data-icon="chevron-down" class="acc-chevron w-4 h-4"></i></button>
               <div class="acc-body"><div class="grid gap-3 pt-3">
                 <div><label class="label" for="f-month">{{ __('pages.catalog.month') }}</label><select id="f-month" class="field"><option value="">{{ __('pages.catalog.any_month') }}</option></select></div>
-                <div><label class="label" for="f-date">{{ __('pages.catalog.departing_after') }}</label><input id="f-date" type="date" class="field"></div>
+                <div><label class="label" for="f-date">{{ __('pages.catalog.departing_after') }}</label><input id="f-date" type="text" class="field" autocomplete="off" placeholder="{{ __('site.date_picker.placeholder') }}"></div>
               </div></div>
             </div>
 
@@ -138,5 +138,7 @@
 @endsection
 
 @push('scripts')
+  {{-- "Departing on or after" calendar (step 56, SC.datePicker) --}}
+  @include('partials.date-picker')
   <script src="@asset('assets/js/pages/catalog.js')"></script>
 @endpush

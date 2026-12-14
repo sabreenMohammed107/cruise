@@ -187,7 +187,6 @@ return [
         'first_name' => 'First name',
         'last_name' => 'Last name',
         'dob' => 'Date of birth',
-        'dob_placeholder' => 'dd/mm/yyyy',
         'gender' => 'Gender',
         'select' => 'Select',
         'nationality' => 'Nationality',
@@ -454,5 +453,11 @@ return [
 
     // Locale for month names in the search widget (Intl.DateTimeFormat)
     'date_locale' => 'en-GB',
+
+    // Date fields (SC.datePicker in core.js, step 56): what an empty one shows, and the calendar's year dropdown
+    'date_picker' => [
+        'placeholder' => 'dd / mm / yyyy',
+        'year' => 'Year',
+    ],
 
 ];

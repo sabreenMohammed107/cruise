@@ -94,6 +94,37 @@ select.field {
 .iti__country { padding: 8px 14px; }
 /* Entries are "SA +966" (SC.phoneWidget): code in the ink colour, dial code muted */
 .iti__country-name { font-weight: 600; color: var(--ink); margin-right: 8px; }
+/* Date fields (SC.datePicker in core.js, step 56): a flatpickr calendar on a text box, never the browser's date field.
+   The box shows "12 / 12 / 2026" left to right (dir="ltr") in both languages, right-aligned in Arabic so it lines up
+   with the Arabic placeholder "يوم / شهر / سنة". The calendar icon is on the right; ".date-box > .field" (2 classes)
+   wins over .field's padding, so the text always stops 2.9rem short of the icon (a 1-class utility such as ps-11 lost
+   to .field, which loads later, and the icon covered "يوم"). */
+.date-box { position: relative; }
+.date-box > .field { padding-right: 2.9rem; cursor: pointer; }
+.date-box > .field:not([readonly]) { cursor: text; }
+html[dir="rtl"] .date-box > .field { text-align: right; }
+.date-box > .date-icon {
+  position: absolute; right: 1rem; top: 50%; transform: translateY(-50%);
+  width: 1.25rem; height: 1.25rem; color: var(--muted); pointer-events: none;
+}
+/* The calendar: month and year dropdowns big enough to tap on phones (".flatpickr-calendar" first: these load before
+   flatpickr's own CSS and must still win). */
+.flatpickr-calendar .flatpickr-months .flatpickr-month { height: 48px; }
+.flatpickr-calendar .flatpickr-months .flatpickr-prev-month,
+.flatpickr-calendar .flatpickr-months .flatpickr-next-month { top: 7px; }
+.flatpickr-calendar .flatpickr-current-month { display: flex; align-items: center; justify-content: center; gap: .25rem; height: 100%; padding: 0; left: 12.5%; width: 75%; }
+.flatpickr-calendar .flatpickr-current-month .flatpickr-monthDropdown-months,
+.flatpickr-calendar .flatpickr-current-month .flatpickr-yearSelect {
+  appearance: auto; font: inherit; font-weight: 600; font-size: 1rem; color: inherit; background: transparent;
+  border: 1px solid var(--line); border-radius: .5rem; padding: .25rem .4rem; min-height: 36px; cursor: pointer; margin: 0;
+}
+.flatpickr-calendar .flatpickr-current-month .flatpickr-yearSelect { direction: ltr; }
+/* Arabic: the calendar reads right to left (flatpickr fixes it to ltr): Saturday on the right, the month name before
+   the year, "previous month" on the right and "next" on the left */
+html[dir="rtl"] .flatpickr-calendar { direction: rtl; }
+html[dir="rtl"] .flatpickr-calendar .flatpickr-months .flatpickr-prev-month { left: auto; right: 0; }
+html[dir="rtl"] .flatpickr-calendar .flatpickr-months .flatpickr-next-month { right: auto; left: 0; }
+html[dir="rtl"] .flatpickr-calendar .flatpickr-months svg { transform: scaleX(-1); }
 .err { display: none; color: var(--danger); font-size: .8rem; margin-top: .35rem; font-weight: 600; }
 .err.show { display: block; }
 .check { width: 1.15rem; height: 1.15rem; accent-color: var(--ocean-600); flex-shrink: 0; }
