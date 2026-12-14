@@ -150,9 +150,6 @@ document.addEventListener('sc:ready', () => {
   };
 
   /* ---------- Step 1: render traveller forms ---------- */
-  /* Step 49: the date of birth reads "يوم / شهر / سنة" in Arabic (dd/mm/yyyy in English, booking.dob_placeholder),
-     right-aligned, the calendar icon on the right (the start side) */
-  const rtl = document.documentElement.dir === 'rtl';
   const field = (id, label, control, errText = '', span = '') => `<div class="${span}"><label class="label" for="${id}">${label}</label>${control}<p class="err" id="${id}-err">${errText}</p></div>`;
   const val = (key, f) => SC.esc(b.travellers[key]?.[f] || '');
   // Each cabin has its own heading, its own row of tabs (one per traveller) and shows one form at a time.
@@ -187,7 +184,7 @@ document.addEventListener('sc:ready', () => {
       <div class="grid gap-4 sm:grid-cols-2">
         ${field(`${k}-first`, t('first_name'), `<input id="${k}-first" class="field" dir="ltr" lang="en" autocapitalize="words" spellcheck="false" data-key="${k}" data-f="first" data-rule="name" autocomplete="${s.primary ? 'given-name' : 'off'}" value="${val(k, 'first')}">`)}
         ${field(`${k}-last`, t('last_name'), `<input id="${k}-last" class="field" dir="ltr" lang="en" autocapitalize="words" spellcheck="false" data-key="${k}" data-f="last" data-rule="name" autocomplete="${s.primary ? 'family-name' : 'off'}" value="${val(k, 'last')}">`)}
-        ${field(`${k}-dob`, t('dob'), `<div class="relative"><input id="${k}-dob" type="text" class="field ${rtl ? 'ps-11 text-right' : 'pe-11'}" dir="${rtl ? 'rtl' : 'ltr'}" data-key="${k}" data-f="dob" data-rule="dob" data-band="${s.band}" placeholder="${SC.esc(t('dob_placeholder'))}" value="${val(k, 'dob')}">${SC.icon('calendar', `pointer-events-none absolute ${rtl ? 'start-4' : 'end-4'} top-1/2 -translate-y-1/2 w-5 h-5 text-muted`)}</div>`)}
+        ${field(`${k}-dob`, t('dob'), `<input id="${k}-dob" type="text" class="field" data-key="${k}" data-f="dob" data-rule="dob" data-band="${s.band}" value="${val(k, 'dob')}">`)}
         ${field(`${k}-gender`, t('gender'), `<select id="${k}-gender" class="field" data-key="${k}" data-f="gender" data-rule="required"><option value="">${t('select')}</option>${['Male', 'Female'].map((g) => `<option value="${g}" ${tr.gender === g ? 'selected' : ''}>${SC.genderLabel(g)}</option>`).join('')}</select>`, err('gender'))}
         ${field(`${k}-nat`, t('nationality'), `<select id="${k}-nat" class="field" data-key="${k}" data-f="nationality" data-rule="required"><option value="">${t('select_nationality')}</option>${D.nationalities.map((n) => `<option value="${SC.esc(n)}" ${tr.nationality === n ? 'selected' : ''}>${SC.esc(SC.natLabel(n))}</option>`).join('')}</select>`, err('nationality'), 'sm:col-span-2')}
       </div>
@@ -237,8 +234,8 @@ document.addEventListener('sc:ready', () => {
       default: return null;
     }
   };
-  // A date of birth is typed / picked in the picker's own visible field; the original field keeps the ISO date
-  const shownField = (el) => el._flatpickr?.altInput || el;
+  // A date of birth is typed / picked in the picker's own visible box; the original field keeps the ISO date
+  const shownField = SC.shownField;
   /* Step 49: a field focused by the page (a wrong field on "Review booking" / "Next guest") is scrolled to by hand,
      so the traveller's heading ("Adult 1", "Primary guest") ends up below the sticky header instead of under it.
      Far down a traveller (the mobile number), the field and its label are brought there instead. */
@@ -266,44 +263,12 @@ document.addEventListener('sc:ready', () => {
     const box = $(`#${el.id}-err`);
     if (box) { if (msg) box.textContent = msg; box.classList.toggle('show', !!msg); shownField(el).setAttribute('aria-describedby', box.id); }
   };
-  /* The calendar's year: a dropdown of the years this traveller can be born in (newest first) instead of flatpickr's
-     small number box, whose arrows phones don't show and which only takes a typed year. Phones open their own list. */
-  const yearSelect = (fp) => {
-    const box = fp.yearElements[0]?.closest('.numInputWrapper');
-    if (!box) return;
-    const now = new Date().getFullYear();
-    const max = fp.config.maxDate ? fp.config.maxDate.getFullYear() : now;
-    const min = fp.config.minDate ? fp.config.minDate.getFullYear() : now - 120;
-    const sel = document.createElement('select');
-    sel.className = 'flatpickr-yearSelect';
-    sel.setAttribute('aria-label', SC.lang() === 'ar' ? 'السنة' : 'Year');
-    for (let y = max; y >= min; y--) sel.add(new Option(String(y), String(y)));
-    sel.value = String(fp.currentYear);
-    sel.addEventListener('change', () => { fp.changeYear(Number(sel.value)); sel.value = String(fp.currentYear); });
-    box.style.display = 'none';
-    box.after(sel);
-    fp._yearSelect = sel;
-  };
-  const syncYear = (_, __, fp) => { if (fp._yearSelect) fp._yearSelect.value = String(fp.currentYear); };
-
-  // Date of birth as dd/mm/yyyy in every browser and on phones (a native date field shows the browser's own
-  // order, e.g. mm/dd/yyyy). The field itself still holds yyyy-mm-dd, which the rules and the server read.
-  $$('#traveller-forms [data-rule=dob]').forEach((el) => flatpickr(el, {
-    dateFormat: 'Y-m-d', altInput: true, altFormat: 'd/m/Y', allowInput: true, disableMobile: true,
-    minDate: dobBounds[el.dataset.band].min, maxDate: dobBounds[el.dataset.band].max,
-    locale: SC.lang() === 'ar' ? 'ar' : 'default',
-    onReady: (_, __, fp) => {
-      // The shown box copies the field's classes and Arabic placeholder (the field becomes hidden). Arabic: written
-      // right to left, so the placeholder and the icon (start side) sit on the right; a date such as 25/04/1990
-      // still reads day / month / year, digits and slashes keeping their order
-      fp.altInput.id = `${el.id}-shown`; fp.altInput.dir = rtl ? 'rtl' : 'ltr'; fp.altInput.autocomplete = 'off';
-      fp.altInput.placeholder = t('dob_placeholder');
-      $(`label[for="${el.id}"]`).htmlFor = fp.altInput.id;
-      yearSelect(fp);
-    },
-    onYearChange: syncYear, onMonthChange: syncYear, onOpen: syncYear,
-    // Saved like any typed field; checked once the calendar closes
-    onChange: () => el.dispatchEvent(new Event('input', { bubbles: true })),
+  /* Date of birth (step 56, SC.datePicker in core.js): "12 / 12 / 1990" in both languages, placeholder
+     "يوم / شهر / سنة" or "dd / mm / yyyy", month and year as dropdowns (the years this traveller can be born in).
+     The field still holds yyyy-mm-dd, which the rules and the server read; a pick reaches #guests-form's 'input'
+     listener (flatpickr sends the event) and is saved like any typed field. Checked once the calendar closes. */
+  $$('#traveller-forms [data-rule=dob]').forEach((el) => SC.datePicker(el, {
+    min: dobBounds[el.dataset.band].min, max: dobBounds[el.dataset.band].max,
     onClose: () => { if (el.value) { showError(el, errorFor(el)); paintTabs(); } }
   }));
   // Laravel (step 25): flag + country-code picker on the mobile number, like safer.travel; keeps #c-dial and the

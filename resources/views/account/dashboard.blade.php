@@ -95,7 +95,7 @@
             <div dir="ltr"><input type="hidden" id="p-dial"><input id="p-phone" type="tel" inputmode="tel" class="field tabular" autocomplete="tel-national"></div>
             <p class="err">{{ __('site.booking.errors.phone_length') }}</p></div>
           {{-- Same age limits as App\Http\Requests\UpdateProfileRequest; dashboard.js reads min/max from here --}}
-          <div><label class="label" for="p-dob">{{ __('site.booking.dob') }}</label><input id="p-dob" type="date" class="field"
+          <div><label class="label" for="p-dob">{{ __('site.booking.dob') }}</label><input id="p-dob" type="text" class="field" autocomplete="off"
                  min="{{ \App\Http\Requests\UpdateProfileRequest::earliestDob() }}" max="{{ \App\Http\Requests\UpdateProfileRequest::latestDob() }}" data-min-age="{{ \App\Http\Requests\UpdateProfileRequest::MIN_AGE }}"><p class="err">{{ __('site.account.dob_invalid') }}</p></div>
           <div><label class="label" for="p-nat">{{ __('site.booking.nationality') }}</label><select id="p-nat" class="field"></select><p class="err">{{ __('site.booking.errors.nationality') }}</p></div>
           <div class="sm:col-span-2 flex justify-end"><button class="btn btn-primary">{{ __('site.account.save') }}</button></div>
@@ -114,6 +114,8 @@
 @endsection
 
 @push('scripts')
+  {{-- Date of birth calendar (step 56, SC.datePicker) --}}
+  @include('partials.date-picker')
   @include('partials.phone-widget')
   <script src="@asset('assets/js/pages/dashboard.js')"></script>
 @endpush

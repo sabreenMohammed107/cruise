@@ -140,7 +140,8 @@ class LocalizedPagesTest extends TestCase
             ->assertSee('13 ديسمبر 2026')                 // month name in Arabic
             ->assertSee('7 ليالٍ')->assertSee('بالغ واحد')
             ->assertSee('السعودية')->assertSee('تحميل القسيمة')
-            ->assertSee('<b class="text-ink" dir="ltr">noura@example.com</b>', false);
+            ->assertSee('البريد الإلكتروني <span dir="ltr" class="inline-block max-w-full break-all font-semibold text-ink">noura@example.com</span>', false)
+            ->assertSee('ورقم الموبايل <span dir="ltr" class="inline-block font-semibold text-ink">+', false);
         $this->assertNoEnglish($voucher, 'Your cruise is booked', 'Booking reference', 'Download voucher', 'Saudi Arabia');
 
         $this->inEnglish()->get($url)->assertOk()->assertSee('Your cruise is booked')->assertSee('13 Dec 2026')->assertSee('1 adult');

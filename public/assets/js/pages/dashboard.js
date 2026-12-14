@@ -162,14 +162,19 @@ document.addEventListener('sc:ready', () => {
   D.nationalities.forEach((n) => $('#p-nat').add(new Option(SC.natLabel(n), n)));
   // Laravel (step 25): flag + country code widget, like safer.travel; the chosen code goes to #p-dial
   const phone = SC.phoneWidget($('#p-phone'), profile.dial, (dial) => { $('#p-dial').value = dial; });
+  /* Date of birth (step 56, SC.datePicker): "12 / 12 / 1990" in both languages, month and year as dropdowns, within
+     the age limits of the field's min / max (UpdateProfileRequest). #p-dob still holds yyyy-mm-dd for the server. */
+  const dobPick = SC.datePicker($('#p-dob'), { min: $('#p-dob').getAttribute('min'), max: $('#p-dob').getAttribute('max') });
   const fill = () => {
     $('#p-first').value = profile.first; $('#p-last').value = profile.last; $('#p-email').value = profile.email;
     $('#p-dial').value = profile.dial || ''; phone?.setDial(profile.dial); $('#p-phone').value = profile.phone;
-    $('#p-dob').value = profile.dob; $('#p-nat').value = profile.nationality;
+    if (dobPick) dobPick.setDate(profile.dob || '', false); else $('#p-dob').value = profile.dob;
+    $('#p-nat').value = profile.nationality;
   };
-  // Shows/hides the .err line under a field (the phone input sits inside the widget, so its error is further up)
+  // Shows/hides the .err line under a field (the phone input sits inside the widget, so its error is further up).
+  // A date of birth is marked on the box the visitor sees (SC.shownField).
   const flag = (el, bad, msg) => {
-    el.classList.toggle('is-invalid', bad);
+    [el, SC.shownField(el)].forEach((f) => f.classList.toggle('is-invalid', bad));
     let box = el;
     while (box && !box.nextElementSibling?.classList.contains('err') && box.parentElement !== el.form) box = box.parentElement;
     const err = box?.nextElementSibling?.classList.contains('err') ? box.nextElementSibling : null;

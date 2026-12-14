@@ -187,7 +187,6 @@ return [
         'first_name' => 'First name',
         'last_name' => 'Last name',
         'dob' => 'Date of birth',
-        'dob_placeholder' => 'dd/mm/yyyy',
         'gender' => 'Gender',
         'select' => 'Select',
         'nationality' => 'Nationality',
@@ -333,7 +332,7 @@ return [
         'title' => 'Booking voucher | Safer Cruise',
         'booked' => 'Your cruise is booked',
         'cancelled_title' => 'This booking was cancelled',
-        'sent' => "We've sent your booking details to :email and :phone. Our team will contact you within :hours hours to arrange payment.",
+        'sent' => 'We have sent your booking details to your email :email and mobile number :phone. Our team will contact you within :hours hours to arrange payment.',
         'reference' => 'Booking reference',
         // Confirmed only once paid in full (bookings.payment_status = paid); until then it waits for payment
         'confirmed' => 'Confirmed',
@@ -454,5 +453,11 @@ return [
 
     // Locale for month names in the search widget (Intl.DateTimeFormat)
     'date_locale' => 'en-GB',
+
+    // Date fields (SC.datePicker in core.js, step 56): what an empty one shows, and the calendar's year dropdown
+    'date_picker' => [
+        'placeholder' => 'dd / mm / yyyy',
+        'year' => 'Year',
+    ],
 
 ];
