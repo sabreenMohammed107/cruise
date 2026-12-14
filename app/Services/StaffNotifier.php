@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Enums\UserRole;
 use App\Models\Booking;
+use App\Models\ContactMessage;
 use App\Models\User;
 use App\Notifications\BookingAssignedNotification;
+use App\Notifications\ContactMessageAssignedNotification;
 use App\Notifications\NewBookingCreatedNotification;
 use App\Support\TestAccounts;
 use Illuminate\Support\Facades\Notification;
@@ -50,6 +52,20 @@ class StaffNotifier
 
         try {
             $to->notify(new BookingAssignedNotification($booking, $by));
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** A contact message was assigned to $to by $by (step 61). Nothing when unassigned or taken by oneself. */
+    public function contactMessageAssigned(ContactMessage $message, ?User $to, User $by): void
+    {
+        if (! $to || $to->is($by)) {
+            return;
+        }
+
+        try {
+            $to->notify(new ContactMessageAssignedNotification($message, $by));
         } catch (Throwable $e) {
             report($e);
         }

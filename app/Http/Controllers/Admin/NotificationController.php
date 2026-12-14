@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Notifications\BookingAssignedNotification;
+use App\Notifications\ContactMessageAssignedNotification;
 use App\Notifications\NewBookingCreatedNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -47,7 +48,8 @@ class NotificationController extends Controller
         'all' => 'All',
         'unread' => 'Unread',
         'new_booking' => 'New bookings',
-        'booking_assigned' => 'Assigned to me',
+        'booking_assigned' => 'Bookings assigned to me',
+        'contact_message_assigned' => 'Messages assigned to me',
     ];
 
     /**
@@ -62,6 +64,7 @@ class NotificationController extends Controller
             'unread' => $user->unreadNotifications(),
             'new_booking' => $user->notifications()->where('type', NewBookingCreatedNotification::class),
             'booking_assigned' => $user->notifications()->where('type', BookingAssignedNotification::class),
+            'contact_message_assigned' => $user->notifications()->where('type', ContactMessageAssignedNotification::class),
             default => $user->notifications(),
         };
 

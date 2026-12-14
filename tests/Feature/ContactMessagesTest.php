@@ -129,13 +129,15 @@ class ContactMessagesTest extends TestCase
         $this->assertModelMissing($new);
     }
 
-    public function test_sellers_cannot_see_contact_messages(): void
+    public function test_sellers_cannot_see_contact_messages_not_assigned_to_them(): void
     {
         $message = ContactMessage::create($this->valid);
         $this->actingAs(User::where('email', 'seller@safercruise.test')->firstOrFail(), 'admin');
 
-        $this->get(route('admin.contact-messages.index'))->assertForbidden();
+        // Their list is only the messages assigned to them (step 61): none here
+        $this->get(route('admin.contact-messages.index'))->assertOk()->assertDontSee('Reem Alharbi')->assertSee('No messages are assigned to you yet.');
         $this->get(route('admin.contact-messages.show', $message))->assertForbidden();
+        $this->post(route('admin.contact-messages.unread', $message))->assertForbidden();
         $this->delete(route('admin.contact-messages.destroy', $message))->assertForbidden();
     }
 }
