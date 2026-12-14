@@ -188,16 +188,35 @@ class BookingCurrencyTest extends TestCase
         $this->book('EGP');
 
         $guest = $this->sent(BookingConfirmed::class);
-        foreach (['EGP 559,000', '−EGP 62,250', 'at 1 USD = 50.00 EGP on the booking day. Charged in US dollars: $11,180.'] as $text) {
+        foreach (['EGP 559,000', '−EGP 62,250', 'Prices in Egyptian pounds, for the whole cruise.'] as $text) {
             $this->assertStringContainsString(e($text), $guest, $text);
         }
-        $this->assertStringNotContainsString('>$11,180<', $guest);
+        // The booked currency only (step 62): no exchange rate and no USD amount for the guest
+        foreach (['$11,180', '1 USD', '50.00', 'US dollars'] as $text) {
+            $this->assertStringNotContainsString(e($text), $guest, $text);
+        }
 
         $team = $this->sent(NewBookingForTeam::class);
-        foreach (['$11,180', '−$1,245', 'The guest booked seeing EGP prices: EGP 559,000 at 1 USD = 50.00 EGP.'] as $text) {
+        foreach (['$11,180', '−$1,245', 'The guest booked in EGP: their voucher and email show EGP 559,000.'] as $text) {
             $this->assertStringContainsString(e($text), $team, $text);
         }
         $this->assertStringNotContainsString('−EGP', $team);
+        // The exchange rate is in the admin panel only (step 62), not in the team email either
+        $this->assertStringNotContainsString('1 USD', $team);
+    }
+
+    public function test_the_arabic_guest_email_has_no_exchange_rate_either(): void
+    {
+        // withCredentials: JSON test requests only send cookies when asked to
+        $this->withUnencryptedCookie(\App\Http\Middleware\SetLocale::COOKIE, 'ar')->withCredentials();
+        $booking = $this->book('EGP');
+        $this->assertSame('ar', $booking->locale);
+
+        $guest = $this->sent(BookingConfirmed::class);
+        $this->assertStringContainsString('الأسعار بعملة الجنيه المصري للرحلة كاملة.', $guest);
+        foreach (['$11,180', '1 USD', '50.00', 'بالدولار', 'سعر الصرف'] as $text) {
+            $this->assertStringNotContainsString(e($text), $guest, $text);
+        }
     }
 
     public function test_admin_sees_usd_and_what_the_guest_saw(): void
@@ -207,6 +226,7 @@ class BookingCurrencyTest extends TestCase
         $admin = $this->actingAs(User::where('email', 'admin@safercruise.test')->firstOrFail(), 'admin');
         $admin->get("/admin/bookings/{$booking->reference}")->assertOk()
             ->assertSee('Booked in EGP')->assertSee('The guest booked in Egyptian pounds (EGP)')
+            ->assertSee('without an exchange rate or a USD amount')->assertSee('Booked at 1 USD = 50.00 EGP on the booking day (staff only)')
             ->assertSee('$11,180')->assertSee('Guest saw EGP 559,000 (1 USD = 50.00 EGP)');
         // Bookings list: the tag and the guest's amount under the USD total
         $admin->get('/admin/bookings')->assertOk()->assertSee('Booked in EGP')->assertSee('EGP 559,000');

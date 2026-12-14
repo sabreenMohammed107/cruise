@@ -3431,3 +3431,45 @@ admin only theirs, the two links, "All read", 0 with no unread tag). Checked in 
 
 **Deploy:** `app/Http/Controllers/Admin/DashboardController.php`, `resources/views/admin/dashboard.blade.php`,
 `lang/en/admin_contact_messages.php`, `lang/ar/admin_contact_messages.php`; then `view:clear`. No migration.
+
+## Step 62: No exchange rate or USD amount for guests and agents, only in the admin panel (2026-12-14)
+
+**Why:** a guest who books in Egyptian pounds (EGP) saw the rate used ("1 USD = 50.00 EGP") and the amount in US
+dollars in their booking email. That could be read as a promise, or differ from their own bank's rate. Guests and
+agents now see only the currency they booked in; the rate stays visible to staff.
+
+**What the guest and agent see** (checked across `resources/views`, `app/Mail`, `app/Notifications`, the booking
+flow JS and `lang/{en,ar}`):
+- **Booking emails** (new booking, confirmed, restored, cancelled; all built by `App\Mail\BookingEmailData`): the
+  note under the prices of an EGP booking is now only "Prices in Egyptian pounds, for the whole cruise." /
+  "الأسعار بعملة الجنيه المصري للرحلة كاملة." It used to add "at 1 USD = … EGP on the booking day. Charged in US
+  dollars: $…" / "بسعر 1 USD = … المبلغ المستحق بالدولار الأمريكي: …". USD bookings keep "Prices in US dollars …".
+  New key `emails.currency_names` (EGP's name in each language; another code is shown as is).
+- **Voucher / confirmation page and PDF, My bookings, checkout:** already showed the booked currency only (step 36,
+  `dashboard.js`, `total_note_egp`); nothing to change. Tests keep them that way.
+- **Chat assistant** (`App\Services\Assistant\SystemPrompt`): a new rule never to give an exchange rate, convert, or add
+  the USD amount next to an EGP price; if asked, it says prices follow the currency chosen on the site and the team
+  confirms the amount when arranging payment.
+
+- **Team email** (`NewBookingForTeam`, to `cruise.team_email`): no rate either. The line at the top is now "The guest
+  booked in EGP: their voucher and email show EGP …" / "حجز الضيف بعملة EGP: تظهر في قسيمته وإيميله …", so the
+  team still quotes the guest's figure.
+- **Terms & conditions** (`config/cruise_terms.php`, /terms page, pop-up, assistant): removed "an amount shown in
+  another currency is a guide at that day's rate" / "وأي مبلغ يظهر بعملة أخرى هو للاسترشاد بسعر صرف ذلك اليوم". The
+  clause now says prices are charged in USD and AROYA's charges are in SAR.
+
+**Admin panel only:** Admin → Bookings (one booking: the purple box and "Guest saw EGP … (1 USD = …)"; the list's
+"Booked in EGP" tag), sales reports and Admin → Currency. The box on the booking page now says: "Their voucher,
+emails and account show only EGP …, without an exchange rate or a USD amount. Booked at 1 USD = … EGP on the booking
+day (staff only)." There is no separate invoices section in the admin panel.
+
+**Left as is:** the footer line "All prices in US dollars (USD)" (no rate). The account page still receives each booking's rate in its page data (`ScDataPresenter`, to convert the amounts); it is
+not displayed.
+
+**Tests:** `BookingCurrencyTest`: the English guest email has the new note and no "$11,180", "1 USD", "50.00" or "US
+dollars"; new `test_the_arabic_guest_email_has_no_exchange_rate_either` (no "1 USD", "بالدولار", "سعر الصرف"); the admin
+page shows the new staff wording; the team email has the guest's EGP amount and no "1 USD". The voucher test already checked "no USD equivalent or rate".
+
+**Deploy:** `app/Mail/BookingEmailData.php`, `lang/en/emails.php`, `lang/ar/emails.php`,
+`resources/views/admin/bookings/show.blade.php`, `app/Services/Assistant/SystemPrompt.php`, `config/cruise_terms.php`;
+then `view:clear`, and `config:cache` again if the server caches config (the terms are in `config/`). No migration.

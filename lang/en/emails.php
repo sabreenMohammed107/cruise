@@ -94,9 +94,12 @@ return [
     'paid' => 'Paid',
     'due' => 'Amount due',
     'prices_note' => 'Prices in US dollars, for the whole cruise.',
-    // Guest email of a booking made in EGP (bookings.display_currency); the team email stays in USD
-    'prices_note_display' => 'Prices for the whole cruise in :currency, at 1 USD = :rate :currency on the booking day. Charged in US dollars: :usd.',
-    'guest_currency' => 'The guest booked seeing :currency prices: :total at 1 USD = :rate :currency.',
+    // Guest email of a booking made in EGP (bookings.display_currency): the booked currency only, no exchange rate
+    // and no USD amount (step 62). The team email stays in USD.
+    'prices_note_display' => 'Prices in :currency, for the whole cruise.',
+    'currency_names' => ['EGP' => 'Egyptian pounds'],
+    // Team email only (internal): the amount the guest's voucher shows, without the exchange rate (step 62)
+    'guest_currency' => 'The guest booked in :currency: their voucher and email show :total.',
 
     // Customer: forgot password (App\Notifications\ResetPassword)
     'reset_subject' => 'Reset your Safer Cruise password',
