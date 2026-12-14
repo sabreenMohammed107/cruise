@@ -53,12 +53,12 @@ class BookingSailingStatusTest extends TestCase
         return Sailing::where('code', self::CODE)->sole();
     }
 
-    private function assertRefused(): void
+    private function assertRefused(string $reason = 'sailing_gone'): void
     {
         $before = Booking::count();
         $this->postJson('/booking/confirm', $this->payload())
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['sailing' => __('site.booking.errors.sailing_gone')]);
+            ->assertJsonValidationErrors(['sailing' => __('site.booking.errors.'.$reason)]);
         $this->assertSame($before, Booking::count());
     }
 
@@ -82,10 +82,11 @@ class BookingSailingStatusTest extends TestCase
 
     public function test_an_archived_sailing_is_refused_even_while_still_open(): void
     {
-        // Archived from 00:00 on the departure day, before sailings:close marks it closed
+        // Archived from 00:00 on the departure day, before sailings:close marks it closed. Not departed yet: "closed
+        // 24 hours before departure" (step 59, booking cutoff)
         $this->travelTo('2026-12-13 00:00:01');
         $this->assertSame(SailingStatus::Open, $this->sailing()->status);
-        $this->assertRefused();
+        $this->assertRefused('sailing_closed');
 
         $this->travelTo('2026-12-20');
         $this->assertRefused();

@@ -12,8 +12,9 @@ document.addEventListener('sc:ready', () => {
   const found = qs.get('sailing') && SC.findSailing(qs.get('sailing'));
   // Laravel: the cruise comes from the URL path (/cruises/{slug}), passed in as SC_DATA.page.cruise
   const cruise = (found && found.cruise) || SC.getCruise(qs.get('cruise') || (D.page && D.page.cruise)) || D.cruises[0];
-  const upcoming = cruise.sailings.filter((s) => SC.daysUntil(s.departure) > 0);
-  let sailing = (found && found.sailing) || upcoming[0] || cruise.sailings[0];
+  // Step 59: only dates still open for booking (00:00 Cairo time the day before departure)
+  const upcoming = cruise.sailings.filter((s) => SC.bookingOpen(s.departure));
+  let sailing = (found && SC.bookingOpen(found.sailing.departure) && found.sailing) || upcoming[0] || cruise.sailings[0];
 
   /* Bookings paused (App\Support\BookingPause): for the whole site (Admin → Cruises → "Pause All Cruise Bookings") or
      for this cruise (its Pause button there). Dates, cabins and prices still show, but the summary's Continue button

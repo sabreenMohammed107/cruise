@@ -146,6 +146,9 @@ return [
         'title' => 'Book your cruise | Safer Cruise',
         // Admin → Cruises → "Pause All Cruise Bookings" (App\Support\BookingPause): booking page, cruise page, refusals
         'paused' => 'All cruise bookings are temporarily paused while we update schedules and pricing. Please check back shortly.',
+        // Step 59: a link to a sailing inside the booking cutoff (CruiseController::show())
+        'sailing_closed_next' => 'Bookings for the :date sailing closed 24 hours before departure. Here are the next available dates.',
+        'sailing_closed_none' => 'Bookings for the :date sailing closed 24 hours before departure. Here are our other cruises.',
         'paused_title' => 'Bookings are paused',
         'paused_browse' => 'Browse cruises',
         // One cruise paused (Admin → Cruises; Cruise::isBookingAvailable())
@@ -276,6 +279,8 @@ return [
             'nationality_each' => 'Select a nationality for every traveller.',
             'travellers' => 'Enter the details of every traveller.',
             'sailing_gone' => 'This sailing is closed or no longer available for booking. Please choose another date.',
+            // Step 59: the booking cutoff (App\Models\Sailing::bookingCutoffDate())
+            'sailing_closed' => 'Bookings for this sailing closed 24 hours before departure (at 00:00 Cairo time the day before). Please choose another date.',
             'choose_cabin' => 'Choose a cabin for this sailing.',
             'cabin_sold_out' => ':cabin is sold out on this date. Choose another cabin.',
             'cabin_just_sold_out' => 'This cabin has just sold out on this date. Choose another cabin or date.',

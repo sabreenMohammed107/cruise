@@ -95,7 +95,9 @@ class PrepareBooking extends Tool
 
         $sailing = Sailing::with('cruise', 'cabinPrices.cabinCategory')->where('code', (string) $this->str($input, 'sailing_code'))->first();
         if (! $sailing || ! $sailing->isBookable()) {
-            return ['error' => 'This sailing cannot be booked (unknown code, closed or already departed).'];
+            return ['error' => Sailing::bookingRefusal($sailing) === 'sailing_closed'
+                ? 'Bookings for this sailing are closed: they close at 00:00 Cairo time on the day before departure. Suggest a later date.'
+                : 'This sailing cannot be booked (unknown code, closed or already departed).'];
         }
         // This cruise paused on its own (Admin → Cruises; Cruise::isBookingAvailable()); other cruises can be booked
         if ($sailing->cruise->is_booking_paused) {

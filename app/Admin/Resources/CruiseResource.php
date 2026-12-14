@@ -29,7 +29,7 @@ class CruiseResource extends Resource
     {
         return Cruise::query()
             ->withCount('sailings')
-            // Sailings the website lists (open, departing after today): without one the cruise page is a 404
+            // Sailings the website lists (open, after the booking cutoff, step 59): without one the cruise page redirects
             ->withCount(['sailings as bookable_sailings_count' => fn (Builder $q) => $q->upcoming()])
             // Closest departure from today on that isn't cancelled (index column "Next sailing")
             ->withMin(['sailings as next_sailing' => fn (Builder $q) => $q

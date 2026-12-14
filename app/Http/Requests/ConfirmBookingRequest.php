@@ -117,12 +117,13 @@ class ConfirmBookingRequest extends FormRequest
             return;
         }
 
-        // Closed, cancelled, archived (departing today or earlier), unknown, or its cruise is hidden / deleted:
-        // refused before anything else, whatever link or saved page the request came from
+        // Closed, cancelled, inside the booking cutoff (step 59: from 00:00 Cairo time the day before it departs),
+        // departed, unknown, or its cruise is hidden / deleted: refused before anything else, whatever link or saved
+        // page the request came from
         $this->sailing = Sailing::with('cruise')->where('code', $this->input('sailing'))->first();
-        if (! $this->sailing?->isBookable()) {
+        if ($refusal = Sailing::bookingRefusal($this->sailing)) {
             $this->sailing = null;
-            $validator->errors()->add('sailing', __('site.booking.errors.sailing_gone'));
+            $validator->errors()->add('sailing', __('site.booking.errors.'.$refusal));
 
             return;
         }

@@ -3265,3 +3265,51 @@ values). Full suite: 521 passed. Admin form and the browser-side check also veri
 `resources/views/partials/flash-offer.blade.php`, `public/assets/js/core.js`, `public/assets/js/pages/booking.js`,
 `public/assets/css/theme.css`, `lang/en/site.php`, `lang/ar/site.php`, `lang/en/admin_promo_codes.php`,
 `lang/ar/admin_promo_codes.php`; then `php artisan migrate`, `view:clear`.
+
+## Step 59: Bookings close 24 hours before the departure day (00:00 Cairo time the day before) (2026-12-14)
+
+**Rule** (`Sailing::bookingCutoffDate()`, always in `Africa/Cairo`, whatever the app's timezone, `Asia/Riyadh`): a
+sailing closes for booking at **00:00 Cairo time on the day before it departs**. Example: a sailing departing
+15 December closes at 00:00 on 14 December; on 14 December the website shows sailings departing 16 December and later.
+In winter Cairo's midnight is 01:00 in Riyadh: between 00:00 and 01:00 Riyadh time nothing has closed yet.
+
+**Website** (everything public goes through `Sailing::upcoming()` and `Sailing::isBookable()`, which now use the
+cutoff instead of "today"): the cruise page's dates, the cruises list and search, the home, ship and destinations
+pages, the sitemap, SEO data (first date, "from" price) and the chat assistant. A cruise's first date and "from" price
+come only from its open sailings; a cruise with no open sailing left disappears from the lists (its page redirects as
+before). The shared cruise list cache (`ScDataPresenter`) now has the cutoff date in its key, so it is rebuilt at Cairo
+midnight, not up to 10 minutes later. In the browser, `SC.bookingCutoff()` / `SC.bookingOpen()` (core.js) apply the
+same Cairo rule (catalog, cruise page, booking page), so a page left open past Cairo midnight drops the closed date.
+
+**Direct links:** `/cruises/{slug}?sailing=CODE` for a sailing of that cruise inside the cutoff redirects to the
+cruise's next open date (or the same cruise on a later date, or the cruises list) with a banner: "Bookings for the
+13 December 2026 sailing closed 24 hours before departure. Here are the next available dates." / "أُغلق الحجز على رحلة
+13 ديسمبر 2026 قبل المغادرة بـ 24 ساعة. إليك أقرب المواعيد المتاحة." The booking page, opened with a saved sailing that
+has closed, says why.
+
+**Booking:** `ConfirmBookingRequest` and `BookingService` (again inside the transaction, as midnight may pass while the
+guest confirms) refuse it with `Sailing::bookingRefusal()`: "Bookings for this sailing closed 24 hours before
+departure (at 00:00 Cairo time the day before). Please choose another date." / "أُغلق الحجز على موعد الإبحار هذا قبل
+المغادرة بـ 24 ساعة (الساعة 00:00 بتوقيت القاهرة في اليوم السابق). يرجى اختيار موعد آخر." Departed, closed, cancelled
+or unknown sailings keep "This sailing is closed or no longer available …". The chat assistant says the same.
+
+**Not affected:** the admin keeps `archiveCutoff()` (today): sailings departing tomorrow stay in Admin → Cruises,
+Offers / Packages pickers, and the "Restore booking" check; past and upcoming bookings in My bookings are unchanged.
+In Admin → Cruises the "View" link to the public page follows the website (shown while the cruise has an open date).
+
+**Words:** `lang/{en,ar}/site.php` (`booking.errors.sailing_closed`, `booking.sailing_closed_next`,
+`booking.sailing_closed_none`).
+
+**Tests** (`BookingCutoffTest`, 5): the 15 / 16 December example at 23:59:59 and 00:00 Cairo (and 00:30 Riyadh = still
+the day before in Cairo), booking refused in English and Arabic and accepted one minute before, the cruise page and
+the closed-link redirect, a cruise with no open date leaving the website but staying in the admin, and the cache
+rebuilt at Cairo midnight (fails without the key change). `BookingSailingStatusTest` now expects the new message on
+the departure day before it sails. Full suite: 526 passed. Checked in a headless browser: on 14 Dec the cutoff is
+15 Dec, and no closed date reaches the page.
+
+**Deploy:** `app/Models/Sailing.php`, `app/Http/Controllers/CruiseController.php`,
+`app/Http/Requests/ConfirmBookingRequest.php`, `app/Services/BookingService.php`, `app/Support/ScDataPresenter.php`,
+`app/Admin/Resources/CruiseResource.php`, `app/Services/Assistant/Tools/PrepareBooking.php`,
+`app/Services/Assistant/Tools/QuotePrice.php`, `public/assets/js/core.js`, `public/assets/js/pages/details.js`,
+`public/assets/js/pages/booking.js`, `lang/en/site.php`, `lang/ar/site.php`; then `view:clear` and `cache:clear` (the
+cached cruise list). No migration.

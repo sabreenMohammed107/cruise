@@ -17,7 +17,7 @@ document.addEventListener('sc:ready', () => {
 
   /* ---------- Guard: nothing in the session ---------- */
   const demoBooking = () => {
-    const c = D.cruises[0]; const s = c.sailings.find((x) => SC.daysUntil(x.departure) > 0) || c.sailings[0]; const v = SC.sailingView(c, s);
+    const c = D.cruises[0]; const s = c.sailings.find((x) => SC.bookingOpen(x.departure)) || c.sailings[0]; const v = SC.sailingView(c, s);
     // Laravel: the first cabin type on sale on that date (cabin ids come from the admin, e.g. "balcony" or "BC")
     const rooms = [{ cabinId: v.availableCabins[0], guests: { adult: 2, child: 1, infant: 0 } }];
     return { cruiseId: c.id, sailingId: s.id, cruiseName: c.name, ship: v.ship, departure: v.departure, returnDate: v.returnDate, nights: c.nights,
@@ -34,6 +34,8 @@ document.addEventListener('sc:ready', () => {
     $('#stepper').classList.add('invisible');
     $('#back-to-details').href = SC.route('catalog');
     $('#load-demo').addEventListener('click', () => { SC.booking.set(demoBooking()); location.hash = 'guests'; location.reload(); });
+    // Step 59: the saved sailing closed for booking (00:00 Cairo time the day before departure): say why
+    if (b && b.departure && !SC.bookingOpen(b.departure)) SC.toast(err('sailing_closed'), 'error');
     return;
   }
   /* Bookings paused for this cruise (Admin → Cruises; the server refuses anyway): the notice instead of the form. The

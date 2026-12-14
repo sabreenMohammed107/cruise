@@ -311,10 +311,14 @@ class ScDataPresenter
         return Cache::remember(self::cacheKey(), now()->addMinutes(10), fn () => $this->buildCruises());
     }
 
-    /** Key of the shared cruise list: language, today (sailings and offers change by the day) and the version. */
+    /**
+     * Key of the shared cruise list: language, today (offers change by the day), the booking cutoff (step 59: it moves
+     * at 00:00 Cairo time, not at the app's midnight) and the version.
+     */
     private static function cacheKey(): string
     {
-        return 'sc_data.cruises.'.app()->getLocale().'.'.today()->toDateString().'.'.Cache::get(self::VERSION_KEY, '0');
+        return 'sc_data.cruises.'.app()->getLocale().'.'.today()->toDateString().'.'.\App\Models\Sailing::bookingCutoffDate()
+            .'.'.Cache::get(self::VERSION_KEY, '0');
     }
 
     /** Drop the shared cruise list (a new version key, so every language and day is rebuilt). */

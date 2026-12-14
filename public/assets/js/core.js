@@ -125,6 +125,16 @@
   SC.params = () => new URLSearchParams(location.search);
   SC.plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
   SC.daysUntil = (iso) => Math.ceil((SC.parseDate(iso) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+  /* Step 59, booking cutoff (App\Models\Sailing::bookingCutoffDate()): bookings on a sailing close at 00:00 Cairo time
+     on the day before it departs, whatever the visitor's own timezone. bookingCutoff() = the last closed departure
+     date (tomorrow in Cairo); bookingOpen(iso) = the sailing can still be booked. The server sends only open sailings;
+     this drops one when the page stays open past midnight in Cairo (the server refuses it anyway). */
+  SC.bookingCutoff = () => {
+    let today;
+    try { today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); } catch (e) { today = null; }
+    return SC.addDays(/^\d{4}-\d{2}-\d{2}$/.test(today || '') ? today : SC.toISO(new Date()), 1);
+  };
+  SC.bookingOpen = (iso) => !!iso && iso > SC.bookingCutoff();
 
   /* ---------- Date fields (step 56) ----------
      Every date field of the website (the catalog's "Departing on or after", the date of birth on the booking page and
@@ -329,7 +339,7 @@
     };
   };
   SC.allSailings = () => D.cruises.flatMap((c) => c.sailings.map((s) => SC.sailingView(c, s)))
-    .filter((v) => SC.daysUntil(v.departure) > 0)
+    .filter((v) => SC.bookingOpen(v.departure))
     // Closest departure first; sailings on the same day keep the cruise order sent by the server (as in the admin)
     .sort((a, b) => a.departure.localeCompare(b.departure));
   SC.allPorts = () => [...new Set(D.cruises.flatMap((c) => c.route.map((p) => p.split(',')[0])))].filter((p) => p !== 'At sea');
