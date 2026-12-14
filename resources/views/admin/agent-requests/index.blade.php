@@ -26,8 +26,6 @@
     @endforeach
   </nav>
 
-  @include('admin.partials.flash')
-
   <div class="card overflow-hidden mt-5">
     <div class="overflow-x-auto">
       <table class="w-full text-sm">

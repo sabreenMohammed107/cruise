@@ -23,8 +23,6 @@
     </div>
   </div>
 
-  @include('admin.partials.flash')
-
   {{-- Current package --}}
   <section class="card p-5 mt-5">
     <p class="font-bold"><span class="tag {{ $badge[0] }}">{{ $badge[1] }}</span>
