@@ -26,7 +26,8 @@ use Illuminate\Support\Facades\Route;
 | Admin panel — /admin (registered in bootstrap/app.php)
 |--------------------------------------------------------------------------
 | Staff (admins, supervisors and sellers) can open the dashboard and bookings; a seller only sees and works on
-| the bookings assigned to them (checked in Admin\BookingController). Everything else is for admins and
+| the bookings assigned to them (checked in Admin\BookingController), and the contact messages assigned to them
+| (Admin\ContactController). Everything else is for admins and
 | supervisors, except that supervisors can't delete anything (Middleware\AuthorizeDeletes, every DELETE here)
 | and don't get the people sections at all: Customers, Admins & staff and Agents are for admins only (gate
 | "manage-users", also the super admin), every screen and action of them.
@@ -48,6 +49,12 @@ Route::get('notifications', [NotificationController::class, 'index'])->name('not
 Route::get('notifications/all', [NotificationController::class, 'history'])->name('notifications.history');
 Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
 Route::post('notifications/{id}/read', [NotificationController::class, 'read'])->name('notifications.read')->whereUuid('id');
+
+// Contact messages (opening one marks it as read): admins and supervisors see all of them, anyone else only the ones
+// assigned to them (step 61, Gate "view-contact-message", checked in Admin\ContactController)
+Route::get('contact-messages', [ContactController::class, 'index'])->name('contact-messages.index');
+Route::get('contact-messages/{contactMessage}', [ContactController::class, 'show'])->name('contact-messages.show')->whereNumber('contactMessage');
+Route::post('contact-messages/{contactMessage}/unread', [ContactController::class, 'unread'])->name('contact-messages.unread')->whereNumber('contactMessage');
 
 // Reports (app/Reports, docs/reports-plan.pdf): staff; a seller's figures cover the bookings assigned to them
 Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
@@ -105,9 +112,9 @@ Route::middleware('can:manage-content')->group(function () {
     Route::get('port-tax', [PortTaxSettingController::class, 'edit'])->name('port-tax.edit');
     Route::put('port-tax', [PortTaxSettingController::class, 'update'])->name('port-tax.update');
 
-    // Messages from the website's "Contact us" page (opening one marks it as read)
-    Route::get('contact-messages', [ContactController::class, 'index'])->name('contact-messages.index');
-    Route::get('contact-messages/{contactMessage}', [ContactController::class, 'show'])->name('contact-messages.show')->whereNumber('contactMessage');
+    // Messages from the website's "Contact us" page: assigning one to a staff member (step 61), deleting (admins).
+    // Listing, opening and "Mark as unread" are above, outside this group: the person a message is assigned to too.
+    Route::patch('contact-messages/{contactMessage}/assign', [ContactController::class, 'assign'])->name('contact-messages.assign')->whereNumber('contactMessage')->middleware('can:assign-contact-messages');
     Route::delete('contact-messages/{contactMessage}', [ContactController::class, 'destroy'])->name('contact-messages.destroy')->whereNumber('contactMessage');
 
     // Website chat tickets: the package, renewing it, past packages. Super admin only for now (Gate in AppServiceProvider)

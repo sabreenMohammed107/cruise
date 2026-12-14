@@ -1,19 +1,45 @@
+{{-- Contact messages (Admin\ContactController::index). Admins and supervisors: every message, filtered by unread and
+     by who it is assigned to (step 61); a seller: only the messages assigned to them. Words: admin_contact_messages. --}}
 @extends('layouts.admin')
 @use('App\Support\Format')
 @use('Illuminate\Support\Str')
 
-@section('title', 'Contact messages')
+@php
+  $t = fn (string $k, array $r = []) => __("admin_contact_messages.$k", $r);
+  $me = auth('admin')->id();
+  // The filters are combined: each link keeps the other one (All clears both)
+  $url = fn (array $q) => route('admin.contact-messages.index', array_filter($q + ['unread' => $unreadOnly ? 1 : null, 'assigned' => $assigned]));
+  $staffId = $assigned && ctype_digit($assigned) ? $assigned : '';
+  $filtered = $unreadOnly || $assigned;
+@endphp
+
+@section('title', $t('title'))
 
 @section('content')
   <div class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="font-display font-bold text-2xl sm:text-3xl">Contact messages</h1>
-      <p class="text-muted mt-1">Sent from the website's "Contact us" page. Opening a message marks it as read.</p>
+      <h1 class="font-display font-bold text-2xl sm:text-3xl">{{ $t('title') }}</h1>
+      <p class="text-muted mt-1">{{ $assigns ? $t('intro') : $t('intro_mine') }}</p>
     </div>
-    <div class="flex gap-2" role="tablist" aria-label="Show">
-      <a href="{{ route('admin.contact-messages.index') }}" class="btn btn-sm {{ $unreadOnly ? 'btn-ghost' : 'btn-primary' }}" @unless ($unreadOnly) aria-current="page" @endunless>All</a>
-      <a href="{{ route('admin.contact-messages.index', ['unread' => 1]) }}" class="btn btn-sm {{ $unreadOnly ? 'btn-primary' : 'btn-ghost' }}" @if ($unreadOnly) aria-current="page" @endif>Unread ({{ $unreadCount }})</a>
-    </div>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-2 mt-5" aria-label="{{ $t('filters.label') }}">
+    <a href="{{ route('admin.contact-messages.index') }}" class="btn btn-sm {{ $filtered ? 'btn-ghost' : 'btn-primary' }}" @unless ($filtered) aria-current="page" @endunless>{{ $t('filters.all') }}</a>
+    <a href="{{ $url(['unread' => $unreadOnly ? null : 1]) }}" class="btn btn-sm {{ $unreadOnly ? 'btn-primary' : 'btn-ghost' }}" @if ($unreadOnly) aria-current="page" @endif>{{ $t('filters.unread', ['count' => $unreadCount]) }}</a>
+    @if ($assigns)
+      <a href="{{ $url(['assigned' => $assigned === 'me' ? null : 'me']) }}" class="btn btn-sm {{ $assigned === 'me' ? 'btn-primary' : 'btn-ghost' }}" @if ($assigned === 'me') aria-current="page" @endif data-filter="mine">{{ $t('filters.mine', ['count' => $mineCount]) }}</a>
+      <a href="{{ $url(['assigned' => $assigned === 'none' ? null : 'none']) }}" class="btn btn-sm {{ $assigned === 'none' ? 'btn-primary' : 'btn-ghost' }}" @if ($assigned === 'none') aria-current="page" @endif data-filter="unassigned">{{ $t('filters.unassigned', ['count' => $unassignedCount]) }}</a>
+
+      <form method="GET" action="{{ route('admin.contact-messages.index') }}" class="flex items-center gap-2 ms-auto">
+        @if ($unreadOnly)<input type="hidden" name="unread" value="1">@endif
+        <label for="filter-assigned" class="text-sm font-semibold text-muted whitespace-nowrap">{{ $t('filters.staff') }}</label>
+        <select id="filter-assigned" name="assigned" class="field !py-1.5 !w-auto min-w-[11rem] text-sm" onchange="this.form.submit()">
+          <option value="">{{ $t('filters.staff_any') }}</option>
+          @include('admin.bookings.assignee-options', ['selected' => $staffId])
+        </select>
+        <noscript><button class="btn btn-outline btn-sm">{{ $t('filters.apply') }}</button></noscript>
+      </form>
+    @endif
   </div>
 
   @include('admin.partials.flash')
@@ -23,10 +49,11 @@
       <table class="w-full text-sm">
         <thead class="bg-ocean-50 text-ocean-800">
           <tr>
-            <th class="text-start font-semibold p-3">From</th>
-            <th class="text-start font-semibold p-3">Message</th>
-            <th class="text-start font-semibold p-3">Received</th>
-            <th class="p-3"><span class="sr-only">Actions</span></th>
+            <th class="text-start font-semibold p-3">{{ $t('columns.from') }}</th>
+            <th class="text-start font-semibold p-3">{{ $t('columns.message') }}</th>
+            <th class="text-start font-semibold p-3">{{ $t('columns.assigned_to') }}</th>
+            <th class="text-start font-semibold p-3">{{ $t('columns.received') }}</th>
+            <th class="p-3"><span class="sr-only">{{ $t('columns.actions') }}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -34,17 +61,31 @@
             <tr class="border-t border-line hover:bg-page {{ $m->is_read ? '' : 'bg-ocean-50/40' }}">
               <td class="p-3">
                 <a href="{{ route('admin.contact-messages.show', $m) }}" class="{{ $m->is_read ? 'font-semibold' : 'font-bold' }} text-ocean-700 hover:underline">{{ $m->name }}</a>
-                @unless ($m->is_read)<span class="tag tag-ocean ms-1">New</span>@endunless
+                @unless ($m->is_read)<span class="tag tag-ocean ms-1">{{ $t('new') }}</span>@endunless
                 <p class="text-xs text-muted break-all">{{ $m->email }}</p>
               </td>
-              <td class="p-3 max-w-md {{ $m->is_read ? 'text-muted' : '' }}">{{ Str::limit($m->message, 110) }}</td>
+              <td class="p-3 max-w-md {{ $m->is_read ? 'text-muted' : '' }}" dir="auto">{{ Str::limit($m->message, 110) }}</td>
+              <td class="p-3 whitespace-nowrap" data-assigned-cell>
+                @if ($m->assignedTo)
+                  <span class="inline-flex items-center gap-1.5 font-semibold"><i data-icon="user" class="w-4 h-4 text-ocean-600"></i>{{ $m->assignedTo->name }}@if ($m->assigned_to === $me) <span class="text-xs text-muted font-normal">{{ $t('you') }}</span>@endif</span>
+                @else
+                  <span class="tag tag-sun">{{ $t('unassigned') }}</span>
+                @endif
+              </td>
               <td class="p-3 whitespace-nowrap text-muted">{{ Format::date($m->created_at, 'j M, H:i') }}</td>
               <td class="p-3 text-end whitespace-nowrap">
-                <a href="{{ route('admin.contact-messages.show', $m) }}" class="btn btn-ghost btn-sm">Open</a>
+                <a href="{{ route('admin.contact-messages.show', $m) }}" class="btn btn-ghost btn-sm">{{ $t('open') }}</a>
               </td>
             </tr>
           @empty
-            <tr><td colspan="4" class="p-8 text-center text-muted">{{ $unreadOnly ? 'No unread messages.' : 'No messages yet.' }}</td></tr>
+            <tr><td colspan="5" class="p-8 text-center text-muted">
+              {{ match (true) {
+                  ! $assigns && ! $unreadOnly => $t('empty.mine'),
+                  (bool) $assigned => $t('empty.filtered'),
+                  $unreadOnly => $t('empty.unread'),
+                  default => $t('empty.all'),
+              } }}
+            </td></tr>
           @endforelse
         </tbody>
       </table>

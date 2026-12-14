@@ -4,7 +4,8 @@
    Polls GET /admin/notifications every 15 s (not while the tab is hidden),
    fills the dropdown and the red unread badge, and shows a small toast in
    the corner when a new unread notification arrives. Clicking an item marks
-   it read (POST /admin/notifications/{id}/read) and opens its booking;
+   it read (POST /admin/notifications/{id}/read) and opens its booking or
+   contact message;
    "Mark all as read" posts to /admin/notifications/read-all.
    Server side: App\Http\Controllers\Admin\NotificationController.
    Needs core.js (SC.icon, SC.esc, the [data-dropdown] behaviour).
@@ -23,6 +24,13 @@
   const readAll = root.querySelector('[data-notif-read-all]');
   const esc = (s) => (window.SC?.esc ? SC.esc(s) : String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`));
   const icon = (name, cls) => (window.SC?.icon ? SC.icon(name, cls) : '');
+
+  // Look of each kind of notification (the history page does the same: admin/notifications/index.blade.php)
+  const KINDS = {
+    new_booking: { icon: 'ship', tone: 'bg-ocean-50 text-ocean-600', link: 'View booking' },
+    booking_assigned: { icon: 'user', tone: 'bg-sun-50 text-sun-600', link: 'View booking' },
+    contact_message_assigned: { icon: 'chat', tone: 'bg-lagoon-50 text-lagoon-600', link: 'Open message' },
+  };
 
   let timer = null;
   let stopped = false;
@@ -61,8 +69,8 @@
     <li>
       <a href="${esc(n.url || '#')}" data-notif-id="${esc(n.id)}" data-read="${n.read ? 1 : 0}" role="menuitem"
          class="flex gap-3 px-4 py-3 hover:bg-ocean-50 ${n.read ? '' : 'bg-ocean-50/60'}">
-        <span class="mt-0.5 shrink-0 grid place-items-center w-8 h-8 rounded-full ${n.type === 'booking_assigned' ? 'bg-sun-50 text-sun-600' : 'bg-ocean-50 text-ocean-600'}">
-          ${icon(n.type === 'booking_assigned' ? 'user' : 'ship', 'w-4 h-4')}
+        <span class="mt-0.5 shrink-0 grid place-items-center w-8 h-8 rounded-full ${KINDS[n.type]?.tone || KINDS.new_booking.tone}">
+          ${icon(KINDS[n.type]?.icon || KINDS.new_booking.icon, 'w-4 h-4')}
         </span>
         <span class="min-w-0 flex-1">
           <span class="block text-sm ${n.read ? 'text-muted' : 'font-semibold text-ink'}">${esc(n.message)}</span>
@@ -93,7 +101,7 @@
       <span class="shrink-0 grid place-items-center w-9 h-9 rounded-full bg-white/10">${icon('bell', 'w-5 h-5')}</span>
       <div class="min-w-0 flex-1">
         <p class="text-sm font-semibold leading-snug">${esc(first.message)}</p>${more}
-        ${first.url ? `<a href="${esc(first.url)}" data-notif-id="${esc(first.id)}" data-read="0" class="inline-flex mt-2 text-sm font-semibold text-lagoon-400 hover:text-white underline underline-offset-2">View booking</a>` : ''}
+        ${first.url ? `<a href="${esc(first.url)}" data-notif-id="${esc(first.id)}" data-read="0" class="inline-flex mt-2 text-sm font-semibold text-lagoon-400 hover:text-white underline underline-offset-2">${esc(KINDS[first.type]?.link || KINDS.new_booking.link)}</a>` : ''}
       </div>
       <button type="button" class="shrink-0 text-white/70 hover:text-white" aria-label="Dismiss" data-notif-dismiss>${icon('x', 'w-4 h-4')}</button>`;
     document.body.appendChild(box);

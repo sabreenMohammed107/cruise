@@ -280,7 +280,7 @@ class StaffNotificationsTest extends TestCase
         $this->get(route('admin.dashboard'))->assertSee(route('admin.notifications.history'), false)->assertSee('View all notifications');
 
         $page = $this->get(route('admin.notifications.history'))->assertOk()
-            ->assertSee('All (27)')->assertSee('Unread (24)')->assertSee('New bookings (26)')->assertSee('Assigned to me (1)')
+            ->assertSee('All (27)')->assertSee('Unread (24)')->assertSee('New bookings (26)')->assertSee('Bookings assigned to me (1)')
             ->assertSee('Read notifications are kept 90 days.');
         $this->assertSame(25, substr_count($page->getContent(), 'data-notif-id='));
         $this->assertSame(2, substr_count($this->get(route('admin.notifications.history', ['page' => 2]))->getContent(), 'data-notif-id='));

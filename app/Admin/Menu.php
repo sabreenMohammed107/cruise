@@ -11,7 +11,8 @@ use App\Models\ContactMessage;
  * The admin sidebar (admin.partials.nav), laid out like the safeer dashboard: single links with an icon,
  * and collapsible groups whose links have a bullet. The group holding the current page starts open.
  * Admins get the whole panel; supervisors too, without the people sections (Customers, Admins & staff, Agents:
- * gate "manage-users", routes/admin.php); sellers their dashboard, the bookings assigned to them and reports on those.
+ * gate "manage-users", routes/admin.php); sellers their dashboard, the bookings assigned to them, reports on those and the contact messages assigned
+ * to them (step 61).
  *
  * Node: ['label', 'icon', 'href', 'active', 'badge'?, 'badge_title'?] or ['label', 'icon', 'children' => [...], 'active'].
  */
@@ -36,6 +37,9 @@ final class Menu
             self::link('Dashboard', 'grid', 'admin.dashboard', ['admin.dashboard']),
             self::link('My bookings', 'ticket', 'admin.bookings.index', ['admin.bookings.*']) + ['badge' => $awaiting ?: null],
             self::reports(),
+            // The contact messages assigned to them (step 61), with how many are unread
+            self::link('My messages', 'chat', 'admin.contact-messages.index', ['admin.contact-messages.*'])
+                + ['badge' => ContactMessage::unread()->where('assigned_to', $id)->count() ?: null, 'badge_title' => 'Unread'],
         ];
     }
 

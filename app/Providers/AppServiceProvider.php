@@ -81,6 +81,11 @@ class AppServiceProvider extends ServiceProvider
         // A booking's admin page and voucher: admins, supervisors, and the seller it is assigned to.
         Gate::define('view-booking', fn (User $user, Booking $booking) => $user->can('manage-content')
             || ($user->isSeller() && $booking->seller_id === $user->id));
+        // Contact messages (step 61): admins and supervisors assign them to any admin, supervisor or seller; besides
+        // them, the staff member a message is assigned to opens it, replies and marks it unread.
+        Gate::define('assign-contact-messages', fn (User $user) => $user->can('manage-content'));
+        Gate::define('view-contact-message', fn (User $user, \App\Models\ContactMessage $message) => $user->can('manage-content')
+            || ($message->assigned_to !== null && $message->assigned_to === $user->id));
 
         // Bookings screens: the staff a booking can be assigned to, admins, supervisors and sellers (User::assignable).
         // Only for people who assign (admins, supervisors); sellers get none and just see the name.

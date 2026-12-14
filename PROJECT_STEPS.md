@@ -3344,3 +3344,57 @@ open drawer and footer aligned, nothing cut off, 0 console errors.
 **Deploy:** `lang/en/site.php`, `lang/ar/site.php`, `resources/views/partials/logo.blade.php`,
 `resources/views/mail/layout.blade.php`, `resources/views/assistant/report-print.blade.php`; then `view:clear`. No
 migration.
+
+## Step 61: Contact messages assigned to staff, with a notification in the bell (2026-12-14)
+
+**Why:** a message from the website's "Contact us" page had nobody responsible for it. It can now be assigned to a
+staff member to follow up and reply, the same way bookings are assigned (`bookings.seller_id`).
+
+**Database** (`2026_12_14_000003_add_assignment_to_contact_messages_table`): `contact_messages.assigned_to` and
+`assigned_by` (nullable foreign keys to `users`, `nullOnDelete`: removing a staff member leaves the message
+unassigned) and `assigned_at`. `assigned_by` / `assigned_at` describe the current assignment; unassigning clears all
+three. `ContactMessage`: relations `assignedTo()` / `assignedBy()`, scope `visibleTo($user)`, and `assignTo($to, $by)`
+(returns false when it is already that person, so the time is kept and nobody is notified twice).
+
+**Who can do what** (gates in `AppServiceProvider`):
+- `assign-contact-messages`: admins and supervisors (and the super admin). Any admin, supervisor or seller can be
+  chosen (`User::assignable()`, the same list as bookings; not customers, agents or the hidden super admin).
+- `view-contact-message`: admins and supervisors see every message; anyone else only the messages assigned to them.
+  The person assigned opens the message, replies (WhatsApp, call, "Reply by email") and can "Mark as unread".
+- Deleting stays admins only (`delete-records`).
+- Routes: the list, one message and `POST contact-messages/{id}/unread` moved out of the `manage-content` group (checked
+  in `Admin\ContactController`); `PATCH contact-messages/{id}/assign` is in it, with `can:assign-contact-messages`.
+
+**List** (`/admin/contact-messages`): new column **Assigned To** (the name, "(you)" for yourself, or an amber
+**Unassigned** tag). Filters next to All / Unread: **Assigned to me (n)**, **Unassigned (n)** and an **Assigned to**
+dropdown of staff (`?assigned=me|none|{id}`, combined with `?unread=1`; an unknown value shows everything). A seller's
+list is only their messages, without the assignment filters; their sidebar has **My messages** with the unread count.
+
+**One message** (`/admin/contact-messages/{id}`): an **Assign to Staff** card (staff dropdown or "Unassigned", Save)
+showing "Assigned by {name} on {date}". Sellers see the name only (card titled "Assigned To").
+
+**Notification:** `ContactMessageAssignedNotification` (database channel, type `contact_message_assigned`, with the
+sender's name and the message link), sent by `StaffNotifier::contactMessageAssigned()` when a message is given to
+someone else (not when you take it yourself, re-save the same person or unassign; a failure is reported and never
+stops the assignment). The bell shows it with a chat icon and "Open message" in the toast; the Notifications page has
+a **Messages assigned to me** tab (the booking tab is now "Bookings assigned to me").
+
+**Words:** `lang/en/admin_contact_messages.php` and `lang/ar/admin_contact_messages.php` (same keys) for both contact
+message screens, the flash messages and the notification. The panel itself stays in English (`SetLocale`); the
+screens use logical `ms-` / `text-start` classes and `dir="auto"` on the message text, so they work RTL too.
+
+**Tests:** `ContactMessageAssignmentTest` (8): assign + notification + bell JSON + history tab, no repeat or
+self notification, unassign, only staff accepted and only admins / supervisors assign, the assigned seller opens /
+replies / marks unread but not other messages or delete, list column and filters, `nullOnDelete`, Arabic keys match
+English. `ContactMessagesTest`: a seller now gets their (empty) list instead of 403. `StaffNotificationsTest`: new tab
+label. Full suite: 534 passed. Checked in a headless browser as admin and seller: list, filters, assign card, bell,
+0 console errors.
+
+**Deploy:** `database/migrations/2026_12_14_000003_add_assignment_to_contact_messages_table.php`,
+`app/Models/ContactMessage.php`, `app/Notifications/ContactMessageAssignedNotification.php`,
+`app/Services/StaffNotifier.php`, `app/Http/Controllers/Admin/ContactController.php`,
+`app/Http/Controllers/Admin/NotificationController.php`, `app/Providers/AppServiceProvider.php`, `app/Admin/Menu.php`,
+`routes/admin.php`, `resources/views/admin/contact-messages/index.blade.php`,
+`resources/views/admin/contact-messages/show.blade.php`, `resources/views/admin/notifications/index.blade.php`,
+`public/assets/js/admin-notifications.js`, `lang/en/admin_contact_messages.php`, `lang/ar/admin_contact_messages.php`;
+then `php artisan migrate --force`, `route:clear` (or `route:cache`) and `view:clear`.
