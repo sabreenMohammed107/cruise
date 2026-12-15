@@ -270,7 +270,7 @@ return [
                 'fields' => ['eyebrow', 'title', 'body', 'primary'],
                 'can_hide' => false,
                 'content' => [
-                    'eyebrow' => 'Safer Agents Program', 'eyebrow_ar' => 'برنامج وكلاء سفر',
+                    'eyebrow' => 'Safer Agents Program', 'eyebrow_ar' => 'برنامج وكلاء سافر',
                     'title' => 'Become our agent', 'title_ar' => 'كن وكيلنا',
                     'body' => 'Join the Safer agents program and sell AROYA Red Sea cruises to your customers at competitive prices, with a dedicated team behind you.',
                     'body_ar' => 'انضم إلى برنامج وكلاء سفر وقدّم رحلات أرويا في البحر الأحمر لعملائك بأسعار تنافسية، مع فريق مختص يدعمك.',
@@ -281,7 +281,7 @@ return [
                 'name' => 'About the program',
                 'fields' => ['title', 'body'],
                 'content' => [
-                    'title' => 'Safer Agents Program', 'title_ar' => 'برنامج وكلاء سفر',
+                    'title' => 'Safer Agents Program', 'title_ar' => 'برنامج وكلاء سافر',
                     'body' => 'A platform for travel agencies and travel professionals. Book cruises, cabins and travel programs for your customers at competitive prices, with remote support from our specialised team at every step.',
                     'body_ar' => 'منصة لوكالات السفر والعاملين في مجال السياحة. احجز الرحلات البحرية والكبائن والبرامج السياحية لعملائك بأسعار تنافسية، مع دعم عن بُعد من فريقنا المختص في كل خطوة.',
                 ],
@@ -326,7 +326,7 @@ return [
                 'can_hide' => false, // the reason for the page
                 'help' => 'Heading and text next to the form. Applications arrive in Admin → Agents → Agent requests.',
                 'content' => [
-                    'title' => 'Join the Safer agents program', 'title_ar' => 'انضم إلى برنامج وكلاء سفر',
+                    'title' => 'Join the Safer agents program', 'title_ar' => 'انضم إلى برنامج وكلاء سافر',
                     'body' => 'Start your journey towards success in tourism. Leave your details and our partnerships team will contact you.',
                     'body_ar' => 'ابدأ رحلتك نحو النجاح في عالم السياحة. اترك بياناتك وسيتواصل معك فريق الشراكات لدينا.',
                 ],
