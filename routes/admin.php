@@ -148,6 +148,8 @@ Route::middleware('can:manage-content')->group(function () {
         Route::patch('agent-requests/{agentRequest}', [AgentRequestController::class, 'update'])->name('agent-requests.update')->whereNumber('agentRequest');
         Route::post('agent-requests/{agentRequest}/approve', [AgentRequestController::class, 'approve'])->name('agent-requests.approve')->whereNumber('agentRequest');
         Route::post('agent-requests/{agentRequest}/credentials', [AgentRequestController::class, 'resendCredentials'])->name('agent-requests.credentials')->middleware('throttle:10,1')->whereNumber('agentRequest');
+        // Step 66: a password reset link for an accepted agent (the website's "Forgot password?" email)
+        Route::post('agent-requests/{agentRequest}/reset-link', [AgentRequestController::class, 'sendResetLink'])->name('agent-requests.reset-link')->middleware('throttle:10,1')->whereNumber('agentRequest');
 
         // An agent's statement: bookings, original price, commission, net, paid and due
         Route::get('agents/{agent}', [AgentController::class, 'show'])->name('agents.show')->whereNumber('agent');

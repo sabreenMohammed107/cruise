@@ -3689,3 +3689,43 @@ Full suite: 561 passed.
 
 **Deploy:** only `core.js` and `theme.css` (both served with a version stamp, no build step). No new Tailwind
 classes, so no `npm run build:css`.
+
+## Step 66: Agent requests: search, country filter and sort; password reset link for agents (2026-12-16)
+
+**Why:** with 100+ applications, finding one agent (usually to help them sign in) meant paging through the list.
+
+**Admin → Agents → Agent requests** (`Admin\AgentRequestController::index`, `admin/agent-requests/index.blade.php`):
+- **Search** (`?q=`) under the status tabs: company name (Arabic or English, as typed), contact name, email, or mobile.
+  A mobile is found however it is typed: "+20 100 123 4567", "01001234567", "201001234567" or part of it (numbers are
+  stored as `phone_dial` + `phone` without the leading 0, so 9 digits or more are matched on their last 9).
+- **Country** (`?country=EG`): only the countries the applications are from, named in English, A to Z.
+- **Sort** (`?sort=`): newest first (default), oldest first, company name A–Z.
+- Kept in the address: the status tabs keep the search, country and sort; the page links keep everything
+  (`withQueryString()`); the form keeps the tab. Empty fields and the default sort are left out of the address.
+  **Clear (×)** removes the search, country and sort and stays on the tab. The tab counts are of what matches the
+  search and country ("Accepted (3)"), and a line says how many requests match; no match → a hint to try part of the
+  name, email or number.
+
+**Password reset link** (`POST /admin/agent-requests/{id}/reset-link`, `sendResetLink()`, admins only like the rest
+of the section, throttle 10/min): on an accepted application whose account is still an agent, under "Edit account /
+Send new password", **Send password reset link** with an **Email language** (English / العربية; default the site
+language). It is the website's own "Forgot password?" email (`App\Notifications\ResetPassword`, Laravel's password
+broker): a link to `/reset-password/…`, valid 60 minutes, at most one per minute per account. A confirm dialog,
+then "A password reset link was emailed to … It arrives within a few minutes and works for 60 minutes." (or: sent
+less than a minute ago / no account). Unlike **Send new password** (a temporary password, the old one stops at
+once), the current password keeps working until the agent chooses a new one; a line under the buttons explains both.
+The email is queued like the customers' one (the server's `schedule:run` cron sends it).
+
+**Translations:** new `lang/en/admin_agent_requests.php` and `lang/ar/admin_agent_requests.php` (same keys: the list
+page, the filters, the reset link; the panel shows in English like the other `admin_*` files). The bar uses
+logical sides (`start` / `ps-`), so it also lays out right-to-left.
+
+**Tests:** `AgentRequestsTest::test_requests_are_searched_filtered_and_sorted` (company in English and Arabic,
+contact, email in another case, 4 ways of typing a mobile, no match, country + tab counts, tab links keeping the
+filters, the 3 sorts, form keeping the tab, bad values ignored, page 2 link keeping the search) and
+`test_an_accepted_agent_gets_a_password_reset_link` (Arabic email, password unchanged, token saved, once a minute,
+language required, none without an account, supervisors refused). Full suite: 563 passed. Checked in a browser on
+a throwaway SQLite copy with 40 sample requests (mail to the log): search, sort, tabs, Clear, country, mobile
+search, and the reset link (confirm, message, Arabic email with the link in the log).
+
+**Deploy:** nothing to migrate or build.
