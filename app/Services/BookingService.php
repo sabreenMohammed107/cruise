@@ -23,8 +23,9 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * Creates bookings. There is no online payment (template v2): a booking is confirmed
- * as soon as the guest submits it, and the team arranges payment offline.
+ * Creates bookings. A booking is confirmed as soon as the guest submits it; the guest then pays online through
+ * EasyKash when it is set up (step 63, App\Services\OnlinePayments), or the team arranges payment offline.
+ * Step 63: on sailings more than 90 days away the guest may choose to pay a 15% deposit first (App\Services\DepositPlan).
  */
 class BookingService
 {
@@ -35,6 +36,7 @@ class BookingService
         private GuestAccounts $guestAccounts,
         private OfferService $offers,
         private StaffNotifier $staffNotifier,
+        private DepositPlan $depositPlan,
     ) {}
 
     /**
@@ -43,14 +45,16 @@ class BookingService
      * @param  list<array{price: SailingCabinPrice, guests: array{adult: int, child: int, infant: int}, travellers: array<string, array>}>  $cabins
      *         travellers of each cabin keyed "adult-1", "child-2", … within that cabin
      * @param  array{email: string, dial: string, phone: string}  $contact
+     * @param  bool  $deposit  the guest chose the deposit plan (step 63): refused when the sailing is 90 days away or
+     *                         less (counted again here, Cairo time)
      *
      * @throws BookingsPausedException while bookings are paused (Admin → Cruises, App\Support\BookingPause), for the
      *         whole site or for this sailing's cruise: every caller (booking page, chat, anything added later) is
      *         refused here, whatever its route
      */
-    public function confirm(array $cabins, array $contact, ?PromoCode $promo = null, ?User $user = null): Booking
+    public function confirm(array $cabins, array $contact, ?PromoCode $promo = null, ?User $user = null, bool $deposit = false): Booking
     {
-        $booking = DB::transaction(function () use ($cabins, $contact, $promo, $user) {
+        $booking = DB::transaction(function () use ($cabins, $contact, $promo, $user, $deposit) {
             // Read again from the database (not the request's loaded settings): a pause saved since the request
             // started still stops this booking
             if (BookingPause::activeFresh()) {
@@ -107,6 +111,10 @@ class BookingService
             if ($quote['promoBelowMinimum']) {
                 throw ValidationException::withMessages(['promoCode' => \App\Http\Requests\ConfirmBookingRequest::minimumMessage($promo)]);
             }
+            // Step 63: the deposit only on a sailing more than 90 days away (it may have become 90 at midnight, Cairo)
+            if ($deposit && ! $this->depositPlan->isEligible($sailing->departure_date)) {
+                throw ValidationException::withMessages(['paymentPlan' => __('site.booking.errors.deposit_not_available', ['days' => $this->depositPlan->minDays()])]);
+            }
             $first = $cabins[0]['price'];
             $sum = fn (string $band) => array_sum(array_map(fn ($c) => $c['guests'][$band], $cabins));
 
@@ -144,7 +152,7 @@ class BookingService
                 'confirmed_at' => now(),
                 // Held this long: cancelled automatically if nothing is paid by then (App\Services\UnpaidBookings)
                 'hold_until' => ($hours = (int) config('cruise.hold_hours')) > 0 ? now()->addHours($hours) : null,
-            ]);
+            ] + $this->depositPlan->columns($deposit, (float) $quote['total'], $sailing->departure_date));
 
             // Traveller slots run on across cabins (adult-1, adult-2 in cabin 1, adult-3 in cabin 2, …)
             $next = ['adult' => 0, 'child' => 0, 'infant' => 0];

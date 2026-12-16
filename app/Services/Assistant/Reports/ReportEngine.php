@@ -223,7 +223,7 @@ class ReportEngine
             ->with(['sailing.cruise', 'cabins.cabinCategory', 'cabinCategory', 'travellers'])
             ->when(($f['status'] ?? 'confirmed') !== 'all', fn ($q) => $q->where('status', ($f['status'] ?? 'confirmed') === 'cancelled' ? BookingStatus::Cancelled : BookingStatus::Confirmed))
             ->when($f['payment'] ?? null, fn ($q, $p) => $p === 'due'
-                ? $q->whereIn('payment_status', [PaymentStatus::Unpaid, PaymentStatus::Partial])
+                ? $q->whereIn('payment_status', PaymentStatus::awaiting())
                 : $q->where('payment_status', $p));
 
         if ($field) {
@@ -363,9 +363,9 @@ class ReportEngine
     {
         $words = [
             'status' => ['confirmed' => ['Confirmed', 'مؤكد'], 'cancelled' => ['Cancelled', 'ملغي']],
-            'payment' => ['unpaid' => ['Unpaid', 'غير مدفوع'], 'partial' => ['Partly paid', 'مدفوع جزئيًا'], 'paid' => ['Paid', 'مدفوع'], 'refunded' => ['Refunded', 'مسترد']],
+            'payment' => ['unpaid' => ['Unpaid', 'غير مدفوع'], 'partial' => ['Partly paid', 'مدفوع جزئيًا'], 'deposit_paid' => ['Deposit paid', 'تم دفع العربون'], 'overdue' => ['Balance overdue', 'المتبقي متأخر'], 'paid' => ['Paid', 'مدفوع'], 'refunded' => ['Refunded', 'مسترد']],
             'type' => ['payment' => ['Payment', 'دفعة'], 'refund' => ['Refund', 'استرداد']],
-            'method' => ['bank_transfer' => ['Bank transfer', 'تحويل بنكي'], 'cash' => ['Cash', 'نقدًا'], 'card' => ['Card', 'بطاقة'], 'payment_link' => ['Payment link', 'رابط دفع']],
+            'method' => ['bank_transfer' => ['Bank transfer', 'تحويل بنكي'], 'cash' => ['Cash', 'نقدًا'], 'card' => ['Card', 'بطاقة'], 'payment_link' => ['Payment link', 'رابط دفع'], 'online' => ['Online (EasyKash)', 'دفع إلكتروني (EasyKash)']],
         ];
 
         return $words[$group][$value][$ar ? 1 : 0] ?? $value;

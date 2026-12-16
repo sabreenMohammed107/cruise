@@ -10,14 +10,16 @@ use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
 /**
- * To the guest when their booking was cancelled automatically because nothing was paid within the hold
- * (App\Services\UnpaidBookings). In the language they booked in; words in lang/{en,ar}/emails.php.
+ * To the guest when their booking was cancelled automatically: $reason "hold", nothing was paid within the hold
+ * (App\Services\UnpaidBookings); "balance" (step 63), a deposit booking whose balance wasn't paid 60 days before
+ * departure, the deposit kept (App\Services\BalanceReminders). In the language they booked in; words in
+ * lang/{en,ar}/emails.php.
  */
 class BookingCancelled extends Mailable
 {
     use Queueable, SerializesModels;
 
-    public function __construct(public Booking $booking)
+    public function __construct(public Booking $booking, public string $reason = 'hold')
     {
         $this->locale($booking->emailLocale());
     }
@@ -31,6 +33,7 @@ class BookingCancelled extends Mailable
     {
         return new Content(view: 'mail.booking-cancelled', with: [
             'booking' => $this->booking->loadMissing(BookingEmailData::RELATIONS),
+            'reason' => $this->reason,
         ]);
     }
 }

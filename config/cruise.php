@@ -51,6 +51,18 @@ return [
     // The hold's end is shown to guests and the team in Cairo time (the app itself runs on app.timezone)
     'hold_timezone' => 'Africa/Cairo',
 
+    // Deposit booking (step 63, App\Services\DepositPlan). On a sailing departing more than min_days days from today
+    // (Cairo time, hold_timezone), the guest may pay `percentage` % of the net total now (which fixes the price) and
+    // the balance by balance_days days before departure (bookings.balance_due_date); otherwise the full total only.
+    // reminder_days: the balance reminder (command bookings:balance-reminders, daily) goes this many days before
+    // that date. 0 as percentage turns the deposit option off.
+    'deposit' => [
+        'percentage' => (float) env('CRUISE_DEPOSIT_PERCENTAGE', 15),
+        'min_days' => 90,
+        'balance_days' => 60,
+        'reminder_days' => [7, 3],
+    ],
+
     // Staff notifications (the admin panel's bell): read ones older than this many days are deleted every night
     // (command notifications:prune). Unread ones are always kept. 0 = keep everything.
     'notifications_keep_days' => (int) env('CRUISE_NOTIFICATIONS_KEEP_DAYS', 90),

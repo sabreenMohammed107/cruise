@@ -184,6 +184,25 @@ return [
         'back_edit' => 'Back and edit details',
         'confirm' => 'Confirm booking',
         'confirming' => 'Confirming…',
+        // Step 63: payment plan on the review step (booking.js), shown when the sailing is more than 90 days away
+        'plan_title' => 'How would you like to pay?',
+        'plan_intro' => 'Your cruise departs in :days days, so you can secure it with a deposit.',
+        'plan_deposit_title' => 'Pay a :percent% deposit now and lock in your price',
+        'plan_deposit_now' => 'Due now (:percent%)',
+        'plan_deposit_remaining' => 'Remaining balance (:percent%)',
+        'plan_deposit_due' => 'Balance due by',
+        'plan_deposit_due_note' => ':days days before departure',
+        'plan_deposit_locked' => 'Your price is fixed once the deposit is paid: no future price increase applies to you.',
+        'plan_deposit_warning' => 'If the remaining balance is not paid :days days before departure, the booking is cancelled and the deposit is kept.',
+        'plan_full_title' => 'Pay the full amount (100%)',
+        'plan_full_text' => 'Pay for the whole trip now, with nothing left to pay later.',
+        'plan_due_now' => 'Due now',
+        'plan_policy_title' => 'Cancellation policy for deposit bookings',
+        'plan_policy_when' => 'Cancellation',
+        'plan_policy_penalty' => 'Fee',
+        // "Confirm" when online payment is on: the guest goes on to EasyKash
+        'confirm_pay' => 'Confirm and pay :amount',
+        'pay_secure' => 'You will pay securely by card or mobile wallet on the EasyKash page.',
         'confirm_failed' => 'We could not confirm your booking. Please try again.',
         'price_updated' => 'The price has been updated: check the new total, then confirm again.',
         'summary' => 'Booking summary',
@@ -258,6 +277,7 @@ return [
 
         // Checks in the browser (booking.js, SC.checkBand) and on the server (ConfirmBookingRequest, AgeBandValidator)
         'errors' => [
+            'deposit_not_available' => 'The deposit option is only available for cruises departing more than :days days from today. Please choose to pay the full amount.',
             'fields' => '{1} 1 field needs attention. Fix the highlighted field to continue.|[2,*] :count fields need attention. Fix the highlighted fields to continue.',
             'required' => 'Required.',
             'name_required' => 'Enter a name.',
@@ -369,6 +389,9 @@ return [
         'reference' => 'Booking reference',
         // Confirmed only once paid in full (bookings.payment_status = paid); until then it waits for payment
         'confirmed' => 'Confirmed',
+        // Step 63: the deposit is in, the balance is due later / the balance date has passed
+        'deposit_paid' => 'Confirmed · Deposit paid',
+        'balance_overdue' => 'Balance overdue',
         'pending' => 'Pending payment',
         // The hold (bookings.hold_until)
         'hold' => 'This booking is held for :hours hours, until :date, :time Cairo time. If no payment is received by then, it is cancelled automatically.',
@@ -394,6 +417,42 @@ return [
     ],
 
     // My account (account/dashboard.blade.php, pages/dashboard.js, AccountController)
+    // Step 63: payment summary and online payment (EasyKash) on the voucher page (booking/confirmation.blade.php)
+    'payment' => [
+        'summary_title' => 'Payment summary',
+        'plan_deposit' => 'Deposit booking (:percent%)',
+        'plan_full' => 'Full payment',
+        'total' => 'Booking total',
+        'deposit' => 'Deposit (:percent%)',
+        'paid' => 'Paid so far',
+        'remaining' => 'Remaining balance',
+        'due_now' => 'Due now',
+        'due_by' => 'Balance due by',
+        'due_by_value' => ':date (:days days before departure)',
+        'price_locked' => 'Your price is locked in: it will not change with any future price increase.',
+        'deposit_warning' => 'If the remaining balance is not paid :days days before departure, the booking is cancelled and the deposit is kept.',
+        'overdue' => 'The remaining balance was due on :date and has not been received, so this booking is being cancelled and the deposit kept. If you have already paid, contact us right away.',
+        'paid_in_full' => 'Paid in full. Thank you!',
+        'pay_deposit' => 'Pay the deposit now · :amount',
+        'pay_balance' => 'Pay the remaining balance now · :amount',
+        'pay_full' => 'Pay now · :amount',
+        'secure' => 'Secure payment by card or mobile wallet through EasyKash.',
+        'offline' => 'Our team will contact you to arrange payment by bank transfer, cash or a payment link.',
+        'policy_title' => 'Cancellation policy for your deposit booking',
+        'result_paid' => 'Thank you! Your payment was received and your booking is updated.',
+        'result_pending' => 'Your payment is being processed. We will email you as soon as it is confirmed.',
+        'result_failed' => 'The payment was not completed and you were not charged. You can try again below.',
+        'result_unknown' => 'We could not find that payment. If you were charged, please contact us.',
+        'result_unavailable' => 'Online payment is not available right now. Please try again shortly, or our team will contact you to arrange payment.',
+        'result_nothing_due' => 'There is nothing left to pay on this booking.',
+        'result_cancelled' => 'This booking is cancelled and can no longer be paid online.',
+        // After returning from EasyKash in a browser that can't open the voucher: a line on the home page
+        'result_paid_short' => 'Thank you! Your payment was received. We have emailed you the details.',
+        'result_pending_short' => 'Your payment is being processed. We will email you once it is confirmed.',
+        'result_failed_short' => 'The payment was not completed. Open your booking from the email to try again.',
+        'result_unknown_short' => 'We could not find that payment. If you were charged, please contact us.',
+    ],
+
     'account' => [
         'title' => 'My account | Safer Cruise',
         'nav_label' => 'Account',
@@ -440,6 +499,11 @@ return [
         'payment_partial' => 'Part paid',
         'payment_paid' => 'Paid',
         'payment_refunded' => 'Refunded',
+        'payment_deposit_paid' => 'Deposit paid',
+        'payment_overdue' => 'Balance overdue',
+        'remaining' => 'Remaining balance',
+        'balance_due' => 'Balance due by :date',
+        'pay_balance' => 'Pay balance',
         'sails_today' => 'Sails today',
         'sails_in' => '{1} Sails in :count day|[2,*] Sails in :count days',
         'reference' => 'Reference',

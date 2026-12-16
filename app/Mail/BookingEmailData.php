@@ -90,6 +90,8 @@ final class BookingEmailData
             'tax_included' => (float) $booking->fees_total <= 0,
             'paid' => $money($booking->amount_paid),
             'due' => $money($booking->amountDue()),
+            // Step 63: the deposit plan (deposit, remaining, balance due date), null on the full plan
+            'deposit' => static::deposit($booking, $money, $team),
             // Guest email of an EGP booking: the booked currency only, never the rate or a USD amount (step 62), so
             // nothing differs from the guest's bank rate; the rate is shown in the admin panel only (Admin → Bookings)
             'prices_note' => $team || ! $booking->inDisplayCurrency()
@@ -102,6 +104,30 @@ final class BookingEmailData
                 : null,
             'guests' => static::guests($booking->guestCounts()),
             'contact' => ['email' => $booking->contact_email, 'phone' => trim($booking->contact_dial.' '.$booking->contact_phone)],
+        ];
+    }
+
+    /**
+     * Step 63: what the deposit plan asks for, in the email's money (guest: the booked currency, exactly as charged;
+     * team: USD), or null on the full plan.
+     *
+     * @return array{percent: string, deposit: string, remaining: string, due: ?string, days: int}|null
+     */
+    private static function deposit(Booking $booking, callable $money, bool $team): ?array
+    {
+        if (! $booking->isDepositPlan()) {
+            return null;
+        }
+        $days = (int) config('cruise.deposit.balance_days');
+
+        return [
+            'percent' => rtrim(rtrim(number_format((float) $booking->deposit_percentage, 2), '0'), '.'),
+            'deposit' => $team ? $money($booking->deposit_amount) : $booking->chargeLabel((float) $booking->deposit_amount),
+            'remaining' => $team ? $money($booking->amountDue()) : $booking->chargeLabel($booking->amountDue()),
+            'due' => $booking->balance_due_date
+                ? __('emails.due_value', ['date' => $booking->balance_due_date->translatedFormat('j F Y'), 'days' => $days])
+                : null,
+            'days' => $days,
         ];
     }
 

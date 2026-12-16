@@ -266,6 +266,24 @@
             @endunless
           </dl>
 
+          {{-- Step 63: the payment plan the guest chose at checkout --}}
+          @if ($booking->isDepositPlan())
+            @php($depositPct = rtrim(rtrim(number_format((float) $booking->deposit_percentage, 2), '0'), '.'))
+            <div class="mt-4 rounded-xl border border-ocean-100 bg-ocean-50 p-3 text-xs tabular" data-deposit-plan>
+              <p class="font-bold text-ocean-800">Deposit booking ({{ $depositPct }}%)</p>
+              <dl class="mt-2 grid gap-1">
+                <div class="flex justify-between gap-3"><dt class="text-muted">Deposit</dt><dd class="font-bold">{{ Format::money($booking->deposit_amount, 2) }}{{ $booking->depositIsPaid() ? ' · paid' : '' }}</dd></div>
+                @if ($booking->depositOutstanding() > 0 && ! $cancelled)
+                  <div class="flex justify-between gap-3"><dt class="text-muted">Deposit still missing</dt><dd class="font-bold text-sun-600">{{ Format::money($booking->depositOutstanding(), 2) }}</dd></div>
+                @endif
+                <div class="flex justify-between gap-3"><dt class="text-muted">Balance due by</dt><dd class="font-bold {{ $booking->balanceDatePassed() && $due > 0 ? 'text-[#C42F2F]' : '' }}">{{ Format::date($booking->balance_due_date, 'D j M Y') }}@if ($due > 0 && ! $cancelled && ($left = $booking->daysUntilBalanceDue()) !== null) ({{ $left >= 0 ? $left.' days left' : abs($left).' days overdue' }})@endif</dd></div>
+              </dl>
+              <p class="mt-2 text-muted">Price fixed once the deposit is paid. The guest gets reminders {{ implode(' and ', (array) config('cruise.deposit.reminder_days')) }} days before this date. <b class="text-ink">If the balance isn't paid in full by this date, the booking is cancelled automatically the next morning and the deposit is kept</b> (the guest and the team are emailed). Record late payments before then; restoring it afterwards keeps it.</p>
+            </div>
+          @else
+            <p class="mt-3 text-xs text-muted" data-full-plan>Full payment plan.</p>
+          @endif
+
           {{-- The admin discount (step 46): what, why, who; admins change or remove it (gate discount-bookings) --}}
           @if ($booking->hasAdminDiscount())
             <div class="mt-4 rounded-xl border border-[#CDEBDC] bg-[#F3FBF7] p-3 text-xs" data-admin-discount>
@@ -298,7 +316,7 @@
               @php($refund = $p->type === \App\Enums\PaymentType::Refund)
               <li class="px-5 py-3 flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <p class="font-bold {{ $refund ? 'text-[#C42F2F]' : '' }}">{{ $refund ? 'Refund' : 'Payment' }} · {{ Str::headline($p->method->value) }}</p>
+                  <p class="font-bold {{ $refund ? 'text-[#C42F2F]' : '' }}">{{ $refund ? 'Refund' : 'Payment' }} · {{ $p->method->label() }}</p>
                   <p class="text-xs text-muted">{{ Format::date($p->received_at, 'j M Y') }}@if ($p->reference) · {{ $p->reference }}@endif {{-- The hidden super admin is not named --}}@if ($p->recordedBy && ! $p->recordedBy->isSuperAdmin()) · by {{ $p->recordedBy->first_name ?: $p->recordedBy->name }}@endif</p>
                   @if ($p->notes)<p class="text-xs text-muted mt-0.5">{{ $p->notes }}</p>@endif
                   {{-- Proof of payment: private files, opened through the panel --}}
@@ -364,7 +382,7 @@
               <label class="label" for="method">Method</label>
               <select id="method" name="method" class="field !py-2">
                 @foreach (\App\Enums\PaymentMethod::cases() as $m)
-                  <option value="{{ $m->value }}" @selected(old('method') === $m->value)>{{ Str::headline($m->value) }}</option>
+                  <option value="{{ $m->value }}" @selected(old('method') === $m->value)>{{ $m->label() }}</option>
                 @endforeach
               </select>
             </div>
@@ -409,13 +427,36 @@
               @foreach ((array) $messages as $message)<p class="text-xs text-[#C42F2F] mt-1">{{ $message }}</p>@endforeach
             @endforeach
           </div>
+          {{-- Step 63: the guest's receipt (what was received, what is left, by when); on by default for deposit bookings --}}
+          <label class="flex items-start gap-2 text-sm cursor-pointer" data-notify-guest>
+            <input type="checkbox" name="notify_guest" value="1" class="check mt-0.5" @checked(old('notify_guest', $booking->isDepositPlan()))>
+            <span>Email the guest a receipt<span class="block text-xs text-muted">{{ $booking->isDepositPlan() ? 'Says the deposit / payment was received, the remaining balance, the due date ('.Format::date($booking->balance_due_date).') and that the booking is cancelled and the deposit kept if it isn\'t paid by then.' : 'Says the payment was received and what is still due.' }} Payments only, not refunds.</span></span>
+          </label>
           <button class="btn btn-primary btn-sm" data-record-payment>{{ $pt('record') }}</button>
         </form>
       </section>
 
+      {{-- Step 63: each time the guest went to EasyKash to pay (pending: not paid, or not confirmed yet) --}}
+      @if ($booking->onlinePayments->isNotEmpty())
+        <section class="card p-5 text-sm" id="online-payments">
+          <h2 class="font-bold">Online payments (EasyKash)</h2>
+          <ul class="mt-2 divide-y divide-line">
+            @foreach ($booking->onlinePayments as $op)
+              <li class="py-2 flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="font-semibold">{{ ucfirst($op->purpose) }} · {{ Format::money($op->amount, 2) }} <span class="text-muted font-normal">({{ $op->charge_currency }} {{ number_format((float) $op->charge_amount, 2) }})</span></p>
+                  <p class="text-xs text-muted">Ref. {{ $op->customer_reference ?? '—' }}{{ $op->provider_reference ? ' · EasyKash '.$op->provider_reference : '' }}{{ $op->provider_method ? ' · '.$op->provider_method : '' }} · {{ Format::date($op->created_at, 'j M Y, H:i') }}</p>
+                </div>
+                <span class="tag {{ $op->isPaid() ? 'tag-lagoon' : ($op->isPending() ? 'tag-ocean' : 'tag-sun') }} shrink-0">{{ ucfirst($op->status) }}</span>
+              </li>
+            @endforeach
+          </ul>
+        </section>
+      @endif
+
       <section class="card p-5 text-sm">
         <h2 class="font-bold">Cancellation policy today</h2>
-        <p class="text-muted mt-1">{{ $policy['days'] >= 0 ? $policy['days'].' days before departure' : 'Already departed' }}: <b class="text-ink">{{ $policy['when'] }}</b> → <b class="text-ink">{{ $policy['penalty'] }}</b>.</p>
+        <p class="text-muted mt-1">{{ $policy['days'] >= 0 ? $policy['days'].' days before departure' : 'Already departed' }}: <b class="text-ink">{{ $policy['when'] }}</b> → <b class="text-ink">{{ $policy['penalty'] }}</b>{{ $booking->isDepositPlan() ? ' (deposit booking policy)' : '' }}.</p>
       </section>
     </aside>
   </div>

@@ -9,6 +9,8 @@
   $start = $rtl ? 'right' : 'left';
   // Counted from the booking, or from the restore when staff restored it and it was held again (step 57)
   $hours = $booking->holdHours();
+  // Step 63: a deposit booking cancelled because its balance wasn't paid by the due date; the deposit is kept
+  $balance = ($reason ?? 'hold') === 'balance';
 @endphp
 
 @section('title', __('emails.cancelled_title'))
@@ -18,7 +20,15 @@
 @section('content')
   <h1 style="margin:0 0 8px;font-size:24px;line-height:1.3;color:#124A80;">{{ __('emails.cancelled_title') }}</h1>
   @if ($guest)<p style="margin:0 0 6px;">{{ __('emails.guest_greeting', ['name' => $guest->first_name]) }}</p>@endif
-  <p style="margin:0 0 18px;color:#3A4B5C;">{{ __($booking->holdIsFromRestore() ? 'emails.cancelled_intro_restored' : 'emails.cancelled_intro', ['hours' => $hours]) }}</p>
+  @if ($balance)
+    <p style="margin:0 0 18px;color:#3A4B5C;" data-cancelled-balance>{{ __('emails.cancelled_balance_intro', [
+        'date' => $booking->balance_due_date?->translatedFormat('j F Y') ?? '—',
+        'days' => (int) config('cruise.deposit.balance_days'),
+        'amount' => $booking->chargeLabel((float) $booking->amount_paid),
+    ]) }}</p>
+  @else
+    <p style="margin:0 0 18px;color:#3A4B5C;">{{ __($booking->holdIsFromRestore() ? 'emails.cancelled_intro_restored' : 'emails.cancelled_intro', ['hours' => $hours]) }}</p>
+  @endif
 
   {{-- Reference card --}}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F8FB;border:1px solid #E3EAF1;border-radius:12px;">
@@ -45,6 +55,8 @@
     </tr>
   </table>
 
-  <p style="margin:20px 0 0;font-size:13px;color:#5B6B7C;">{{ __('emails.cancelled_paid') }}</p>
+  @unless ($balance)
+    <p style="margin:20px 0 0;font-size:13px;color:#5B6B7C;">{{ __('emails.cancelled_paid') }}</p>
+  @endunless
   <p style="margin:8px 0 0;font-size:13px;color:#5B6B7C;">{{ __('emails.questions') }}</p>
 @endsection

@@ -65,7 +65,7 @@ Route::middleware(['auth:web', 'throttle:30,1'])->prefix('assistant/reports/{rep
     Route::post('template', [AssistantReportController::class, 'template'])->name('template');
 });
 
-// Booking: guests → review → confirm (no online payment)
+// Booking: guests → review (payment plan, step 63) → confirm → EasyKash when online payment is on
 Route::get('/booking', [BookingController::class, 'show'])->name('booking.show');
 Route::post('/booking/promo', [BookingController::class, 'promo'])->middleware('throttle:20,1')->name('booking.promo');
 // Step 48: "Claim" in the flash offer pop-up keeps the code in the session for the booking pages
@@ -73,6 +73,10 @@ Route::post('/flash-offer/claim', [BookingController::class, 'claimFlash'])->mid
 // Refused while bookings are paused (Admin → Cruises, App\Support\BookingPause); BookingService::confirm() checks again
 Route::post('/booking/confirm', [BookingController::class, 'confirm'])->middleware(['throttle:10,1', BlockBookingsWhenPaused::class])->name('booking.confirm');
 Route::get('/booking/{booking:reference}/confirmation', [BookingController::class, 'confirmation'])->name('booking.confirmation');
+// Step 63, online payment (EasyKash): "Pay now" on the voucher, the guest's return from EasyKash, EasyKash's callback
+Route::post('/booking/{booking:reference}/pay', [BookingController::class, 'pay'])->middleware('throttle:10,1')->name('booking.pay');
+Route::get('/booking/{booking:reference}/payment/return', [BookingController::class, 'paymentReturn'])->middleware('throttle:30,1')->name('booking.payment.return');
+Route::post('/payments/easykash/callback', [\App\Http\Controllers\EasyKashController::class, 'callback'])->middleware('throttle:120,1')->name('payments.easykash.callback');
 
 /*
 |--------------------------------------------------------------------------

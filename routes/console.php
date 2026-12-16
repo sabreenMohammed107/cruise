@@ -69,3 +69,14 @@ Artisan::command('notifications:prune', function () {
 })->purpose('Delete old read staff notifications');
 
 Schedule::command('notifications:prune')->dailyAt('03:15')->withoutOverlapping();
+
+// Step 63, deposit bookings: reminders to pay the balance config cruise.deposit.reminder_days (7 and 3) days before
+// bookings.balance_due_date (60 days before departure), the team copied; once that date has passed with the balance
+// still due, the booking is cancelled, the deposit kept, and the guest and team emailed. App\Services\BalanceReminders.
+Artisan::command('bookings:balance-reminders', function (\App\Services\BalanceReminders $reminders) {
+    $done = $reminders->run();
+    $this->info(count($done['reminded']).' balance reminder(s) sent'.($done['reminded'] ? ': '.implode(', ', $done['reminded']) : '.'));
+    $this->info(count($done['cancelled']).' booking(s) cancelled, balance not paid'.($done['cancelled'] ? ': '.implode(', ', $done['cancelled']) : '.'));
+})->purpose('Remind deposit bookings to pay their balance; cancel those past their due date');
+
+Schedule::command('bookings:balance-reminders')->dailyAt('09:00')->timezone('Africa/Cairo')->withoutOverlapping();

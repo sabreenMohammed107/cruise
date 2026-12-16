@@ -47,7 +47,7 @@ class PaymentsLedgerReport extends Report
 
     public static function method(PaymentMethod $method): string
     {
-        return str_replace('_', ' ', ucfirst($method->value));
+        return $method->label();
     }
 
     public function data(ReportFilters $filters, Request $request): array

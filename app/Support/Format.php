@@ -49,6 +49,9 @@ final class Format
             BookingStatus::Cancelled => ['tag-sun', 'Cancelled'],
             PaymentStatus::Unpaid => ['tag-sun', 'Unpaid'],
             PaymentStatus::Partial => ['tag-sun', 'Part paid'],
+            // Step 63, deposit bookings
+            PaymentStatus::DepositPaid => ['tag-ocean', 'Deposit paid ('.rtrim(rtrim(number_format((float) config('cruise.deposit.percentage'), 2), '0'), '.').'%)'],
+            PaymentStatus::Overdue => ['bg-[#FDF0F0] text-[#8E1F1F]', 'Balance overdue'],
             PaymentStatus::Paid => ['tag-lagoon', __('admin_payments.paid_in_full')], // step 46
             PaymentStatus::Refunded => ['tag-ocean', 'Refunded'],
             SailingStatus::Open => ['tag-lagoon', 'Open'],

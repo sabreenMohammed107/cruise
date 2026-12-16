@@ -50,6 +50,8 @@ class BookingController extends Controller
             // From before the tabs, still accepted so old links work (with no tab chosen, they show every stage)
             'status' => ['nullable', Rule::enum(BookingStatus::class)],
             'payment' => ['nullable', Rule::enum(PaymentStatus::class)],
+            // Step 63: deposit bookings ("deposit"), or those with a balance still due, soonest due date first ("balance")
+            'plan' => ['nullable', Rule::in(['deposit', 'full', 'balance'])],
             // "Assigned to": a staff member's id (admin, supervisor or seller), or "none" for unassigned bookings
             // (admins and supervisors; the parameter keeps its old name so existing links keep working)
             'seller' => ['nullable', Rule::in(['none', ...User::staff()->pluck('id')->map(fn ($id) => (string) $id)])],
@@ -76,6 +78,10 @@ class BookingController extends Controller
             })
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
             ->when($filters['payment'] ?? null, fn (Builder $query, string $payment) => $query->where('payment_status', $payment))
+            ->when($filters['plan'] ?? null, fn (Builder $query, string $plan) => match ($plan) {
+                'balance' => $query->balanceDue(),
+                default => $query->where('payment_plan', $plan),
+            })
             ->when($filters['agent_tier'] ?? null, fn (Builder $query, string $tier) => $tier === 'none'
                 ? $query->whereNotNull('agent_id')->whereNull('agent_tier_id')
                 : $query->where('agent_tier_id', $tier))
@@ -88,6 +94,8 @@ class BookingController extends Controller
 
         $bookings = $inChannel($inStage($filtered(), $stage))
             ->with(['sailing.cruise', 'cabinCategory', 'seller', 'agent', 'agentTier'])
+            // "Balance due": the soonest due date first, to chase in order
+            ->when(($filters['plan'] ?? null) === 'balance', fn (Builder $query) => $query->orderBy('balance_due_date'))
             ->latest()
             ->paginate(25)
             ->withQueryString();
@@ -117,7 +125,7 @@ class BookingController extends Controller
     {
         $this->visible($booking);
         Gate::authorize('view-booking', $booking);
-        $booking->load(['sailing.cruise.ship', 'cabinCategory', 'cabins.cabinCategory', 'cabins.travellers', 'travellers', 'payments.recordedBy', 'payments.receipts', 'adminDiscountedBy', 'promoCode', 'user', 'seller', 'agent', 'agentTier']);
+        $booking->load(['sailing.cruise.ship', 'cabinCategory', 'cabins.cabinCategory', 'cabins.travellers', 'travellers', 'payments.recordedBy', 'payments.receipts', 'adminDiscountedBy', 'promoCode', 'user', 'seller', 'agent', 'agentTier', 'onlinePayments']);
 
         return view('admin.bookings.show', [
             'booking' => $booking,
@@ -294,6 +302,8 @@ class BookingController extends Controller
             'reference' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'received_at' => ['required', 'date', 'before_or_equal:now'],
+            // Step 63: email the guest a receipt (what was received, what is left, by when)
+            'notify_guest' => ['nullable', 'boolean'],
             // Optional proof, several files: photos or PDFs (checked on the content), each within the upload limit
             'receipts' => ['nullable', 'array', 'max:'.PaymentReceipt::MAX_FILES],
             'receipts.*' => ['file', 'mimes:'.implode(',', PaymentReceipt::TYPES), 'max:'.intdiv(PaymentReceipt::maxBytes(), 1024)],
@@ -305,7 +315,9 @@ class BookingController extends Controller
             'receipts.*.max' => $tooBig = 'Receipt :position is too large: the limit is '.PaymentReceipt::maxLabel().' per file. Send a smaller photo or PDF.',
             'receipts.*.uploaded' => $tooBig,
         ]);
-        unset($data['receipts']);
+        unset($data['receipts'], $data['notify_guest']);
+        // Step 63: was the deposit still missing before this payment? (then this one may complete it)
+        $depositWasMissing = $booking->depositOutstanding() > 0;
 
         // Files first; if the entry can't be saved, they are removed again (no orphan files)
         $stored = [];
@@ -336,7 +348,25 @@ class BookingController extends Controller
             ? ' The booking is still cancelled: restore it if the guest is keeping it.'
             : '';
 
-        return back()->with('status', "{$what} of ".config('cruise.currency_symbol').number_format($data['amount'], 2).' recorded'.$with.$still);
+        // Step 63: the guest's receipt (payments only, on a booking that is not cancelled)
+        $emailed = '';
+        if ($request->boolean('notify_guest') && $data['type'] === PaymentType::Payment->value && $booking->status !== BookingStatus::Cancelled) {
+            $purpose = match (true) {
+                $depositWasMissing && $booking->depositIsPaid() => 'deposit',
+                $booking->isDepositPlan() => 'balance',
+                default => 'full',
+            };
+            try {
+                Mail::to($booking->contact_email)->send(new \App\Mail\PaymentReceived($booking, (float) $data['amount'], $purpose));
+                $emailed = " Receipt emailed to {$booking->contact_email}.";
+                $booking->forceFill(['admin_notes' => trim(($booking->admin_notes ? $booking->admin_notes."\n" : '').'['.now()->format('j M Y, H:i').'] Payment receipt ('.$purpose.', '.config('cruise.currency_symbol').number_format((float) $data['amount'], 2).') emailed to the guest.')])->save();
+            } catch (Throwable $e) {
+                report($e);
+                $emailed = ' The receipt email could not be sent: let the guest know yourself.';
+            }
+        }
+
+        return back()->with('status', "{$what} of ".config('cruise.currency_symbol').number_format($data['amount'], 2).' recorded'.$with.$still.$emailed);
     }
 
     /**
@@ -436,7 +466,8 @@ class BookingController extends Controller
     private function cancellationRule(Booking $booking): array
     {
         $days = (int) today()->diffInDays($booking->sailing->departure_date, false);
-        $rows = config('cruise.terms.cancellation');
+        // Step 63: a deposit booking follows the deposit policy's wording (same periods)
+        $rows = $booking->isDepositPlan() ? \App\Support\Terms::depositCancellation(false)['rows'] : config('cruise.terms.cancellation');
 
         $row = match (true) {
             $days >= 121 => $rows[0],

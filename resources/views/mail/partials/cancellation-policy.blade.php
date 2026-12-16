@@ -5,6 +5,12 @@
   $rtl = app()->getLocale() === 'ar';
   $start = $rtl ? 'right' : 'left';
   $p = \App\Support\Terms::emailPolicy($rtl);
+  // Step 63: a deposit booking gets the deposit policy's periods and fees, and the line about the balance
+  $deposit = isset($booking) && $booking->isDepositPlan() ? \App\Support\Terms::depositCancellation($rtl) : null;
+  if ($deposit) {
+      $p['cancellation'] = $deposit['rows'];
+      $p['notes'] = array_values(array_filter([$deposit['note'], ...$p['notes']]));
+  }
   $cell = "padding:8px 12px;border-top:1px solid #E3EAF1;font-size:13px;vertical-align:top;text-align:{$start};";
   $list = "margin:6px 0 0;padding-{$start}:18px;padding-" . ($rtl ? 'left' : 'right') . ":0;font-size:13px;line-height:1.6;color:#3A4B5C;";
 @endphp
@@ -12,7 +18,7 @@
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:28px;border:1px solid #E3EAF1;border-radius:12px;" data-cancellation-policy>
   <tr>
     <td style="padding:16px 18px;text-align:{{ $start }};">
-      <h2 style="margin:0 0 10px;font-size:16px;font-weight:700;color:#124A80;">{{ __('emails.policy_title') }}</h2>
+      <h2 style="margin:0 0 10px;font-size:16px;font-weight:700;color:#124A80;">{{ $deposit ? __('emails.deposit_policy_title') : __('emails.policy_title') }}</h2>
 
       @if ($p['cancellation'])
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E3EAF1;border-radius:10px;border-collapse:separate;">

@@ -49,6 +49,10 @@ class ScDataPresenter
             'exchangeRate' => $currency->rate(),
             // Port & departure taxes, USD per adult / child (Admin → Port taxes); left out when 0
             'portTax' => PricingService::portTaxPerGuest(),
+            // Step 63: the deposit option of the booking review (App\Services\DepositPlan) and its cancellation
+            // policy; onlinePayment = "Confirm" goes on to EasyKash
+            'deposit' => app(\App\Services\DepositPlan::class)->toScript() + ['policy' => Terms::depositCancellation()],
+            'onlinePayment' => app(\App\Services\OnlinePayments::class)->enabled(),
             'whatsappNumber' => SiteSetting::whatsapp(), // Admin → Footer & contact
             // Admin → Cruises → "Pause All Cruise Bookings": the cruise page shows the notice (booking.paused) in place
             // of its Continue buttons; the server refuses bookings anyway (BookingPause)
@@ -185,6 +189,11 @@ class ScDataPresenter
             ])->values()->all(),
             'amountDue' => (float) $booking->grand_total,
             'amountPaid' => (float) $booking->amount_paid,
+            // Step 63: deposit plan, what is left and by when (the card and the details say so)
+            'paymentPlan' => $booking->payment_plan?->value ?? 'full',
+            'depositAmount' => (float) $booking->deposit_amount,
+            'remaining' => $booking->status === \App\Enums\BookingStatus::Cancelled ? 0 : $booking->amountDue(),
+            'balanceDueDate' => $booking->balance_due_date?->toDateString(),
             // A discount the team gave after booking (step 46): a line under the saved price, amountDue is after it
             'adminDiscount' => (float) $booking->admin_discount_amount,
             // USD amounts above, shown in the currency booked in at that day's rate (dashboard.js, like the voucher)
