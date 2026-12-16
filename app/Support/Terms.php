@@ -77,6 +77,24 @@ final class Terms
         ];
     }
 
+    /**
+     * Step 63: the cancellation policy of a booking paid by deposit, for the checkout's deposit card, the voucher and
+     * the booking emails: rows [period, penalty] and the line about the balance.
+     *
+     * @return array{rows: list<array{0: string, 1: string}>, note: string}
+     */
+    public static function depositCancellation(?bool $ar = null): array
+    {
+        $ar ??= Bi::isArabic();
+        $terms = config('cruise.terms');
+        $note = ($ar ? ($terms['deposit_note_ar'] ?? null) : null) ?? $terms['deposit_note'] ?? '';
+
+        return [
+            'rows' => self::pick('deposit_cancellation', $ar),
+            'note' => self::fill([$note])[0],
+        ];
+    }
+
     /** The Arabic key (…_ar) on the Arabic site when there is one, with the placeholders filled in. */
     private static function pick(string $key, bool $ar): array
     {
@@ -91,6 +109,8 @@ final class Terms
         $vars = [
             ':contact_hours' => (string) (int) config('cruise.payment_contact_hours'),
             ':hold_hours' => (string) (int) config('cruise.hold_hours'),
+            ':deposit_percent' => rtrim(rtrim(number_format((float) config('cruise.deposit.percentage'), 2), '0'), '.'),
+            ':balance_days' => (string) (int) config('cruise.deposit.balance_days'),
         ];
 
         array_walk_recursive($value, function (&$v) use ($vars) {

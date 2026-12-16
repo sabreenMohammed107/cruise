@@ -23,7 +23,9 @@ document.addEventListener('sc:ready', () => {
   const imgFor = (b) => SC.getCruise(b.cruiseId)?.image || b.image;
 
   const STATUS = { upcoming: ['tag-lagoon', t('status_confirmed')], past: ['tag-ocean', t('status_completed')], cancelled: ['tag-sun', t('status_cancelled')] };
-  const PAYMENT = { unpaid: ['tag-sun', t('payment_unpaid')], partial: ['tag-sun', t('payment_partial')], paid: ['tag-lagoon', t('payment_paid')], refunded: ['tag-ocean', t('payment_refunded')] };
+  const PAYMENT = { unpaid: ['tag-sun', t('payment_unpaid')], partial: ['tag-sun', t('payment_partial')], deposit_paid: ['tag-ocean', t('payment_deposit_paid')], overdue: ['tag-sun', t('payment_overdue')], paid: ['tag-lagoon', t('payment_paid')], refunded: ['tag-ocean', t('payment_refunded')] };
+  // Step 63: an upcoming booking with something left to pay (deposit bookings: by their balance due date)
+  const owes = (b) => group(b) === 'upcoming' && b.remaining > 0;
   const paymentTag = (b) => (PAYMENT[b.paymentStatus] ? `<span class="tag ${PAYMENT[b.paymentStatus][0]}">${PAYMENT[b.paymentStatus][1]}</span>` : '');
   /* Cabins of a booking (step 15): "Balcony Cabin", or "2 × Balcony Cabin, Interior Cabin" */
   const roomsOf = (b) => (b.cabins && b.cabins.length ? b.cabins : [{ position: 1, cabinId: b.cabinId, guests: b.guests }]);
@@ -48,9 +50,11 @@ document.addEventListener('sc:ready', () => {
           <div><dt class="text-xs text-muted font-semibold">${SC.t('booking.guests')}</dt><dd class="font-bold">${SC.guestText(b.guests)}</dd></div>
           <div><dt class="text-xs text-muted font-semibold">${t('total')}</dt><dd class="font-bold tabular">${bookedMoney(b)(b.amountDue)}</dd></div>
         </dl>
+        ${owes(b) && b.paymentPlan === 'deposit' ? `<p class="mt-3 text-sm font-semibold ${b.paymentStatus === 'overdue' ? 'text-[#C42F2F]' : 'text-sun-600'}" data-balance-due>${t('remaining')}: <span class="tabular">${bookedMoney(b)(b.remaining)}</span>${b.balanceDueDate ? ` · ${t('balance_due', { date: SC.fmtDate(b.balanceDueDate) })}` : ''}</p>` : ''}
       </div>
       <div class="p-5 pt-0 md:pt-5 md:w-48 flex md:flex-col gap-2 md:border-s md:border-line md:justify-center">
         <button class="btn btn-primary btn-sm flex-1 md:flex-none" data-booking="${b.ref}">${t('view_details')}</button>
+        ${owes(b) && b.paymentPlan === 'deposit' ? `<a class="btn btn-accent btn-sm flex-1 md:flex-none" href="${b.voucherUrl}#payment-summary">${t('pay_balance')}</a>` : ''}
         ${g === 'upcoming' ? `<a class="btn btn-outline btn-sm flex-1 md:flex-none" target="_blank" rel="noopener" href="${SC.whatsapp(t('whatsapp_change', { ref: b.ref }))}">${t('change')}</a>` : ''}
         ${g === 'past' ? `<a class="btn btn-outline btn-sm flex-1 md:flex-none" href="${SC.detailsUrl({ cruiseId: b.cruiseId })}">${t('book_again')}</a>` : ''}
       </div>
@@ -116,6 +120,8 @@ document.addEventListener('sc:ready', () => {
       ${priceRows(q, several, money)}
       <dl class="grid gap-1.5 text-sm tabular mt-1.5">
         <div class="flex justify-between"><dt class="text-muted">${t('paid_so_far')}</dt><dd>${money(b.amountPaid)} ${paymentTag(b)}</dd></div>
+        ${b.remaining > 0 && b.status !== 'cancelled' ? `<div class="flex justify-between font-bold"><dt>${t('remaining')}</dt><dd>${money(b.remaining)}</dd></div>` : ''}
+        ${b.remaining > 0 && b.balanceDueDate && b.status !== 'cancelled' ? `<div class="flex justify-between"><dt class="text-muted">${SC.t('payment.due_by')}</dt><dd>${SC.fmtDate(b.balanceDueDate)}</dd></div>` : ''}
       </dl>
       <div class="mt-6 flex flex-wrap justify-end gap-2">
         <button class="btn btn-ghost" data-terms-link>${t('cancellation_policy')}</button>

@@ -47,6 +47,8 @@ class BilingualContentTest extends TestCase
         'assistant_conversations', 'assistant_reports', 'assistant_packages',
         // Staff notifications (the admin panel's bell): English only, like the rest of the panel
         'notifications',
+        // Step 63: each trip of a guest to EasyKash to pay (operational data)
+        'online_payments',
     ];
 
     /** Content tables with name_en / name_ar instead of TRANSLATABLE columns. */

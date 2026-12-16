@@ -12,6 +12,10 @@
   // The agent's copy of a restore greets the agent
   $name = ($greet ?? null) ?: $guest?->first_name;
   $hold = $booking->holdForDisplay();
+  // Step 63: with online payment on, the next step is paying what is due now (deposit or full) on the voucher page
+  $payable = $booking->amountPayableNow();
+  $payOnline = $payable > 0 && app(\App\Services\OnlinePayments::class)->enabled();
+  $voucherUrl = \App\Http\Controllers\BookingController::signedConfirmationUrl($booking);
 @endphp
 
 @section('title', __($restored ? 'emails.restored_title' : 'emails.guest_title'))
@@ -56,8 +60,13 @@
       <td style="padding:14px 18px;font-size:14px;color:#5A3A08;text-align:{{ $rtl ? 'right' : 'left' }};">
         <div style="font-weight:700;margin-bottom:4px;">{{ __('emails.next_title') }}</div>
         {{-- Our own text; the phone number put into it is escaped --}}
-        {!! __('emails.next_contact', ['hours' => (int) config('cruise.payment_contact_hours'), 'phone' => '<b dir="ltr">&#x2066;'.e($d['contact']['phone']).'&#x2069;</b>']) !!}
-        {{ __('emails.next_no_online') }}
+        @if ($payOnline)
+          {{ __('emails.next_pay_online', ['amount' => $booking->chargeLabel($payable)]) }}
+          <div style="margin-top:10px;"><a href="{{ $voucherUrl }}" style="display:inline-block;padding:9px 22px;background:#155C9E;border-radius:999px;color:#FFFFFF;font-weight:700;text-decoration:none;" data-pay-online>{{ __('emails.pay_online_button', ['amount' => $booking->chargeLabel($payable)]) }}</a></div>
+        @else
+          {!! __('emails.next_contact', ['hours' => (int) config('cruise.payment_contact_hours'), 'phone' => '<b dir="ltr">&#x2066;'.e($d['contact']['phone']).'&#x2069;</b>']) !!}
+          {{ __('emails.next_no_online') }}
+        @endif
         @if ($hold && ! $restored)
           <div style="margin-top:8px;font-weight:700;">{{ __('emails.hold_note', ['hours' => $hold['hours'], 'date' => $hold['until']->translatedFormat('j M Y'), 'time' => $hold['until']->format('H:i')]) }}</div>
         @endif
@@ -119,7 +128,7 @@
   <table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px auto 8px;">
     <tr>
       <td style="background:#F7941D;border-radius:999px;">
-        <a href="{{ \App\Http\Controllers\BookingController::signedConfirmationUrl($booking) }}" style="display:inline-block;padding:13px 30px;color:#1B2A3A;font-weight:700;font-size:15px;text-decoration:none;">{{ __('emails.view_booking') }}</a>
+        <a href="{{ $voucherUrl }}" style="display:inline-block;padding:13px 30px;color:#1B2A3A;font-weight:700;font-size:15px;text-decoration:none;">{{ __('emails.view_booking') }}</a>
       </td>
     </tr>
   </table>
@@ -128,5 +137,5 @@
   <p style="margin:8px 0 0;font-size:13px;color:#5B6B7C;">{{ __('emails.questions') }}</p>
 
   {{-- Last, right before the footer (step 43) --}}
-  @include('mail.partials.cancellation-policy')
+  @include('mail.partials.cancellation-policy', ['booking' => $booking])
 @endsection

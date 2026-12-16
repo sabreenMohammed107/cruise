@@ -32,12 +32,31 @@
   $cancelled = $booking->status === \App\Enums\BookingStatus::Cancelled;
   // Confirmed once a payment is recorded (part or in full), "Pending payment" until then, as the admin (Booking::stage())
   $paid = $booking->stage() === 'confirmed';
+  // Step 63: the payment plan, what is due now and by when (App\Services\DepositPlan, OnlinePayments)
+  $isDeposit = $booking->isDepositPlan();
+  $pct = rtrim(rtrim(number_format((float) $booking->deposit_percentage, 2), '0'), '.');
+  $balanceDays = (int) config('cruise.deposit.balance_days');
+  $payable = $booking->amountPayableNow();
+  $purpose = $booking->paymentPurposeNow();
+  $overdue = $booking->payment_status === \App\Enums\PaymentStatus::Overdue;
+  $resultTone = match ($paymentResult) {
+      'paid' => 'bg-[#E3F5EE] text-[#0E6B4C]',
+      'pending' => 'bg-ocean-50 text-ocean-700',
+      default => 'bg-sun-50 text-sun-600',
+  };
 @endphp
 
 @section('content')
-  <!-- Shown after the guest confirms. The site has no online payment; payment is arranged offline. -->
+  <!-- Shown after the guest confirms, and after paying on EasyKash (step 63). Without online payment the team arranges it offline. -->
   <main class="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14">
     <div id="success">
+      {{-- Step 63: back from EasyKash, or "Pay now" could not start (BookingController::pay() / paymentReturn()) --}}
+      @if ($paymentResult && \Illuminate\Support\Facades\Lang::has('site.payment.result_'.$paymentResult))
+        <p class="no-print mb-8 flex gap-2 items-start rounded-2xl px-4 py-3 font-semibold {{ $resultTone }}" role="status" data-payment-result="{{ $paymentResult }}">
+          <i data-icon="{{ $paymentResult === 'paid' ? 'check' : ($paymentResult === 'pending' ? 'clock' : 'alert') }}" class="w-5 h-5 mt-0.5 shrink-0"></i>
+          <span>{{ __('site.payment.result_'.$paymentResult) }}</span>
+        </p>
+      @endif
       <div class="text-center no-print">
         <span class="inline-grid place-items-center w-16 h-16 rounded-full bg-[#E3F5EE] text-[#12805C]"><i data-icon="check" class="w-8 h-8"></i></span>
         <h1 class="font-display font-bold text-3xl sm:text-4xl mt-5">{{ $cancelled ? __('site.confirmation.cancelled_title') : __('site.confirmation.booked') }}</h1>
@@ -68,6 +87,11 @@
           <div class="text-end">
             @if ($cancelled)
               <span class="inline-flex items-center gap-1.5 rounded-full bg-sun-50 text-sun-600 px-3 py-1 text-sm font-bold">{{ __('site.confirmation.cancelled') }}</span>
+            @elseif ($overdue)
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-sun-50 text-sun-600 px-3 py-1 text-sm font-bold"><i data-icon="alert" class="w-4 h-4"></i> {{ __('site.confirmation.balance_overdue') }}</span>
+            @elseif ($paid && $booking->depositIsPaid() && $booking->amountDue() > 0)
+              {{-- Step 63: confirmed with the deposit paid, the balance due later --}}
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-[#E3F5EE] text-[#0E6B4C] px-3 py-1 text-sm font-bold" data-deposit-paid><i data-icon="check" class="w-4 h-4"></i> {{ __('site.confirmation.deposit_paid') }}</span>
             @elseif ($paid)
               <span class="inline-flex items-center gap-1.5 rounded-full bg-[#E3F5EE] text-[#0E6B4C] px-3 py-1 text-sm font-bold"><i data-icon="check" class="w-4 h-4"></i> {{ __('site.confirmation.confirmed') }}</span>
             @else
@@ -87,6 +111,51 @@
             </p>
           </div>
         @endif
+        {{-- Step 63: payment summary (total / deposit / paid / remaining / balance due by) and "Pay now" (EasyKash) --}}
+        @unless ($cancelled)
+          <div class="px-6 sm:px-7 pt-6 sm:pt-7" id="payment-summary">
+            <div class="rounded-2xl border border-line p-4 sm:p-5">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 class="font-bold">{{ __('site.payment.summary_title') }}</h3>
+                <span class="text-xs font-semibold text-muted">{{ $isDeposit ? __('site.payment.plan_deposit', ['percent' => $pct]) : __('site.payment.plan_full') }}</span>
+              </div>
+              <dl class="mt-3 grid gap-2 text-sm tabular">
+                <div class="flex justify-between gap-3"><dt class="text-muted">{{ __('site.payment.total') }}</dt><dd class="font-bold" dir="ltr">{{ $money($booking->grand_total) }}</dd></div>
+                @if ($isDeposit)
+                  <div class="flex justify-between gap-3" data-deposit-amount><dt class="text-muted">{{ __('site.payment.deposit', ['percent' => $pct]) }}</dt><dd class="font-bold" dir="ltr">{{ $booking->chargeLabel((float) $booking->deposit_amount) }}</dd></div>
+                @endif
+                <div class="flex justify-between gap-3"><dt class="text-muted">{{ __('site.payment.paid') }}</dt><dd class="font-bold" dir="ltr">{{ $booking->chargeLabel((float) $booking->amount_paid) }}</dd></div>
+                <div class="flex justify-between gap-3 pt-2 border-t border-line" data-remaining><dt class="font-bold">{{ __('site.payment.remaining') }}</dt><dd class="font-display font-bold text-lg {{ $booking->amountDue() > 0 ? 'text-ocean-800' : 'text-[#12805C]' }}" dir="ltr">{{ $booking->chargeLabel($booking->amountDue()) }}</dd></div>
+                @if ($isDeposit && $booking->balance_due_date && $booking->amountDue() > 0)
+                  <div class="flex justify-between gap-3" data-balance-due><dt class="text-muted">{{ __('site.payment.due_by') }}</dt><dd class="font-bold text-end">{{ __('site.payment.due_by_value', ['date' => $date($booking->balance_due_date), 'days' => $balanceDays]) }}</dd></div>
+                @endif
+              </dl>
+              @if ($booking->amountDue() <= 0)
+                <p class="mt-3 flex gap-2 items-center text-sm font-semibold text-[#12805C]"><i data-icon="check" class="w-4 h-4 shrink-0"></i>{{ __('site.payment.paid_in_full') }}</p>
+              @elseif ($overdue)
+                <p class="mt-3 flex gap-2 items-start rounded-xl bg-sun-50 text-sun-600 px-3 py-2 text-sm font-semibold"><i data-icon="alert" class="w-4 h-4 mt-0.5 shrink-0"></i><span>{{ __('site.payment.overdue', ['date' => $date($booking->balance_due_date)]) }}</span></p>
+              @elseif ($isDeposit)
+                @if ($booking->depositIsPaid())
+                  <p class="mt-3 flex gap-2 items-start text-xs font-semibold text-lagoon-600"><i data-icon="check" class="w-4 h-4 shrink-0"></i><span>{{ __('site.payment.price_locked') }}</span></p>
+                @endif
+                <p class="mt-2 flex gap-2 items-start text-xs font-semibold text-sun-600" data-deposit-warning><i data-icon="alert" class="w-4 h-4 shrink-0"></i><span>{{ __('site.payment.deposit_warning', ['days' => $balanceDays]) }}</span></p>
+              @endif
+              @if ($payable > 0)
+                <div class="no-print mt-4">
+                  @if ($onlinePayment)
+                    <form method="POST" action="{{ route('booking.pay', $booking) }}">
+                      @csrf
+                      <button class="btn btn-accent w-full sm:w-auto" id="pay-now"><i data-icon="check" class="w-5 h-5"></i> {{ __('site.payment.pay_'.$purpose, ['amount' => $booking->chargeLabel($payable)]) }}</button>
+                    </form>
+                    <p class="text-xs text-muted mt-2">{{ __('site.payment.secure') }}</p>
+                  @else
+                    <p class="text-sm text-muted">{{ __('site.payment.offline') }}</p>
+                  @endif
+                </div>
+              @endif
+            </div>
+          </div>
+        @endunless
         <div class="p-6 sm:p-7">
           <h2 class="font-display font-semibold text-xl">{{ $cruise->tr('name') }}</h2>
           <dl class="grid grid-cols-2 sm:grid-cols-3 gap-5 mt-5">
@@ -171,6 +240,24 @@
             </table>
           @endforeach
         </div>
+        {{-- Step 63: the cancellation policy of a deposit booking (config/cruise_terms.php deposit_cancellation) --}}
+        @if ($isDeposit && ! $cancelled && $depositPolicy['rows'])
+          <div class="perf-x"></div>
+          <div class="p-6 sm:p-7" id="deposit-policy">
+            <h3 class="font-bold mb-3">{{ __('site.payment.policy_title') }}</h3>
+            <table class="voucher-table w-full text-sm">
+              <thead>
+                <tr class="text-xs text-muted text-start"><th>{{ __('site.booking.plan_policy_when') }}</th><th>{{ __('site.booking.plan_policy_penalty') }}</th></tr>
+              </thead>
+              <tbody>
+                @foreach ($depositPolicy['rows'] as [$when, $fee])
+                  <tr><td class="text-muted">{{ $when }}</td><td class="font-bold">{{ $fee }}</td></tr>
+                @endforeach
+              </tbody>
+            </table>
+            @if ($depositPolicy['note'])<p class="text-xs text-muted mt-3">{{ $depositPolicy['note'] }}</p>@endif
+          </div>
+        @endif
         {{-- Day-by-day itinerary of the booked sailing: day N is departure + N − 1 days (Admin → Cruises → Itinerary) --}}
         @if ($cruise->itinerary->isNotEmpty())
           <div class="perf-x"></div>

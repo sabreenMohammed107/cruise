@@ -62,6 +62,16 @@
         @endforeach
       </select>
     </div>
+    {{-- Step 63: deposit bookings; "Balance due" lists those with something left to pay, soonest due date first --}}
+    <div>
+      <label for="plan" class="label">Payment plan</label>
+      <select id="plan" name="plan" class="field !py-2 !w-auto">
+        <option value="">All</option>
+        <option value="balance" @selected(($filters['plan'] ?? '') === 'balance')>Deposit · balance due</option>
+        <option value="deposit" @selected(($filters['plan'] ?? '') === 'deposit')>Deposit bookings</option>
+        <option value="full" @selected(($filters['plan'] ?? '') === 'full')>Full payment</option>
+      </select>
+    </div>
     @if ($assignees->isNotEmpty())
       <div>
         <label for="seller" class="label">Assigned to</label>

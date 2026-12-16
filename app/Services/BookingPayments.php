@@ -121,7 +121,10 @@ class BookingPayments
                 'admin_discounted_at' => now(),
                 'grand_total' => $net,
                 'admin_notes' => self::appendNote($locked->admin_notes, $note),
-            ])->save();
+            ]);
+            // Deposit plan with nothing paid yet (step 63): the deposit follows the new net total
+            $locked->refreshDeposit();
+            $locked->save();
             $locked->syncPaymentTotals();
             $booking->setRawAttributes($locked->getAttributes(), true);
         });
@@ -149,7 +152,10 @@ class BookingPayments
                 'admin_discounted_at' => null,
                 'grand_total' => $base,
                 'admin_notes' => self::appendNote($locked->admin_notes, $note),
-            ])->save();
+            ]);
+            // Deposit plan with nothing paid yet (step 63): the deposit follows the new net total
+            $locked->refreshDeposit();
+            $locked->save();
             $locked->syncPaymentTotals();
             $booking->setRawAttributes($locked->getAttributes(), true);
         });

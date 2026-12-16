@@ -3,8 +3,12 @@
    Doc 4: one form per traveller, DOB must match the age band, primary
           guest adds email + mobile with country code.
    Doc 5: review page with detailed price and terms checkbox.
-          The site has no online payment: "Confirm booking" creates the
-          booking reference and goes straight to the confirmation page.
+          "Confirm booking" creates the booking reference; then the guest
+          pays on EasyKash when online payment is on (step 63), otherwise
+          goes straight to the confirmation page (payment arranged offline).
+   Step 63: on sailings more than 90 days away (Cairo time), a payment plan
+          card: a 15% deposit now (balance 60 days before departure) or the
+          full amount (SC_DATA.deposit, App\Services\DepositPlan).
    Laravel: all words come from lang/{en,ar}/site.php → booking (SC.t / SC.tc),
    so the page follows the language of the header's عربي button.
    ===================================================================== */
@@ -411,6 +415,81 @@ document.addEventListener('sc:ready', () => {
   roomSlots.forEach((list) => { const todo = list.find((s) => slotState(s.idx) !== 'done') || list[0]; if (todo) openTab(todo.idx, null, false); });
 
   /* ---------- Step 2: review ---------- */
+  /* Step 63, payment plan. Days are counted from today's date in Cairo (as the server does), on dates only. */
+  const cairoToday = () => {
+    let today = null;
+    try { today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); } catch (e) { today = null; }
+    return /^\d{4}-\d{2}-\d{2}$/.test(today || '') ? today : (D.deposit && D.deposit.today) || SC.toISO(new Date());
+  };
+  const pctText = (n) => String(Math.round(n * 100) / 100);
+  // A deposit or balance as it is charged (Booking::chargeLabel()): USD to the cent ("$420.75") when it has cents,
+  // otherwise as every price on the page ("$2,805", "EGP 21,038")
+  const exactMoney = (n) => (D.displayCurrency === 'USD' && Math.round(n * 100) % 100
+    ? `${D.displaySymbol}${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : SC.money(n));
+  // null when the deposit can't be chosen (off, or departing in 90 days or less): the full amount only, no card
+  const depositInfo = () => {
+    const dep = D.deposit;
+    if (!dep || !dep.enabled) return null;
+    const days = Math.round((SC.parseDate(b.departure) - SC.parseDate(cairoToday())) / 864e5);
+    if (!(days > dep.minDays)) return null;
+    const total = quote().total;
+    const deposit = Math.round(total * dep.percentage) / 100;
+    return { days, pct: dep.percentage, total, deposit, remaining: Math.round((total - deposit) * 100) / 100, due: SC.addDays(b.departure, -dep.balanceDays), balanceDays: dep.balanceDays };
+  };
+  const chosenPlan = () => (b.paymentPlan === 'deposit' && depositInfo() ? 'deposit' : 'full');
+  const dueNow = () => { const d = depositInfo(); return chosenPlan() === 'deposit' ? d.deposit : quote().total; };
+  // "Confirm booking", or "Confirm and pay EGP 19,435" when the guest goes on to EasyKash
+  const confirmLabel = () => (D.onlinePayment ? t('confirm_pay', { amount: exactMoney(dueNow()) }) : t('confirm'));
+  const planHtml = () => {
+    const d = depositInfo();
+    if (!d) return '';
+    const plan = chosenPlan();
+    const policy = (D.deposit.policy && D.deposit.policy.rows) || [];
+    const card = (value, body) => `
+      <label class="relative flex flex-col gap-3 rounded-2xl border-2 p-4 sm:p-5 cursor-pointer transition ${plan === value ? 'border-ocean-600 bg-ocean-50' : 'border-line bg-white hover:border-ocean-300'}" data-plan-card="${value}">
+        <span class="flex items-start gap-3">
+          <input type="radio" name="payment-plan" value="${value}" class="mt-1 w-4 h-4 accent-[#155C9E] shrink-0" ${plan === value ? 'checked' : ''}>
+          ${body}
+        </span>
+      </label>`;
+    const line = (label, value) => `<div class="flex flex-wrap justify-between gap-x-3 gap-y-0.5"><dt class="text-muted">${label}</dt><dd class="font-bold tabular text-end">${value}</dd></div>`;
+    return `
+      <section class="card p-5 sm:p-6" id="payment-plan">
+        <h2 class="font-display font-semibold text-lg">${t('plan_title')}</h2>
+        <p class="text-sm text-muted mt-1">${t('plan_intro', { days: d.days })}</p>
+        <div class="mt-4 grid gap-3 md:grid-cols-2" role="radiogroup" aria-label="${SC.esc(t('plan_title'))}">
+          ${card('deposit', `<span class="min-w-0 flex-1">
+            <span class="block font-bold">${t('plan_deposit_title', { percent: pctText(d.pct) })}</span>
+            <dl class="mt-3 grid gap-1.5 text-sm">
+              ${line(t('plan_deposit_now', { percent: pctText(d.pct) }), `<span class="text-ocean-800 text-base">${SC.esc(exactMoney(d.deposit))}</span>`)}
+              ${line(t('plan_deposit_remaining', { percent: pctText(100 - d.pct) }), SC.esc(exactMoney(d.remaining)))}
+              ${line(t('plan_deposit_due'), `${SC.fmtDate(d.due)}<span class="block text-xs font-semibold text-muted">${t('plan_deposit_due_note', { days: d.balanceDays })}</span>`)}
+            </dl>
+            <span class="mt-3 flex gap-2 items-start text-xs font-semibold text-lagoon-600">${SC.icon('check', 'w-4 h-4 shrink-0')}<span>${t('plan_deposit_locked')}</span></span>
+          </span>`)}
+          ${card('full', `<span class="min-w-0 flex-1">
+            <span class="block font-bold">${t('plan_full_title')}</span>
+            <span class="block text-sm text-muted mt-1">${t('plan_full_text')}</span>
+            <dl class="mt-3 grid gap-1.5 text-sm">${line(t('plan_due_now'), `<span class="text-ocean-800 text-base">${SC.moneyHtml(d.total)}</span>`)}</dl>
+          </span>`)}
+        </div>
+        ${plan === 'deposit' ? `
+        <p class="mt-4 flex gap-2 items-start rounded-xl bg-sun-50 text-sun-600 px-4 py-3 text-sm font-semibold" role="note" data-deposit-warning>${SC.icon('alert', 'w-4 h-4 mt-0.5 shrink-0')}<span>${t('plan_deposit_warning', { days: d.balanceDays })}</span></p>
+        ${policy.length ? `<div class="mt-4" data-deposit-policy>
+          <h3 class="font-bold text-sm mb-2">${t('plan_policy_title')}</h3>
+          <div class="overflow-x-auto rounded-xl border border-line">
+            <table class="w-full text-sm">
+              <thead class="bg-page text-xs text-muted"><tr><th class="text-start font-semibold px-3 py-2">${t('plan_policy_when')}</th><th class="text-start font-semibold px-3 py-2">${t('plan_policy_penalty')}</th></tr></thead>
+              <tbody>${policy.map(([when, fee]) => `<tr class="border-t border-line"><td class="px-3 py-2 text-muted">${SC.esc(when)}</td><td class="px-3 py-2 font-bold">${SC.esc(fee)}</td></tr>`).join('')}</tbody>
+            </table>
+          </div>
+        </div>` : ''}` : ''}
+        ${D.onlinePayment ? `<p class="mt-4 flex gap-2 items-center text-xs text-muted">${SC.icon('check', 'w-4 h-4 shrink-0')}<span>${t('pay_secure')}</span></p>` : ''}
+      </section>`;
+  };
+  const paintConfirm = () => { const btn = $('#confirm-btn'); if (btn && !btn.disabled) $('span', btn).textContent = confirmLabel(); };
+
   const CAT_CODE = { interior: 'IN', balcony: 'BC', suite: 'SK' };
   const renderReview = () => {
     const q = quote();
@@ -498,7 +577,14 @@ document.addEventListener('sc:ready', () => {
           <div><p class="font-bold">${t('net_total')} <span class="tag tag-lagoon ms-1 align-middle">${t('tax_included')}</span></p><p class="text-xs text-muted mt-1">${t(D.displayCurrency === 'EGP' ? 'total_note_egp' : 'total_note', { guests: several ? `${SC.tc('ui.details.cabins_count', rooms.length)}${comma}${SC.guestText(guestsTotal)}` : SC.guestText(guestsTotal) })}</p></div>
           <p class="font-display font-bold text-3xl sm:text-4xl text-ocean-800 tabular">${SC.moneyHtml(q.total)}</p>
         </div>
-      </section>`;
+      </section>
+      ${planHtml()}`;
+
+    // Step 63: the plan cards (kept in the booking session, so going back to edit keeps the choice)
+    $$('input[name="payment-plan"]', $('#review')).forEach((radio) => radio.addEventListener('change', () => {
+      b.paymentPlan = radio.value; save(); renderReview();
+    }));
+    paintConfirm();
 
     $('#promo-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -527,7 +613,7 @@ document.addEventListener('sc:ready', () => {
 
   $('#confirm-btn').addEventListener('click', async (e) => {
     if (!$('#agree').checked) { $('#agree-err').classList.add('show'); $('#agree').focus(); return; }
-    const btn = e.currentTarget; btn.disabled = true; $('span', btn).textContent = t('confirming');
+    const btn = e.currentTarget; const plan = chosenPlan(); btn.disabled = true; $('span', btn).textContent = t('confirming');
     // Laravel: the server re-checks prices, ages and availability, creates the booking and returns its page
     // Step 15: one entry per cabin, each with its guests and its travellers keyed "adult-1", "child-1", …
     const cabins = rooms.map((r) => ({
@@ -535,10 +621,13 @@ document.addEventListener('sc:ready', () => {
       travellers: Object.fromEntries(slots.filter((s) => s.room === r.i).map((s) => [`${s.band}-${s.n}`, b.travellers[s.key] || {}]))
     }));
     const r = await SC.api('POST', SC.route('bookingConfirm'), {
-      sailing: b.sailingId, cabins, contact: b.contact, promoCode: b.promoCode || null, agreed: true
+      sailing: b.sailingId, cabins, contact: b.contact, promoCode: b.promoCode || null, agreed: true, paymentPlan: plan
     });
     if (!r.ok) {
-      btn.disabled = false; $('span', btn).textContent = t('confirm');
+      btn.disabled = false; $('span', btn).textContent = confirmLabel();
+      // Step 63: the sailing is no longer more than 90 days away (midnight passed in Cairo): the full amount instead
+      const planError = r.status === 422 && r.data && r.data.errors && r.data.errors.paymentPlan;
+      if (planError) { b.paymentPlan = 'full'; save(); renderReview(); SC.toast(planError[0], 'error'); return; }
       // Step 48: the code was refused at the last moment (a flash offer ended, its last use was taken, …): it is
       // dropped and the price shown again without it, for the guest to confirm the new total
       const promoError = r.status === 422 && r.data && r.data.errors && r.data.errors.promoCode;

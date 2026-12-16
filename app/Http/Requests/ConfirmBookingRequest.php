@@ -82,6 +82,8 @@ class ConfirmBookingRequest extends FormRequest
             'contact.dial' => ['required', Rule::in(array_column(config('cruise.dial_codes'), 0))],
             'contact.phone' => ['required', 'string', 'max:20'],
             'promoCode' => ['nullable', 'string', 'max:40'],
+            // Step 63: "deposit" (15% now) or "full"; the deposit only on sailings more than 90 days away (after())
+            'paymentPlan' => ['nullable', Rule::in(['full', 'deposit'])],
             'agreed' => ['accepted'],
         ];
     }
@@ -106,6 +108,12 @@ class ConfirmBookingRequest extends FormRequest
         ];
     }
 
+    /** The guest chose to pay the deposit now (step 63). */
+    public function wantsDeposit(): bool
+    {
+        return $this->input('paymentPlan') === 'deposit';
+    }
+
     public function after(): array
     {
         return [fn (Validator $validator) => $this->checkBooking($validator)];
@@ -124,6 +132,14 @@ class ConfirmBookingRequest extends FormRequest
         if ($refusal = Sailing::bookingRefusal($this->sailing)) {
             $this->sailing = null;
             $validator->errors()->add('sailing', __('site.booking.errors.'.$refusal));
+
+            return;
+        }
+
+        // Step 63: the deposit plan is offered on sailings departing more than 90 days from today (Cairo) only
+        $plans = app(\App\Services\DepositPlan::class);
+        if ($this->wantsDeposit() && ! $plans->isEligible($this->sailing->departure_date)) {
+            $validator->errors()->add('paymentPlan', __('site.booking.errors.deposit_not_available', ['days' => $plans->minDays()]));
 
             return;
         }

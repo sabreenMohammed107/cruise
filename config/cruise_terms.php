@@ -13,6 +13,8 @@
 |   sections / sections_ar               [title, items]; an item is a string, or [text, items] for a nested list
 |   cancellation / cancellation_ar       [period before departure, penalty] (Admin booking page: rows 0–3 by days)
 |   cancellation_notes / _ar             lines under the cancellation table
+|   deposit_cancellation / _ar           step 63: the same periods for a booking paid by deposit (checkout, voucher,
+|                                        booking email), [period, penalty]; deposit_note / _ar the line under it
 |   email                                what the booking email's short policy takes from the above (Terms::emailPolicy):
 |                                        notes = which cancellation_notes (by index), changes_section = the section
 |                                        (by index) whose nested list gives the change rules
@@ -240,6 +242,21 @@ return [
         ['من 15 إلى 60 يومًا قبل المغادرة', '50% من السعر الإجمالي'],
         ['14 يومًا أو أقل قبل المغادرة', '100% من السعر الإجمالي'],
     ],
+    // Step 63: bookings paid by a :deposit_percent% deposit (App\Support\Terms::depositCancellation())
+    'deposit_cancellation' => [
+        ['121 days or more before departure', 'No cancellation fee: the deposit is refunded in full'],
+        ['61–120 days before departure', 'The full deposit (:deposit_percent%) is kept'],
+        ['15–60 days before departure', '50% of the total trip price'],
+        ['14 days or fewer before departure', '100% of the total trip price'],
+    ],
+    'deposit_cancellation_ar' => [
+        ['121 يومًا أو أكثر قبل المغادرة', 'بدون غرامة إلغاء: يُسترد العربون بالكامل'],
+        ['من 61 إلى 120 يومًا قبل المغادرة', 'يُخصم كامل مبلغ العربون (:deposit_percent%)'],
+        ['من 15 إلى 60 يومًا قبل المغادرة', 'يُخصم 50% من السعر الإجمالي للرحلة'],
+        ['14 يومًا أو أقل قبل المغادرة', 'يُخصم 100% من السعر الإجمالي للرحلة'],
+    ],
+    'deposit_note' => 'If the balance is not paid :balance_days days before departure, the booking is cancelled and the deposit is kept.',
+    'deposit_note_ar' => 'في حال عدم سداد باقي المبلغ قبل موعد الرحلة بـ :balance_days يومًا، يُلغى الحجز ويُخصم مبلغ العربون.',
     'cancellation_notes' => [
         'Penalties are charged per guest, from the total fare.',
         'To cancel, please write to us by email.',

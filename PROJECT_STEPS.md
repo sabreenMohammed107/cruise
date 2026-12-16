@@ -28,7 +28,7 @@ Safer Cruise template (`legacy-html/`) into a Laravel 12 app.
 ```powershell
 C:\xampp\php\php.exe artisan migrate:fresh --seed     # demo data
 C:\xampp\php\php.exe artisan serve                    # http://127.0.0.1:8000
-C:\xampp\php\php.exe artisan test                     # 315 tests
+C:\xampp\php\php.exe artisan test                     # 556 tests
 ```
 
 Demo logins (local only): **admin** `admin@safercruise.test` / `password` at **`/admin/login`**;
@@ -327,7 +327,7 @@ booking with `PricingService` inside a transaction that locks the sailing Ã— 
 confirms. Nothing is trusted from it: the server rebuilds everything at confirm time, so moving it to the Laravel
 session (the original plan) is no longer needed. The session entry is cleared once the booking is saved.
 
-**D5. No online payment (v2).** Staff record each bank transfer, cash, card or payment-link payment and every refund
+**D5. No online payment (v2).** *(Step 63: the 15% deposit plan, paid offline like everything else and recorded here, with a receipt email to the guest. EasyKash online payment is built but switched off until `EASYKASH_API_KEY` / `EASYKASH_HMAC_SECRET` are set.)* Staff record each bank transfer, cash, card or payment-link payment and every refund
 on the booking in the admin panel; `Booking::syncPaymentTotals()` updates `amount_paid`, `payment_status` and
 `paid_at`. On confirm the guest gets a `BookingConfirmed` email (with a 60-day signed link to the voucher) and the team
 a `NewBookingForTeam` email (`CRUISE_TEAM_EMAIL`, default `Info@Safer.Travel`). Mail failures are logged, never shown
@@ -3473,3 +3473,136 @@ page shows the new staff wording; the team email has the guest's EGP amount and 
 **Deploy:** `app/Mail/BookingEmailData.php`, `lang/en/emails.php`, `lang/ar/emails.php`,
 `resources/views/admin/bookings/show.blade.php`, `app/Services/Assistant/SystemPrompt.php`, `config/cruise_terms.php`;
 then `view:clear`, and `config:cache` again if the server caches config (the terms are in `config/`). No migration.
+
+## Step 63: Deposit booking (15%) and online payment through EasyKash (2026-12-16)
+
+**Why:** guests booking far ahead want to secure a cruise without paying it all at once. On sailings more than 90 days
+away they can now pay a **15% deposit**, which fixes their price, and the balance by **60 days before departure**.
+If the balance isn't paid in full by then, **the booking is cancelled and the deposit is kept**.
+
+**How payment works today (manual):** the guest chooses the plan at checkout; the team collects the deposit and
+later the balance offline (bank transfer, cash …) and records each payment in Admin → Bookings, which emails the guest
+a receipt (deposit received, remaining balance, due date, the cancellation warning). **EasyKash is built but switched
+off** (see "EasyKash" below): nothing of it shows until `EASYKASH_API_KEY` / `EASYKASH_HMAC_SECRET` are
+set, and the team decided to keep payment manual for now.
+
+**Rules** (`App\Services\DepositPlan`, config `cruise.deposit`):
+
+| | |
+| --- | --- |
+| Deposit offered | departure date − today's date **in Cairo** (`cruise.hold_timezone`) **> 90** days (`min_days`). 90 or fewer: full amount only, no deposit card |
+| Deposit | `percentage` (15, env `CRUISE_DEPOSIT_PERCENTAGE`; 0 turns it off) % of the net total (after offers, promo code, port taxes), to the cent, USD |
+| Remaining | net total − amount received (`bookings.remaining_amount`, kept by `Booking::syncPaymentTotals()`) |
+| Balance due | departure date − `balance_days` (60) days (`bookings.balance_due_date`) |
+| Reminders | `reminder_days` (7, 3) days before the balance due date |
+
+The price is fixed at booking already (`grand_total`, the price snapshot); the deposit card and voucher say so.
+The 24-hour hold is unchanged: a deposit booking with nothing paid is cancelled like any other, and paying the deposit
+ends the hold (only bookings with nothing paid are cancelled).
+
+**Database** (migrations `2026_12_16_000001`, `2026_12_16_000002`):
+- `bookings`: `payment_plan` (`full` | `deposit`, default `full`), `deposit_percentage`, `deposit_amount`,
+  `remaining_amount` (back-filled = `grand_total − amount_paid`), `balance_due_date`, `balance_reminders` (json:
+  which reminders went out), index `(payment_plan, balance_due_date)`. What was paid stays in the existing
+  `amount_paid` (no second "paid_amount" column, so the two can never disagree).
+- `payment_status` gains `deposit_paid` and `overdue` (`App\Enums\PaymentStatus`; string column, no change).
+  `Booking::syncPaymentTotals()`: refunded → paid → **overdue** (deposit plan, balance date before today in Cairo,
+  confirmed) → **deposit_paid** (received ≥ deposit) → partial → unpaid. `PaymentStatus::awaiting()` replaces the
+  unpaid/partial lists (admin follow-up, chat reports).
+- New table `online_payments` (`App\Models\OnlinePayment`): one row per trip to EasyKash: purpose (deposit / balance /
+  full), USD amount, `charge_amount` + `charge_currency` (what EasyKash was asked for), `customer_reference` (unique),
+  status pending / paid / failed, EasyKash ref and method, `payment_id` once recorded.
+- `PaymentMethod::Online` ("Online (EasyKash)"), with `PaymentMethod::label()` for the panel and reports.
+
+**Checkout** (`booking.js` review step, `SC_DATA.deposit`): when eligible, a "How would you like to pay?" card with
+two choices: **Pay a 15% deposit now and lock in your price** (due now 15%, remaining 85%, balance due by
+DD MMM YYYY · 60 days before departure) or **Pay the full amount (100%)**. Choosing the deposit shows the warning
+("If the remaining balance is not paid 60 days before departure, the booking is cancelled and the deposit is kept")
+and the deposit cancellation policy table. The choice is kept in the booking session; `paymentPlan` is sent with
+the booking. The server checks it again (`ConfirmBookingRequest`, and `BookingService::confirm()` inside the
+transaction): a deposit on a sailing 90 days away or less gets a 422 on `paymentPlan` (the page switches to the full
+amount and says why). Bookings made by the chat assistant stay on the full plan.
+
+**Deposit cancellation policy** (`config/cruise_terms.php` `deposit_cancellation` / `_ar`, `deposit_note`; read by
+`App\Support\Terms::depositCancellation()`): 121+ days no fee (deposit refunded); 61–120 days the full deposit (15%);
+15–60 days 50% of the total; 14 days or fewer 100%. Shown on the checkout, the voucher and the booking email; the
+admin's "Cancellation policy today" uses its wording for deposit bookings.
+
+**Recording payments (manual, the way it works now):** Admin → Bookings → one booking → "Record a payment". New box
+**"Email the guest a receipt"**, ticked by default on deposit bookings (payments only, not refunds): sends
+`App\Mail\PaymentReceived` in the booking's language and currency: "We received your deposit of … Your booking is
+confirmed and your price is locked in" when this payment completes the deposit, otherwise "We received your payment
+of …"; then the remaining balance and its due date, the warning, and the booking details. The team notes get a line;
+the status message says "Receipt emailed to …". The payment status follows as for any payment: received ≥ deposit →
+`deposit_paid` (and the 24-hour hold is over), everything → `paid`.
+
+**EasyKash: built, switched off for now** (`App\Services\EasyKash`, `App\Services\OnlinePayments`, config `services.easykash`, env
+`EASYKASH_API_KEY`, `EASYKASH_HMAC_SECRET`, `EASYKASH_PAYMENT_OPTIONS` (default cards, wallets, Meeza, Apple Pay),
+`EASYKASH_REFERENCE_PREFIX`). From the Direct Payment (Hosted) docs:
+- **Pay:** `POST https://back.easykash.net/api/directpayv1/pay`, header `authorization: <API key>`. The amount is sent
+  **in the currency the guest booked in** (EGP rounded to the pound as shown, USD to the cent: `Booking::chargeFor()`),
+  so EasyKash never converts it again and the guest sees no rate. `customerReference` = prefix + (100000 + row id).
+- **Confirm booking** → when online payment is on, the JSON `redirect` is the EasyKash page for what is due now
+  (deposit or full). EasyKash down → the booking stands, the voucher says so and offers "Pay now".
+- **Callback:** `POST /payments/easykash/callback` (no CSRF; set this URL in EasyKash → Integration Settings).
+  `signatureHash` = HMAC-SHA512 (hex, HMAC secret) of ProductCode + Amount + ProductType + PaymentMethod + status +
+  easykashRef + customerReference, checked with `hash_equals`. Bad signature 403, unknown reference 404.
+- **Return:** `GET /booking/{ref}/payment/return` asks the **inquiry API** (`POST /api/cash-api/inquire`): PAID is
+  recorded at once, FAILED/EXPIRED/CANCELED marks the attempt failed, NEW stays pending (a Fawry/Aman voucher) for the
+  callback. Then the voucher shows paid / pending / not completed.
+- **Recording** (`OnlinePayments::complete()`, under a lock on the attempt, so callback and return can't double it):
+  a `payments` row (method online, USD amount, EasyKash ref), `syncPaymentTotals()`, a line in the team notes (plus a
+  warning when EasyKash reports another amount, the booking is cancelled, or it is overpaid), and
+  `App\Mail\PaymentReceived` to the guest and the team. Money EasyKash took is always recorded.
+- **Pay now:** `POST /booking/{ref}/pay` (voucher page): the rest of the deposit, otherwise the balance / full total.
+  Same access as the voucher; opening the email's signed link now also lets that browser pay.
+
+**Voucher / booking details** (`booking/confirmation.blade.php`): a **Payment summary** box (total, deposit, paid so
+far, remaining, balance due by … (60 days before departure)), the warning or "balance overdue" message, and the
+button **Pay the deposit now / Pay the remaining balance now / Pay now · amount** (no-print; without EasyKash, "Our team
+will contact you …"). Badge "Confirmed · Deposit paid" / "Balance overdue". Deposit policy table (prints too).
+**My bookings** (`dashboard.js`): "Deposit paid" / "Balance overdue" tags, "Remaining balance: … · Balance due by …"
+and a "Pay balance" button to the voucher.
+
+**Emails:** booking email: a "Your deposit plan" block (deposit, paid, remaining, due by) and the deposit
+cancellation policy; with EasyKash on, "What happens next" offers "Pay … now" instead of "nothing to pay online".
+New `PaymentReceived` (guest + team) and `BalanceReminder` (guest, team copy; team-only "overdue"). Booked currency
+only for the guest, no rate.
+
+**Reminders and automatic cancellation:** `php artisan bookings:balance-reminders`, scheduled daily 09:00 Cairo
+(`routes/console.php`, `App\Services\BalanceReminders`):
+- 7 and 3 days before the due date the guest is reminded (team copied); a missed run sends only the nearest reminder.
+- The guest has the whole due date. At the first run after it (09:00 Cairo the next morning), a deposit booking with
+  anything left to pay is **cancelled**: status cancelled, cabins back on sale, the money received **kept** (no
+  refund recorded; payment status stays "deposit paid"), a line in the team notes, `App\Mail\BookingCancelled` to
+  the guest with reason `balance` ("… was not received, so the booking was cancelled … the … already paid is not
+  refunded"), and a "[Cancelled · balance not paid]" notice to the team. Checked again under a lock, so a balance
+  recorded just before the run keeps the booking.
+- A booking staff **restore** after its due date is never cancelled again by this command (their decision).
+- `payment_status` `overdue` only shows between the end of the due date and that run.
+
+**Admin:** badges "Deposit paid (15%)" and "Balance overdue"; Payment filter has both; new **Payment plan** filter
+(Deposit · balance due (soonest due date first) / Deposit bookings / Full payment); the list's Due column shows
+"by 14 Oct 2026" (red once passed); the booking page shows a deposit box (deposit, missing part, balance due by, days
+left / overdue) and the EasyKash attempts. Staff still record offline payments as before (the deposit or balance by
+bank transfer, cash …), which update the status the same way.
+
+**Translations:** `lang/{en,ar}/site.php` (`booking.plan_*`, `booking.confirm_pay`, `booking.errors.deposit_not_available`,
+new `payment.*`, `confirmation.deposit_paid` / `balance_overdue`, `account.payment_deposit_paid` …),
+`lang/{en,ar}/emails.php` (deposit, paid, reminder keys). RTL checked in a browser.
+
+**Tests:** new `DepositBookingTest` (22): the 90-day rule in Cairo time, saved amounts and due date, full plan by
+default, 422 at 90 days, partial → deposit_paid → paid and the hold ending, voucher + email wording (en, ar), reminders
+7/3 once each, catch-up, cancellation after the due date with the deposit kept, balance recorded just in time, no
+re-cancel after a restore, the staff receipt email (en, ar, ticked / unticked), admin badge/filter; and, for the
+switched-off EasyKash: link in EGP, EasyKash down, signed callback once, forged/unknown callbacks, inquiry on return,
+failed payment, access to "Pay now". `BilingualContentTest` lists `online_payments` as not content.
+
+**Deploy:** `php artisan migrate`; `npm run build:css` was run (new classes in `public/assets/css/site.css`); set
+`EASYKASH_API_KEY` and `EASYKASH_HMAC_SECRET` in `.env` and the callback URL in EasyKash; make sure the server cron
+runs `schedule:run` (it already does for the hold; the new daily command cancels unpaid balances, so it must run);
+`config:cache` again if the server caches config. EasyKash: leave the two keys empty while payment stays manual.
+
+**Still to decide:** the terms (`config/cruise_terms.php`, "Booking & payment") don't mention the deposit plan yet
+(its policy table is shown at checkout, on the voucher and in the emails); they still say "There is no online
+payment on this website", which stays true while EasyKash is off.

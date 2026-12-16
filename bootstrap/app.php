@@ -33,6 +33,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Website language: the sc_lang cookie is written by core.js, so it is not encrypted
         $middleware->encryptCookies(except: [SetLocale::COOKIE]);
+        // EasyKash's server-to-server callback (step 63) carries a signature instead of a CSRF token
+        $middleware->validateCsrfTokens(except: ['payments/easykash/callback']);
         $middleware->web(append: [SetLocale::class]);
         // An old host-only session cookie next to the domain one breaks every form post (419): cleared here
         $middleware->web(prepend: [ForgetStaleSessionCookie::class]);

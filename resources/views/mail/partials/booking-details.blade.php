@@ -81,3 +81,28 @@
   @endif
 </table>
 <p style="margin:8px 0 0;font-size:12px;color:#8494A5;">{{ $d['prices_note'] }}</p>
+
+{{-- Step 63: the deposit plan (deposit, remaining balance, its due date and what happens if it is not paid) --}}
+@if (! empty($d['deposit']))
+  <h2 style="{{ $h2 }}">{{ __('emails.deposit_title') }}</h2>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" data-deposit-plan>
+    @foreach ([
+        __('emails.deposit_line', ['percent' => $d['deposit']['percent']]) => $d['deposit']['deposit'],
+        __('emails.paid') => $d['paid'],
+        __('emails.remaining_line') => $d['deposit']['remaining'],
+    ] as $name => $amount)
+      <tr>
+        <td style="padding:6px 0;color:#5B6B7C;font-size:14px;text-align:{{ $start }};">{{ $name }}</td>
+        <td style="padding:6px 0;font-size:14px;font-weight:700;text-align:{{ $end }};white-space:nowrap;" dir="ltr">{{ $amount }}</td>
+      </tr>
+    @endforeach
+    @if ($d['deposit']['due'])
+      <tr>
+        <td style="padding:6px 0;color:#5B6B7C;font-size:14px;text-align:{{ $start }};">{{ __('emails.due_line') }}</td>
+        <td style="padding:6px 0;font-size:14px;font-weight:700;color:#B4570A;text-align:{{ $end }};">{{ $d['deposit']['due'] }}</td>
+      </tr>
+    @endif
+  </table>
+  <p style="margin:8px 0 0;font-size:13px;font-weight:600;color:#0E6B4C;">{{ __('emails.price_locked') }}</p>
+  <p style="margin:4px 0 0;font-size:13px;font-weight:600;color:#B4570A;">{{ __('emails.deposit_warning', ['days' => $d['deposit']['days']]) }}</p>
+@endif

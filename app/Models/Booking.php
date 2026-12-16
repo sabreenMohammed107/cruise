@@ -4,9 +4,11 @@ namespace App\Models;
 
 use App\Enums\AdminDiscountType;
 use App\Enums\BookingStatus;
+use App\Enums\PaymentPlan;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
 use App\Services\CurrencyService;
+use App\Services\DepositPlan;
 use App\Support\TestAccounts;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -22,6 +24,8 @@ class Booking extends Model
         'adults', 'children', 'infants', 'contact_email', 'contact_dial', 'contact_phone',
         'fare_total', 'fees_total', 'discount_total', 'offer_discount_total', 'agent_discount_total', 'grand_total', 'amount_paid', 'currency', 'display_currency', 'exchange_rate', 'locale',
         'price_snapshot', 'confirmed_at', 'paid_at', 'cancelled_at', 'hold_until', 'restored_at', 'admin_notes', 'seller_id',
+        // Step 63: the payment plan chosen at checkout (App\Services\DepositPlan::columns())
+        'payment_plan', 'deposit_percentage', 'deposit_amount', 'remaining_amount', 'balance_due_date',
     ];
 
     protected function casts(): array
@@ -39,6 +43,15 @@ class Booking extends Model
             // The net total: after the admin discount below (step 46), like the offers and promo code
             'grand_total' => 'decimal:2',
             'amount_paid' => 'decimal:2',
+            // Step 63: full or deposit; the deposit (USD), what is left to pay (grand_total − amount_paid, kept by
+            // syncPaymentTotals()) and when the balance of a deposit booking is due (60 days before departure)
+            'payment_plan' => PaymentPlan::class,
+            'deposit_percentage' => 'decimal:2',
+            'deposit_amount' => 'decimal:2',
+            'remaining_amount' => 'decimal:2',
+            'balance_due_date' => 'date',
+            // The balance reminders already sent: "7", "3", "overdue" (bookings:balance-reminders)
+            'balance_reminders' => 'array',
             // A manual discount given in the panel after booking (App\Services\BookingPayments, step 46). Set with
             // forceFill only: never from a request's mass assignment
             'admin_discount_type' => AdminDiscountType::class,
@@ -155,6 +168,12 @@ class Booking extends Model
         return $this->hasMany(Payment::class)->orderBy('received_at');
     }
 
+    /** Each time the guest was sent to EasyKash to pay (step 63), newest first. */
+    public function onlinePayments(): HasMany
+    {
+        return $this->hasMany(OnlinePayment::class)->latest('id');
+    }
+
     /** Dashboard "Upcoming" tab: confirmed, departing today or later. */
     public function scopeUpcoming(Builder $query): void
     {
@@ -207,7 +226,7 @@ class Booking extends Model
     public function scopeAwaitingPayment(Builder $query): void
     {
         $query->where('status', BookingStatus::Confirmed)
-            ->whereIn('payment_status', [PaymentStatus::Unpaid, PaymentStatus::Partial]);
+            ->whereIn('payment_status', PaymentStatus::awaiting());
     }
 
     /**
@@ -359,6 +378,110 @@ class Booking extends Model
         return $this->amountDue() <= 0 && (float) $this->grand_total > 0;
     }
 
+    /* ---------- Payment plan (step 63) ---------- */
+
+    public function isDepositPlan(): bool
+    {
+        return $this->payment_plan === PaymentPlan::Deposit;
+    }
+
+    /** Deposit plan: what is still missing of the deposit (0 once it is in, and on the full plan). */
+    public function depositOutstanding(): float
+    {
+        return $this->isDepositPlan() ? max(0, round((float) $this->deposit_amount - (float) $this->amount_paid, 2)) : 0.0;
+    }
+
+    /** The deposit (or more) was received, the balance not yet. */
+    public function depositIsPaid(): bool
+    {
+        return $this->isDepositPlan() && (float) $this->amount_paid > 0 && $this->depositOutstanding() <= 0;
+    }
+
+    /**
+     * What the guest is asked to pay next, in USD: the rest of the deposit while it is not in, otherwise everything
+     * still due. 0 on a cancelled or fully paid booking.
+     */
+    public function amountPayableNow(): float
+    {
+        if ($this->status === BookingStatus::Cancelled) {
+            return 0.0;
+        }
+        $outstanding = $this->depositOutstanding();
+
+        return $outstanding > 0 ? min($outstanding, $this->amountDue()) : $this->amountDue();
+    }
+
+    /** What amountPayableNow() is for: "deposit", "balance" (after the deposit) or "full". */
+    public function paymentPurposeNow(): string
+    {
+        return match (true) {
+            $this->depositOutstanding() > 0 => 'deposit',
+            $this->isDepositPlan() || (float) $this->amount_paid > 0 => 'balance',
+            default => 'full',
+        };
+    }
+
+    /** Deposit plan: the balance due date is before today in Cairo (the guest had until the end of that day). */
+    public function balanceDatePassed(): bool
+    {
+        return $this->isDepositPlan() && $this->balance_due_date !== null
+            && $this->balance_due_date->toDateString() < DepositPlan::today()->toDateString();
+    }
+
+    /** Whole days from today (Cairo) to the balance due date; null without one. Negative once it has passed. */
+    public function daysUntilBalanceDue(): ?int
+    {
+        return $this->balance_due_date ? app(DepositPlan::class)->daysUntil($this->balance_due_date) : null;
+    }
+
+    /**
+     * A deposit booking with something left to pay, not cancelled: Admin → Bookings "Balance due" filter and the
+     * balance reminders.
+     */
+    public function scopeBalanceDue(Builder $query): void
+    {
+        $query->where('payment_plan', PaymentPlan::Deposit)
+            ->where('status', BookingStatus::Confirmed)
+            ->where('remaining_amount', '>', 0);
+    }
+
+    /**
+     * Deposit plan with nothing received yet: the deposit follows the net total (an admin discount given before the
+     * guest paid lowers it too). Once something is paid the deposit stays what it was.
+     */
+    public function refreshDeposit(): void
+    {
+        if ($this->isDepositPlan() && (float) $this->amount_paid <= 0) {
+            $this->deposit_amount = app(DepositPlan::class)->depositFor($this->grand_total);
+        }
+    }
+
+    /**
+     * A USD amount the guest is charged, in the currency they booked in, as EasyKash is asked for it and as the
+     * page shows it next to the Pay button: EGP rounded to the pound (as money() shows it), USD to the cent.
+     *
+     * @return array{amount: float, currency: string}
+     */
+    public function chargeFor(float $usd): array
+    {
+        $currency = $this->display_currency ?: CurrencyService::BASE;
+
+        return $currency === CurrencyService::BASE
+            ? ['amount' => round($usd, 2), 'currency' => CurrencyService::BASE]
+            : ['amount' => round($usd * ((float) $this->exchange_rate ?: 1.0)), 'currency' => $currency];
+    }
+
+    /** chargeFor() written out: "$346.50", "EGP 17,325", "17,325 جنيه مصري". */
+    public function chargeLabel(float $usd): string
+    {
+        $charge = $this->chargeFor($usd);
+        if ($charge['currency'] !== CurrencyService::BASE || floor($charge['amount']) == $charge['amount']) {
+            return $this->money($usd);
+        }
+
+        return app(CurrencyService::class)->symbol(CurrencyService::BASE).number_format($charge['amount'], 2);
+    }
+
     /**
      * Recompute amount_paid, payment_status and paid_at from the recorded payments and refunds.
      * Call after adding or removing a payment.
@@ -371,16 +494,24 @@ class Booking extends Model
         // To the cent, so 1970 received + a 30 discount on 2000 is "paid" (no float leftovers)
         $net = round($paid - $refunded, 2);
 
+        $total = round((float) $this->grand_total, 2);
+        $deposit = $this->isDepositPlan() ? round((float) $this->deposit_amount, 2) : null;
+
         $status = match (true) {
             // Fully refunded, or a cancelled booking refunded minus the cancellation penalty.
             $refunded > 0 && ($net <= 0 || $this->status === BookingStatus::Cancelled) => PaymentStatus::Refunded,
-            $net >= round((float) $this->grand_total, 2) => PaymentStatus::Paid,
+            $net >= $total => PaymentStatus::Paid,
+            // Step 63, deposit plan: the balance was due before today (Cairo) and is still not paid
+            $deposit !== null && $this->balanceDatePassed() && $this->status === BookingStatus::Confirmed => PaymentStatus::Overdue,
+            // ... the deposit (or more) is in: the price is fixed, the balance is due by balance_due_date
+            $deposit !== null && $net > 0 && $net >= $deposit => PaymentStatus::DepositPaid,
             $net > 0 => PaymentStatus::Partial,
             default => PaymentStatus::Unpaid,
         };
 
         $this->forceFill([
             'amount_paid' => $net,
+            'remaining_amount' => max(0, round($total - $net, 2)),
             'payment_status' => $status,
             'paid_at' => $status === PaymentStatus::Paid
                 ? $payments->where('type', PaymentType::Payment)->max('received_at')
