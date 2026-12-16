@@ -1176,7 +1176,10 @@
   SC.detailsUrl = (v) => SC.route('details', { cruise: v.cruiseId }) + (v.sailingId ? `?sailing=${encodeURIComponent(v.sailingId)}` : '');
 
   /* Sailing card — one departure, shaped like a boarding pass.
-     layout: 'grid' (stacked) | 'list' (horizontal from md up). perfBg = parent background. */
+     layout: 'grid' (stacked) | 'list' (horizontal from md up). perfBg = parent background.
+     Step 65: the dates sit at the bottom of the body (mt-auto) and the title is at most 3 lines (.sail-title), so
+     dates, prices and buttons line up across a row; the price + buttons foot (.sail-foot, a CSS container) puts the
+     buttons on their own row when the card is too narrow for both (theme.css), so nothing is cut off. */
   SC.ui.sailingCard = (v, { layout = 'grid', perfBg = '#F5F8FB', alsoDates = [] } = {}) => {
     const also = alsoDates.length ? `<p class="mt-3 text-xs text-muted flex items-center gap-1.5">${SC.icon('calendar', 'w-3.5 h-3.5')} ${SC.t('ui.card.also_departs', { dates: alsoDates.slice(0, 2).map((d) => SC.fmtDate(d, { day: 'numeric', month: 'short' })).join(SC.lang() === 'ar' ? '، ' : ', ') })}${alsoDates.length > 2 ? SC.t('ui.card.and_more', { count: alsoDates.length - 2 }) : ''}</p>` : '';
     const dateCol = (label, val) => `<div><dt class="text-xs text-muted font-semibold">${label}</dt><dd class="font-bold text-[0.95rem] mt-0.5 tabular">${val}</dd></div>`;
@@ -1193,9 +1196,9 @@
     const before = !v.allSoldOut && Number.isFinite(v.fromBefore) && v.fromBefore - v.fromPrice >= 0.5
       ? `<p class="text-xs font-semibold text-muted line-through tabular whitespace-nowrap" data-price-before>${SC.moneyHtml(v.fromBefore)}</p>` : '';
     const priceBlock = Number.isFinite(v.fromPrice)
-      ? `<div><p class="text-xs text-muted font-semibold">${SC.t('ui.from_per_person')}</p>${before}<p class="font-display font-bold text-xl tabular ${v.allSoldOut ? 'text-muted line-through' : 'text-ocean-800'}">${SC.moneyHtml(v.fromPrice)}</p>${soldOutTag}</div>`
+      ? `<div><p class="text-xs text-muted font-semibold">${SC.t('ui.from_per_person')}</p>${before}<p class="font-display font-bold text-xl tabular whitespace-nowrap ${v.allSoldOut ? 'text-muted line-through' : 'text-ocean-800'}">${SC.moneyHtml(v.fromPrice)}</p>${soldOutTag}</div>`
       : `<div><p class="font-display font-bold text-lg text-rose-600">${SC.t('ui.details.sold_out')}</p></div>`;
-    const actions = `<div class="flex items-center gap-2">
+    const actions = `<div class="sail-actions">
         <a href="${SC.whatsapp(SC.t('ui.card.whatsapp_message', { cruise: v.name, date: SC.fmtDate(v.departure) }))}" target="_blank" rel="noopener" class="icon-btn" aria-label="${SC.t('ui.card.ask_whatsapp')}">${SC.icon('chat', 'w-5 h-5')}</a>
         <a href="${SC.detailsUrl(v)}" class="btn btn-accent btn-sm">${SC.t('ui.card.select')}</a>
       </div>`;
@@ -1207,25 +1210,26 @@
       </div>`;
     const body = `<p class="text-xs font-bold text-lagoon-600 flex items-center gap-1.5">${SC.icon('ship', 'w-4 h-4')} ${SC.t('ui.card.ship_from', { ship: v.ship, port: SC.port(v.departurePort) })}</p>
         <div class="flex items-start justify-between gap-3 mt-1.5">
-          <h3 class="font-display font-semibold text-lg leading-snug"><a href="${SC.detailsUrl(v)}" class="hover:text-ocean-600">${SC.esc(v.name)}</a></h3>
+          <h3 class="sail-title font-display font-semibold text-lg leading-snug" title="${SC.esc(v.name)}"><a href="${SC.detailsUrl(v)}" class="hover:text-ocean-600">${SC.esc(v.name)}</a></h3>
           ${SC.ui.stars(v.rating)}
         </div>
         ${SC.ui.route(v.route, 'mt-2')}
-        ${dates}${also}`;
+        ${also}
+        <div class="mt-auto">${dates}</div>`;
 
     if (layout === 'list') {
       return `<article class="card card-hover overflow-hidden flex flex-col md:flex-row" style="--perf-bg:${perfBg}">
         ${media}
-        <div class="flex-1 p-5 md:p-6">${body}</div>
+        <div class="flex-1 p-5 md:p-6 flex flex-col">${body}</div>
         <div class="perf-x md:hidden"></div>
-        <div class="md:perf-y md:w-56 p-5 md:p-6 flex md:flex-col items-center md:items-start justify-between gap-4 md:border-s-2 md:border-dashed md:border-line">${priceBlock}${actions}</div>
+        <div class="sail-foot md:perf-y md:w-56 shrink-0 p-5 md:p-6 flex flex-col justify-center md:border-s-2 md:border-dashed md:border-line"><div class="sail-foot-row">${priceBlock}${actions}</div></div>
       </article>`;
     }
-    return `<article class="card card-hover overflow-hidden flex flex-col" style="--perf-bg:${perfBg}">
+    return `<article class="card card-hover overflow-hidden flex flex-col h-full" style="--perf-bg:${perfBg}">
       ${media}
-      <div class="p-5 flex-1">${body}</div>
+      <div class="p-5 flex-1 flex flex-col">${body}</div>
       <div class="perf-x"></div>
-      <div class="px-5 py-4 flex items-end justify-between gap-3">${priceBlock}${actions}</div>
+      <div class="sail-foot px-5 py-4"><div class="sail-foot-row">${priceBlock}${actions}</div></div>
     </article>`;
   };
 

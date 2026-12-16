@@ -27,6 +27,17 @@ class HomeSectionController extends Controller
     /** Site path, anchor, full URL, mailto: or tel:. Blocks javascript: and other schemes. */
     private const LINK = '/^(\/(?!\/)|#|https?:\/\/|mailto:|tel:)/i';
 
+    /**
+     * Upload fields → column and file name suffix. image / image_mobile: the photo and the portrait photo for phones
+     * (for the hero: its Arabic design); image_en / image_mobile_en: the hero's English design (step 64).
+     */
+    private const IMAGES = [
+        'image' => ['image_path', ''],
+        'image_mobile' => ['image_mobile_path', '-mobile'],
+        'image_en' => ['image_path_en', '-en'],
+        'image_mobile_en' => ['image_mobile_path_en', '-mobile-en'],
+    ];
+
     public function index(): View
     {
         return view('admin.home-sections.index', ['sections' => HomeSection::forHome()]);
@@ -69,8 +80,8 @@ class HomeSectionController extends Controller
         $section = $this->find($page, $key);
 
         $data = $request->validate($this->rules($section), [
-            'image.max' => 'Photos can be at most 5 MB. Compress it first (e.g. squoosh.app).',
-            'image_mobile.max' => 'Photos can be at most 5 MB. Compress it first (e.g. squoosh.app).',
+            ...array_fill_keys(array_map(fn ($f) => $f.'.max', array_keys(self::IMAGES)), 'Photos can be at most 5 MB. Compress it first (e.g. squoosh.app).'),
+            ...array_fill_keys(array_map(fn ($f) => $f.'.mimes', array_keys(self::IMAGES)), 'Upload a JPG, PNG or WebP photo.'),
             '*.regex' => 'Links must start with /, #, https://, mailto: or tel:.',
             '*.*.title.required_unless' => 'Every card needs a title.',
             'new_items.*.title.required_with' => 'Every new card needs a title.',
@@ -81,15 +92,14 @@ class HomeSectionController extends Controller
             // Sections the page script shows on its own (e.g. "No results") can't be hidden
             $section->is_visible = $section->config('can_hide', true) ? $request->boolean('is_visible') : true;
 
-            // Photo (image_path) and, for the hero, the portrait photo for phones (image_mobile_path)
-            foreach (['image' => 'image_path', 'image_mobile' => 'image_mobile_path'] as $field => $column) {
+            // Photo (image_path); for the hero also the portrait photo for phones and the English design (self::IMAGES)
+            foreach (self::IMAGES as $field => [$column, $suffix]) {
                 if (! $section->supports($field)) {
                     continue;
                 }
                 if ($request->hasFile($field)) {
                     $this->deleteUpload($section, $column);
                     $file = $request->file($field);
-                    $suffix = $field === 'image_mobile' ? '-mobile' : '';
                     $name = $section->page.'-'.$section->key.$suffix.'-'.Str::lower(Str::random(6)).'.'.$file->extension();
                     $file->move(public_path(config('home.upload_dir')), $name);
                     $section->{$column} = config('home.upload_dir').'/'.$name;
@@ -159,9 +169,11 @@ class HomeSectionController extends Controller
             $rules['image_alt'] = $text(255);
             $rules['remove_image'] = ['boolean'];
         }
-        if ($section->supports('image_mobile')) {
-            $rules['image_mobile'] = ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'];
-            $rules['remove_image_mobile'] = ['boolean'];
+        foreach (['image_mobile', 'image_en', 'image_mobile_en'] as $field) {
+            if ($section->supports($field)) {
+                $rules[$field] = ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'];
+                $rules['remove_'.$field] = ['boolean'];
+            }
         }
         if ($section->supports('subheading')) {
             $rules['caption_label'] = $text(80);

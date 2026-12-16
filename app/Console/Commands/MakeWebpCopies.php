@@ -22,7 +22,7 @@ class MakeWebpCopies extends Command
     {
         $made = 0;
         $values = collect(MediaLibrary::usedValues())
-            ->merge(HomeSection::all()->map->imageUrl())
+            ->merge(HomeSection::all()->flatMap(fn (HomeSection $s) => [$s->imageUrl('ar'), $s->imageUrl('en')])) // the hero has a design per language
             ->filter()->unique();
 
         foreach ($values as $value) {

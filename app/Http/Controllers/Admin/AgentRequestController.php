@@ -7,9 +7,13 @@ use App\Http\Controllers\Controller;
 use App\Models\AgentApplication;
 use App\Models\User;
 use App\Notifications\AgentApproved;
+use App\Notifications\ResetPassword;
 use App\Services\AgentAccounts;
+use App\Support\Countries;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Throwable;
@@ -20,24 +24,74 @@ use Throwable;
  * "Accepted" is reached only by approving (admins: gate manage-users), which makes the agent account and emails
  * its sign-in details (App\Services\AgentAccounts, App\Notifications\AgentApproved).
  * The page's texts are edited in Admin → Cruise pages → Become an agent.
+ *
+ * Step 66: the list has a search (company, contact, email, mobile), a country filter and a sort, kept in the address
+ * (status tabs and pages keep them); accepted agents can be sent a password reset link (sendResetLink).
+ * Words: lang/{en,ar}/admin_agent_requests.php.
  */
 class AgentRequestController extends Controller
 {
+    /** ?sort= values; newest first by default. */
+    public const SORTS = ['newest', 'oldest', 'company'];
+
     public function index(Request $request): View
     {
         $status = AgentRequestStatus::tryFrom((string) $request->query('status'));
+        $filters = [
+            'q' => trim((string) $request->query('q')),
+            'country' => strtoupper(trim((string) $request->query('country'))),
+            'sort' => in_array($request->query('sort'), self::SORTS, true) ? $request->query('sort') : 'newest',
+        ];
 
-        $applications = AgentApplication::query()
+        // Search and country, without the status: the tabs count what matches them
+        $matching = fn () => $this->search(AgentApplication::query(), $filters);
+
+        $applications = $matching()
             ->when($status, fn ($q) => $q->where('status', $status))
-            ->latest()
+            ->when($filters['sort'] === 'oldest', fn ($q) => $q->oldest()->orderBy('id'))
+            ->when($filters['sort'] === 'company', fn ($q) => $q->orderBy('company_name')->orderBy('id'))
+            ->when($filters['sort'] === 'newest', fn ($q) => $q->latest()->orderByDesc('id'))
             ->paginate(15)
             ->withQueryString();
+
+        // Countries the applications are from, named in English like the rest of the panel, A to Z
+        $countries = AgentApplication::query()->whereNotNull('country')->where('country', '!=', '')->distinct()->pluck('country')
+            ->mapWithKeys(fn ($code) => [strtoupper($code) => Countries::name($code, 'en')])->sort()->all();
 
         return view('admin.agent-requests.index', [
             'applications' => $applications,
             'status' => $status,
-            'counts' => AgentApplication::toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status'),
+            'filters' => $filters,
+            'filtered' => $filters['q'] !== '' || $filters['country'] !== '',
+            'countries' => $countries,
+            'counts' => $matching()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status'),
         ]);
+    }
+
+    /**
+     * Words of the search in company name (Arabic or English, as typed), contact name, email or mobile; a mobile is
+     * found however it is typed: "+966 50 123 4567", "0501234567", "966501234567" (numbers are stored as
+     * phone_dial "+966" + phone "501234567", so 9 digits or more are matched on their last 9).
+     */
+    private function search(Builder $query, array $filters): Builder
+    {
+        if ($filters['country'] !== '') {
+            $query->where('country', $filters['country']);
+        }
+        if ($filters['q'] === '') {
+            return $query;
+        }
+        $like = '%'.addcslashes($filters['q'], '%_\\').'%';
+        $digits = preg_replace('/\D+/', '', $filters['q']);
+
+        return $query->where(function (Builder $w) use ($like, $digits) {
+            $w->where('company_name', 'like', $like)
+                ->orWhere('contact_name', 'like', $like)
+                ->orWhere('email', 'like', $like);
+            if (strlen($digits) >= 3) {
+                $w->orWhere('phone', 'like', '%'.(strlen($digits) >= 9 ? substr($digits, -9) : $digits).'%');
+            }
+        });
     }
 
     public function show(AgentApplication $agentRequest): View
@@ -91,6 +145,32 @@ class AgentRequestController extends Controller
         }
 
         return $this->sendSignInDetails($user, $agentRequest, $accounts->resetPassword($user), 'A new temporary password was made');
+    }
+
+    /**
+     * A "Reset your password" link (the website's own, App\Notifications\ResetPassword: valid 60 minutes, at most one a
+     * minute per account), in the language the admin picks. Unlike "Send new password", the current password keeps
+     * working until the agent sets a new one.
+     */
+    public function sendResetLink(Request $request, AgentApplication $agentRequest): RedirectResponse
+    {
+        $lang = $request->validate(['lang' => ['required', Rule::in(['en', 'ar'])]])['lang'];
+        $user = $agentRequest->user;
+        if (! $user?->isAgent()) {
+            return back()->with('error', __('admin_agent_requests.reset.no_account'));
+        }
+
+        $result = Password::broker()->sendResetLink(['email' => $user->email], function (User $user, string $token) use ($lang) {
+            $user->notify((new ResetPassword($token))->locale($lang));
+        });
+
+        return match ($result) {
+            Password::RESET_LINK_SENT => back()->with('status', __('admin_agent_requests.reset.sent', [
+                'email' => $user->email, 'minutes' => (int) config('auth.passwords.'.config('auth.defaults.passwords').'.expire'),
+            ])),
+            Password::RESET_THROTTLED => back()->with('error', __('admin_agent_requests.reset.throttled')),
+            default => back()->with('error', __('admin_agent_requests.reset.failed')),
+        };
     }
 
     /**

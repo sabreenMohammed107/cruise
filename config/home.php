@@ -15,7 +15,8 @@
 |   content  default copy, from legacy-html/index.html. HomeSectionSeeder writes it to the
 |            database, and HomeSection::forHome() falls back to it if a row is missing.
 |
-| Every text field has an Arabic twin ({field}_ar). Links and photos are shared by both languages.
+| Every text field has an Arabic twin ({field}_ar). Links and photos are shared by both languages, except
+| the hero's design: fields image_en / image_mobile_en add an English version (HomeSection::imagePath()).
 */
 
 return [
@@ -49,7 +50,9 @@ return [
 
         'hero' => [
             'name' => 'Hero',
-            'fields' => ['eyebrow', 'title', 'body', 'primary', 'secondary', 'image', 'image_mobile'],
+            // image / image_mobile = the Arabic design (also shown on English pages until an English one is
+            // uploaded); image_en / image_mobile_en = the English design (step 64)
+            'fields' => ['eyebrow', 'title', 'body', 'primary', 'secondary', 'image', 'image_mobile', 'image_en', 'image_mobile_en'],
             'image' => ['asset' => 'assets/img/hero-home.jpg'],
             'content' => [
                 'eyebrow' => 'Sailing from Jeddah and Yanbu',

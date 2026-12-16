@@ -6,6 +6,9 @@
   $hero = $home['hero']; $search = $home['search']; $ship = $home['ship']; $video = $home['video']; $sailingsSec = $home['sailings'];
   $why = $home['why']; $facilitiesSec = $home['facilities']; $cabins = $home['cabins'];
   $destinationsSec = $home['destinations']; $testimonialsSec = $home['testimonials']; $newsletter = $home['newsletter'];
+  // Hero design of the page language (step 64): English pages show the English design, or the Arabic one while
+  // none is uploaded (HomeSection::imagePath() / mobileImagePath())
+  $heroPortrait = $hero->mobileImagePath() !== null;
 @endphp
 
 @section('title', __('pages.home.title'))
@@ -24,18 +27,18 @@
          ========================================================= -->
     {{-- Phones / portrait tablets show the portrait photo when one is uploaded; the box then takes its ratio
          (--hero-m-h = height ÷ width, theme.css .hero-portrait) so it scales instead of being cropped. --}}
-    <section class="relative isolate {{ $hero->hasMobileUpload() ? 'hero-portrait' : '' }}"
-      @if ($hero->hasMobileUpload()) style="--hero-m-h: {{ $hero->imageMobileHeightRatio() }}" @endif
+    <section class="relative isolate {{ $heroPortrait ? 'hero-portrait' : '' }}"
+      @if ($heroPortrait) style="--hero-m-h: {{ $hero->imageMobileHeightRatio() }}" @endif
       @unless ($hero->is_visible) hidden @endunless>
       <div class="absolute inset-0 -z-10">
         <picture class="block w-full h-full">
-          @if ($hero->hasMobileUpload())
+          @if ($heroPortrait)
             <source media="(max-width: 1023px) and (orientation: portrait)" srcset="{{ $hero->imageMobileSrcset() }}" sizes="100vw">
           @endif
           @if ($srcset = $hero->imageSrcset())
             <source srcset="{{ $srcset }}" sizes="100vw">
           @endif
-          <img id="hero-img" src="{{ $hero->imageWebUrl(1600) }}" alt="{{ $hero->tr('image_alt') }}" class="hero-img w-full h-full object-cover object-[65%_center]" fetchpriority="high">
+          <img id="hero-img" src="{{ $hero->imageWebUrl(1600) }}" alt="{{ $hero->tr('image_alt') }}" class="hero-img w-full h-full object-cover object-[65%_center]" loading="eager" fetchpriority="high">
         </picture>
         <!-- Left-to-right shade keeps the headline readable over the bright sky -->
         <div class="hero-shade-side absolute inset-0 bg-gradient-to-r from-ocean-900/75 via-ocean-900/35 to-transparent rtl:bg-gradient-to-l"></div>
@@ -66,7 +69,7 @@
     </section>
 
     <!-- Search widget overlaps the hero bottom (no overlap when the hero is hidden) -->
-    <section class="relative z-10 {{ $hero->is_visible ? '-mt-32 sm:-mt-24' : 'pt-10' }} {{ $hero->is_visible && $hero->hasMobileUpload() ? 'hero-portrait-search' : '' }}" aria-labelledby="search-title" @unless ($search->is_visible) hidden @endunless>
+    <section class="relative z-10 {{ $hero->is_visible ? '-mt-32 sm:-mt-24' : 'pt-10' }} {{ $hero->is_visible && $heroPortrait ? 'hero-portrait-search' : '' }}" aria-labelledby="search-title" @unless ($search->is_visible) hidden @endunless>
       <div class="max-w-site mx-auto px-4 sm:px-6">
         <form id="search-form" class="card pass shadow-[0_30px_60px_-30px_rgba(12,45,78,.45)] flex flex-col lg:flex-row" style="--perf-bg:transparent" novalidate>
           <div class="flex-1 p-5 sm:p-6">

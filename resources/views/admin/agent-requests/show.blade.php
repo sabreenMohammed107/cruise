@@ -59,6 +59,25 @@
             @endif
           @endcan
         </div>
+        @can('manage-users')
+          @if ($application->user->isAgent())
+            {{-- Step 66: the website's "Reset your password" email, in the language picked here --}}
+            @php($resetMinutes = (int) config('auth.passwords.'.config('auth.defaults.passwords').'.expire'))
+            <form method="POST" action="{{ route('admin.agent-requests.reset-link', $application) }}" class="mt-5 pt-5 border-t border-line flex flex-wrap items-end gap-3"
+                  onsubmit="return confirm(@js(__('admin_agent_requests.reset.confirm', ['email' => $application->user->email])))">
+              @csrf
+              <div>
+                <label for="reset-lang" class="label">{{ __('admin_agent_requests.reset.lang') }}</label>
+                <select id="reset-lang" name="lang" class="field !py-2 !w-auto">
+                  <option value="en" @selected(config('cruise.default_locale') === 'en')>English</option>
+                  <option value="ar" @selected(config('cruise.default_locale') !== 'en') lang="ar">العربية</option>
+                </select>
+              </div>
+              <button class="btn btn-primary btn-sm !py-2.5"><i data-icon="lock" class="w-4 h-4"></i> {{ __('admin_agent_requests.reset.button') }}</button>
+              <p class="w-full text-xs text-muted">{{ __('admin_agent_requests.reset.help', ['minutes' => $resetMinutes]) }}</p>
+            </form>
+          @endif
+        @endcan
         @unless ($application->user->isAgent())
           <p class="text-sm text-muted mt-3">This account is no longer an agent, so it sees the public prices.</p>
         @endunless
