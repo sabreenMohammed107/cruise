@@ -4,7 +4,7 @@
 @php
   $err = fn (string $name) => $errors->first($name);
   $invalid = fn (string $name) => $errors->has($name) ? 'is-invalid' : '';
-  $imageUrl = $section->imageUrl();
+  $imageUrl = $section->imageUrl('ar'); // the photo of sections with one for both languages (image_path)
   $isHome = $section->page === 'home';
   $pageName = $isHome ? 'Homepage' : 'Cruise pages';
   $backUrl = $isHome ? route('admin.home-sections.index') : route('admin.pages.index').'#page-'.$section->page;
@@ -65,7 +65,21 @@
       @endif
     </div>
 
-    @if ($section->supports('image'))
+    @if ($section->supports('image_en'))
+      {{-- Homepage hero: an Arabic and an English design, each wide + portrait (step 64) --}}
+      <p class="mt-8 pt-6 border-t border-line text-sm text-muted max-w-[75ch]">{{ __('admin_hero.intro') }}</p>
+      @include('admin.home-sections.hero-design', ['lang' => 'ar'])
+      @include('admin.home-sections.hero-design', ['lang' => 'en'])
+      <fieldset class="mt-8 pt-6 border-t border-line">
+        <legend class="font-display font-semibold text-lg">{{ __('admin_hero.alt_title') }}</legend>
+        <div class="mt-3 grid sm:grid-cols-2 gap-5">
+          @include('admin.home-sections.bi-field', ['name' => 'image_alt', 'label' => __('admin_hero.alt_label'), 'model' => $section])
+        </div>
+        <p class="text-xs text-muted mt-1.5">{{ __('admin_hero.alt_help') }}</p>
+      </fieldset>
+    @endif
+
+    @if ($section->supports('image') && ! $section->supports('image_en'))
       <fieldset class="mt-8 pt-6 border-t border-line">
         <legend class="font-display font-semibold text-lg">Photo</legend>
         <div class="mt-3 grid md:grid-cols-[280px_1fr] gap-5 items-start">
@@ -104,13 +118,13 @@
       </fieldset>
     @endif
 
-    @if ($section->supports('image_mobile'))
+    @if ($section->supports('image_mobile') && ! $section->supports('image_en'))
       <fieldset class="mt-8 pt-6 border-t border-line">
         <legend class="font-display font-semibold text-lg">Phone &amp; tablet photo (portrait, optional)</legend>
         <p class="text-sm text-muted mt-1">Phones and portrait tablets show this photo instead of the wide one, uncropped. Leave it empty to keep using the wide photo there.</p>
         <div class="mt-3 grid md:grid-cols-[280px_1fr] gap-5 items-start">
           <div class="w-36 aspect-[9/16] rounded-2xl overflow-hidden bg-ocean-50 relative">
-            @if ($section->hasMobileUpload())<img src="{{ $section->imageMobileUrl() }}" alt="" class="w-full h-full object-cover">@endif
+            @if ($section->hasMobileUpload())<img src="{{ $section->uploadUrl('image_mobile_path') }}" alt="" class="w-full h-full object-cover">@endif
             {{-- Where the headline and the search card sit on a phone --}}
             <span class="absolute inset-x-0 top-0 h-[58%] border-b border-dashed border-white/80 bg-ocean-900/20 text-[10px] text-white font-bold p-1">Headline &amp; buttons</span>
             <span class="absolute inset-x-0 bottom-0 h-[8%] border-t border-dashed border-white/80 bg-ocean-900/20 text-[10px] text-white font-bold p-1">Search card</span>

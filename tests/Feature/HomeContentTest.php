@@ -271,6 +271,79 @@ class HomeContentTest extends TestCase
         $this->get('/')->assertSee('assets/img/hero-home.jpg');
     }
 
+    /** Step 64: an Arabic and an English hero design (wide + portrait); English pages fall back to the Arabic one. */
+    public function test_hero_has_an_arabic_and_an_english_design(): void
+    {
+        $hero = HomeSection::where('page', 'home')->where('key', 'hero')->firstOrFail();
+        $admin = $this->asAdmin();
+        $admin->get('/admin/home-sections/hero/edit')->assertOk()
+            ->assertSee('Hero design — Arabic version')->assertSee('Hero design — English version')
+            ->assertSee('name="image_en"', false)->assertSee('name="image_mobile_en"', false)
+            ->assertSee('No English design yet: English pages show the Arabic design');
+
+        // The current (Arabic) design: shown in both languages while there is no English one
+        $admin->put('/admin/home-sections/hero', $this->formData($hero, [
+            'image' => UploadedFile::fake()->image('ar.jpg', 1600, 900),
+            'image_mobile' => UploadedFile::fake()->image('ar-mobile.jpg', 1080, 1920),
+        ]))->assertSessionHasNoErrors();
+        $hero->refresh();
+        $ar = pathinfo($hero->image_path, PATHINFO_FILENAME);
+        $arMobile = pathinfo($hero->image_mobile_path, PATHINFO_FILENAME);
+        $this->inArabic()->get('/')->assertSee($ar)->assertSee($arMobile)->assertSee('isolate hero-portrait');
+        $this->withUnencryptedCookie('sc_lang', 'en')->get('/')->assertSee($ar)->assertSee($arMobile);
+
+        // English wide design only: English pages show it, and on phones never the Arabic portrait design
+        $admin->put('/admin/home-sections/hero', $this->formData($hero, [
+            'image_en' => UploadedFile::fake()->image('en.png', 1920, 1080),
+        ]))->assertSessionHasNoErrors();
+        $hero->refresh();
+        $this->assertStringStartsWith('uploads/home/home-hero-en-', $hero->image_path_en);
+        $en = pathinfo($hero->image_path_en, PATHINFO_FILENAME);
+        $this->assertSame($ar, pathinfo($hero->image_path, PATHINFO_FILENAME)); // the Arabic design stays
+        $html = $this->withUnencryptedCookie('sc_lang', 'en')->get('/')->assertOk()->getContent();
+        $this->assertStringContainsString($en, $html);
+        $this->assertStringNotContainsString($ar, $html);
+        $this->assertStringNotContainsString($arMobile, $html);
+        $this->assertStringNotContainsString('isolate hero-portrait', $html);
+        $this->assertMatchesRegularExpression('/<img id="hero-img"[^>]*loading="eager" fetchpriority="high"/', $html);
+        $this->inArabic()->get('/')->assertSee($ar)->assertSee($arMobile)->assertDontSee($en);
+        $this->withUnencryptedCookie('sc_lang', 'en');
+
+        // English portrait design
+        $admin->put('/admin/home-sections/hero', $this->formData($hero, [
+            'image_mobile_en' => UploadedFile::fake()->image('en-mobile.webp', 1080, 1920),
+        ]))->assertSessionHasNoErrors();
+        $hero->refresh();
+        $enMobile = pathinfo($hero->image_mobile_path_en, PATHINFO_FILENAME);
+        $this->get('/')->assertSee($en)->assertSee($enMobile)->assertSee('isolate hero-portrait')->assertDontSee($arMobile);
+        $this->inArabic()->get('/')->assertSee($arMobile)->assertDontSee($enMobile);
+        $this->withUnencryptedCookie('sc_lang', 'en');
+        $admin->get('/admin/home-sections/hero/edit')->assertSee('✓ English design in use on English pages')
+            ->assertSee('✓ English portrait design in use on phones and portrait tablets');
+
+        // Not an image
+        $admin->put('/admin/home-sections/hero', $this->formData($hero, [
+            'image_en' => UploadedFile::fake()->create('offer.pdf', 10, 'application/pdf'),
+        ]))->assertSessionHasErrors('image_en');
+
+        // Deleting the English design: files gone, English pages back to the Arabic one
+        $files = [public_path($hero->image_path_en), public_path($hero->image_mobile_path_en)];
+        $admin->put('/admin/home-sections/hero', $this->formData($hero, ['remove_image_en' => 1, 'remove_image_mobile_en' => 1]))
+            ->assertSessionHasNoErrors();
+        $hero->refresh();
+        $this->assertNull($hero->image_path_en);
+        $this->assertNull($hero->image_mobile_path_en);
+        foreach ($files as $file) {
+            $this->assertFileDoesNotExist($file);
+        }
+        $this->get('/')->assertSee($ar)->assertSee($arMobile)->assertDontSee($en);
+
+        // Clean up the Arabic uploads
+        $admin->put('/admin/home-sections/hero', $this->formData($hero, ['remove_image' => 1, 'remove_image_mobile' => 1]))
+            ->assertSessionHasNoErrors();
+        $this->get('/')->assertSee('assets/img/hero-home.jpg');
+    }
+
     public function test_cards_can_be_edited_added_and_deleted(): void
     {
         $why = HomeSection::where('page', 'home')->where('key', 'why')->firstOrFail();

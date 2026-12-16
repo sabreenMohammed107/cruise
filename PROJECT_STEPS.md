@@ -3606,3 +3606,57 @@ runs `schedule:run` (it already does for the hold; the new daily command cancels
 **Still to decide:** the terms (`config/cruise_terms.php`, "Booking & payment") don't mention the deposit plan yet
 (its policy table is shown at checkout, on the voucher and in the emails); they still say "There is no online
 payment on this website", which stays true while EasyKash is off.
+
+## Step 64: A hero design for Arabic pages and one for English pages (2026-12-16)
+
+**Why:** the homepage hero had one photo for both languages. The uploaded campaign design has Arabic offer text in
+it, so English pages showed Arabic text behind the English headline. The admin can now upload a separate English
+design (wide for computers + portrait for phones), and each page shows the design of its own language.
+
+**Database:** migration `2026_12_16_000003_add_english_hero_images_to_home_sections` adds to `home_sections`
+`image_path_en` and `image_mobile_path_en` (nullable, after `image_mobile_path`). Nothing is moved: for the hero the
+existing `image_path` / `image_mobile_path` **are the Arabic design** (what the site shows today), and they stay the
+fallback, so the current photo doesn't disappear after the deploy. (Request names → columns: `hero_image_ar` =
+`image_path`, `hero_image_en` = `image_path_en`, mobile versions = `image_mobile_path` / `image_mobile_path_en`.)
+`config/home.php`: the hero has two new fields, `image_en` and `image_mobile_en`; other sections keep one photo for
+both languages.
+
+**Which design is shown** (`HomeSection::imagePath()` / `mobileImagePath()`, from `app()->getLocale()`):
+
+| Page | Computer (wide) | Phone / portrait tablet |
+|---|---|---|
+| Arabic | Arabic design → default photo (`hero-home.jpg`) | Arabic portrait → Arabic wide, cropped |
+| English | English design → Arabic design → default photo | English portrait → (English wide uploaded: English wide, cropped; otherwise Arabic portrait → Arabic wide) |
+
+Once an English wide design exists, English phones never get the Arabic portrait design (it would bring back the
+Arabic offer text). The `<img>` keeps `loading="eager" fetchpriority="high"` and the WebP `srcset`; the portrait
+`<source>` and the `hero-portrait` box (`--hero-m-h`, theme.css, iOS Safari included) now follow the chosen
+language's portrait design. The page's link-preview image (`Seo::defaultImage()`) follows the language too.
+
+**Model:** `upload($column)` / `uploadUrl($column)` read one column (admin form); `hasUpload()` /
+`hasMobileUpload()` still mean the Arabic/default columns; `imageUrl()`, `imageWebUrl()`, `imageSrcset()`,
+`imageMobileSrcset()`, `imageMobileHeightRatio()` take an optional `$lang` (default: the page's). Removed
+`imageMobileUrl()` (only the admin form used it, now `uploadUrl('image_mobile_path')`).
+
+**Admin → Homepage → Hero** (`admin/home-sections/hero-design.blade.php`, included once per language): two sections,
+**Hero design — Arabic version** and **Hero design — English version**, each with the wide design and the portrait
+design: a preview of what that language's pages show now (faded, with an "Arabic design" badge, while the English
+one falls back), a status line, upload, a "Remove / Delete" box, the size hints (headline side: right for Arabic,
+left for English) and the portrait safe-zone tips. Then **Photo description** (English + Arabic alt text). Other
+sections keep their single photo form. The homepage list's thumbnail shows the Arabic design.
+`HomeSectionController::IMAGES` maps the four upload fields to columns and file names (`home-hero-…`,
+`home-hero-mobile-…`, `home-hero-en-…`, `home-hero-mobile-en-…` in `public/uploads/home/`, plus their WebP copies).
+Validation: `image`, `mimes:jpg,jpeg,png,webp`, max 5 MB, for each; uploading or removing one deletes the old file
+and its copies. `php artisan media:webp` covers the English designs too.
+
+**Translations:** new `lang/en/admin_hero.php` and `lang/ar/admin_hero.php` (same keys; the panel shows in English
+like the other `admin_*` files).
+
+**Tests:** `HomeContentTest::test_hero_has_an_arabic_and_an_english_design` (admin form, the Arabic design in both
+languages, English wide only (no Arabic portrait on English pages), English portrait, PDF refused, delete → back to
+Arabic, files removed). Full suite: 561 passed. Checked in a browser (artisan serve on a throwaway SQLite copy):
+Arabic and English homepages at 1440 px and 390 px each show their own design, no console errors; admin form
+screenshot checked.
+
+**Deploy:** `php artisan migrate`. No CSS build needed (the homepage has no new classes; the admin panel uses the
+Tailwind CDN). Then upload the English design in Admin → Homepage → Hero; until then English pages keep showing the Arabic one.

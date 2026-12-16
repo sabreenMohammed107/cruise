@@ -16,7 +16,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Image resolution order: uploaded photo (image_path, relative to public/) → the section's
  * default from config (an asset path or a photo of the ship) → none. Sections with the 'image_mobile' field
  * (the homepage hero) can also have a portrait photo for phones/portrait tablets (image_mobile_path).
+ * Sections with 'image_en' / 'image_mobile_en' (the homepage hero, step 64) also have an English design
+ * (image_path_en / image_mobile_path_en): image_path / image_mobile_path are then the Arabic design, which English
+ * pages fall back to while no English design is uploaded.
  * Uploads get smaller WebP copies (App\Support\ResponsiveImage) for srcset.
+ *
+ * upload() / uploadUrl() / hasUpload() / hasMobileUpload() read one column (the admin form); imagePath(),
+ * mobileImagePath() and the image*() helpers pick the photo for a language (default: the page's) for the site.
  */
 class HomeSection extends Model
 {
@@ -27,7 +33,7 @@ class HomeSection extends Model
     protected $fillable = [
         'page', 'key', 'eyebrow', 'eyebrow_ar', 'title', 'title_ar', 'body', 'body_ar',
         'primary_label', 'primary_label_ar', 'primary_url', 'secondary_label', 'secondary_label_ar', 'secondary_url',
-        'image_path', 'image_mobile_path', 'image_alt', 'image_alt_ar', 'video_url', 'caption_label', 'caption_label_ar', 'caption_value', 'caption_value_ar',
+        'image_path', 'image_mobile_path', 'image_path_en', 'image_mobile_path_en', 'image_alt', 'image_alt_ar', 'video_url', 'caption_label', 'caption_label_ar', 'caption_value', 'caption_value_ar',
         'is_visible',
     ];
 
@@ -131,15 +137,73 @@ class HomeSection extends Model
         return $this->config('link', true);
     }
 
-    public function hasUpload(): bool
+    /** The uploaded file of one image column (relative to public/), or null when empty or the file is gone. */
+    public function upload(string $column): ?string
     {
-        return $this->image_path !== null && is_file(public_path($this->image_path));
+        $path = $this->getAttribute($column);
+
+        return $path !== null && $path !== '' && is_file(public_path($path)) ? $path : null;
     }
 
-    public function imageUrl(): ?string
+    public function uploadUrl(string $column): ?string
     {
-        if ($this->hasUpload()) {
-            return asset($this->image_path);
+        return ($path = $this->upload($column)) ? asset($path) : null;
+    }
+
+    /** Whether the wide photo (image_path; the Arabic design of the hero) is an upload. */
+    public function hasUpload(): bool
+    {
+        return $this->upload('image_path') !== null;
+    }
+
+    /** Whether the portrait photo (image_mobile_path; the Arabic design of the hero) is an upload. */
+    public function hasMobileUpload(): bool
+    {
+        return $this->supports('image_mobile') && $this->upload('image_mobile_path') !== null;
+    }
+
+    /** Whether the section has an English design of its own (the hero) and $lang (default: the page's) is English. */
+    private function englishDesign(?string $lang, string $field = 'image_en'): bool
+    {
+        return $this->supports($field) && ($lang ?? app()->getLocale()) === 'en';
+    }
+
+    /**
+     * The uploaded wide photo shown in $lang: on English pages the English design when there is one, otherwise
+     * image_path (the Arabic design, shared by both languages in sections without an English one).
+     */
+    public function imagePath(?string $lang = null): ?string
+    {
+        return ($this->englishDesign($lang) ? $this->upload('image_path_en') : null) ?? $this->upload('image_path');
+    }
+
+    /**
+     * The uploaded portrait photo shown in $lang, or null (phones then show the wide photo). On English pages: the
+     * English portrait design; without one, the Arabic portrait only while no English design is uploaded at all
+     * (an English wide design, cropped, is better there than Arabic offer text).
+     */
+    public function mobileImagePath(?string $lang = null): ?string
+    {
+        if (! $this->supports('image_mobile')) {
+            return null;
+        }
+        if ($this->englishDesign($lang, 'image_mobile_en')) {
+            if ($path = $this->upload('image_mobile_path_en')) {
+                return $path;
+            }
+            if ($this->englishDesign($lang) && $this->upload('image_path_en')) {
+                return null;
+            }
+        }
+
+        return $this->upload('image_mobile_path');
+    }
+
+    /** The wide photo of $lang: the upload, else the section's default from config (asset or ship photo), else null. */
+    public function imageUrl(?string $lang = null): ?string
+    {
+        if ($path = $this->imagePath($lang)) {
+            return asset($path);
         }
         $default = $this->config('image', []);
         if (isset($default['asset'])) {
@@ -152,37 +216,27 @@ class HomeSection extends Model
         return null;
     }
 
-    /** srcset of the uploaded photo (null for default photos: they have no copies). */
     /** imageUrl() as a WebP copy at most $width wide (ResponsiveImage::webUrl): what the pages show. */
-    public function imageWebUrl(int $width = 1600): ?string
+    public function imageWebUrl(int $width = 1600, ?string $lang = null): ?string
     {
-        return ResponsiveImage::webUrl($this->imageUrl(), $width);
+        return ResponsiveImage::webUrl($this->imageUrl($lang), $width);
     }
 
-    public function imageSrcset(): ?string
+    /** srcset of the uploaded photo (null for default photos: they have no copies). */
+    public function imageSrcset(?string $lang = null): ?string
     {
-        return $this->hasUpload() ? ResponsiveImage::srcset($this->image_path) : null;
+        return ($path = $this->imagePath($lang)) ? ResponsiveImage::srcset($path) : null;
     }
 
-    public function hasMobileUpload(): bool
+    public function imageMobileSrcset(?string $lang = null): ?string
     {
-        return $this->supports('image_mobile') && $this->image_mobile_path !== null && is_file(public_path($this->image_mobile_path));
-    }
-
-    public function imageMobileUrl(): ?string
-    {
-        return $this->hasMobileUpload() ? asset($this->image_mobile_path) : null;
-    }
-
-    public function imageMobileSrcset(): ?string
-    {
-        return $this->hasMobileUpload() ? ResponsiveImage::srcset($this->image_mobile_path) : null;
+        return ($path = $this->mobileImagePath($lang)) ? ResponsiveImage::srcset($path) : null;
     }
 
     /** Height ÷ width of the portrait photo; the hero box on phones takes that shape so the photo isn't cropped. */
-    public function imageMobileHeightRatio(): ?float
+    public function imageMobileHeightRatio(?string $lang = null): ?float
     {
-        return $this->hasMobileUpload() ? ResponsiveImage::heightRatio($this->image_mobile_path) : null;
+        return ($path = $this->mobileImagePath($lang)) ? ResponsiveImage::heightRatio($path) : null;
     }
 
     /**
