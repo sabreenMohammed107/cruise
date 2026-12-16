@@ -216,6 +216,22 @@ html[dir="rtl"] .flatpickr-calendar .flatpickr-months svg { transform: scaleX(-1
 .perf-y::before { top: -12px; }
 .perf-y::after { bottom: -12px; }
 
+/* ---------- Sailing card (core.js SC.ui.sailingCard; step 65) ----------
+   Title: at most 3 lines (the full name in its title attribute), room for 2 kept so the route and dates start level.
+   Foot: price + WhatsApp + "Select sailing" on one row when they fit; in a narrower foot (laptop 3-column grids,
+   the /cruises grid next to the filters, phones, the list view's side column) the price takes the first row and the
+   buttons a full-width second row, so a long price ("EGP 125,302", "جنيه مصري 125,302") never pushes the button out
+   of the card. A container query (the foot's own width), so every card of a row gets the same layout. */
+.sail-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; min-height: 2.75em; }
+.sail-foot { container-type: inline-size; }
+.sail-foot-row { display: flex; align-items: flex-end; justify-content: space-between; gap: .75rem; }
+.sail-foot-row > :first-child { min-width: 0; }
+.sail-actions { display: flex; align-items: center; gap: .5rem; flex-shrink: 0; }
+@container (max-width: 359.98px) {
+  .sail-foot-row { flex-direction: column; align-items: stretch; gap: .75rem; }
+  .sail-actions .btn { flex: 1 1 auto; min-width: 0; padding-inline: .9rem; }
+}
+
 /* ---------- Counter (- / +) ---------- */
 .counter { display: inline-flex; align-items: center; gap: .6rem; }
 .counter button {

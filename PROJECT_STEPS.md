@@ -3660,3 +3660,32 @@ screenshot checked.
 
 **Deploy:** `php artisan migrate`. No CSS build needed (the homepage has no new classes; the admin panel uses the
 Tailwind CDN). Then upload the English design in Admin → Homepage → Hero; until then English pages keep showing the Arabic one.
+
+## Step 65: Cruise cards: no cut-off price or button, dates and prices in line (2026-12-16)
+
+**Problem:** on laptops (the `/cruises` grid next to the filters at 1280–1440 px, the homepage grid at 1024 px) the
+card foot (price + WhatsApp + "Select sailing") was one row that didn't fit: with an EGP price ("EGP 125,302") the
+button was pushed past the card edge and cut by its `overflow-hidden` ("Select saili"). The dates table sat right
+under the title, so it moved with the length of the title and route.
+
+**The card** is one template for every page: `SC.ui.sailingCard` in `public/assets/js/core.js` (homepage "Upcoming
+sailings", `/cruises` grid and list views, My account → favourites). Changes:
+- **Foot:** `.sail-foot` (a CSS container) > `.sail-foot-row` (price block, then `.sail-actions`). When the foot's
+  content is narrower than 360 px, the price takes the first row and the buttons a second full-width row
+  ("Select sailing" stretches); wider, all on one row as before. A container query on the foot's own width
+  (`public/assets/css/theme.css`, "Sailing card"), so every card of a row gets the same layout whatever its price,
+  and it also covers the list view's side column and phones. The price itself never wraps (`whitespace-nowrap`).
+  The widest one-row foot measured is 319 px (English, label unwrapped), so 360 px leaves room for longer prices.
+- **Alignment:** the card is `flex flex-col h-full`, its body `flex-1 flex flex-col`, and the dates table
+  (Departs / Returns / Length) sits at the bottom of the body (`mt-auto`). "Also departs …" moved above the dates.
+  Dates, prices and buttons are now on the same line across a row.
+- **Title:** `.sail-title`: at most 3 lines (ellipsis; the full name is in its `title` attribute), with room for 2
+  kept (`min-height: 2.75em`) so routes start level.
+
+**Checked** in a browser on `artisan serve`: homepage and `/cruises` (grid) at 1024, 1280, 1366, 1440 and 390 px,
+in English and Arabic (RTL), USD and EGP (40 combinations), plus the list view at 1280/1024/768/390 and phones at
+375/430: no element of the foot outside its card, and in each row the same card height, dates top and button top.
+Full suite: 561 passed.
+
+**Deploy:** only `core.js` and `theme.css` (both served with a version stamp, no build step). No new Tailwind
+classes, so no `npm run build:css`.
