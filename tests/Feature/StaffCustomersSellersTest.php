@@ -217,7 +217,9 @@ class StaffCustomersSellersTest extends TestCase
         $this->get(route('booking.confirmation', $mine))->assertOk(); // the guest voucher
         $this->get(route('booking.confirmation', $other))->assertNotFound(); // the voucher never says whether a booking exists
 
-        // Notes and payments on their booking; nothing on others; no admin actions
+        // Notes and payments on their booking; nothing on others; no admin actions. Before its sailing departs
+        // (5 Nov 2026): nothing is recorded after that (BookingPaymentsTest)
+        $this->travelTo('2026-10-11 10:00');
         $this->patch("/admin/bookings/{$mine->reference}", ['admin_notes' => 'Called the guest.'])->assertSessionHasNoErrors();
         $this->assertSame('Called the guest.', $mine->fresh()->admin_notes);
         $this->post("/admin/bookings/{$mine->reference}/payments", ['type' => 'payment', 'method' => 'cash', 'amount' => 100, 'received_at' => today()->toDateString()])

@@ -28,21 +28,33 @@ class BookingPayments
 {
     /**
      * Record a payment or a refund. A payment is at most what is still due (refused once paid in full); a refund at
-     * most what was received.
+     * most what was received. Nothing is recorded once the sailing has departed (today or earlier, as for restoring):
+     * no payment, no refund, and what is still due stays overdue. The one exception is a late payment an admin
+     * accepted with "Accept a late payment" on the form ($latePayment, gate late-payments): marked after_departure,
+     * with a line in the team notes.
      *
      * @param  array{type: string, method: string, amount: float|string, reference?: ?string, notes?: ?string, received_at: string}  $data
      * @param  list<array{path: string, name: string}>  $receipts  files already stored (PaymentReceipt::store())
      *
-     * @throws ValidationException on "amount" when it is over the limit
+     * @throws ValidationException on "amount" when it is over the limit, or the sailing has departed
      */
-    public function record(Booking $booking, array $data, User $staff, array $receipts = []): Payment
+    public function record(Booking $booking, array $data, User $staff, array $receipts = [], bool $latePayment = false): Payment
     {
-        return DB::transaction(function () use ($booking, $data, $staff, $receipts) {
+        return DB::transaction(function () use ($booking, $data, $staff, $receipts, $latePayment) {
             $locked = $this->lock($booking);
             $amount = self::cents($data['amount']);
+            $sailing = $locked->sailing;
+            $late = false;
 
             if ($amount <= 0) {
                 $this->fail('amount', __('admin_payments.errors.amount_positive'));
+            }
+            if ($sailing && $sailing->hasDeparted()) {
+                $date = $sailing->departure_date?->format('j M Y') ?? '—';
+                if ($data['type'] === PaymentType::Refund->value || ! $latePayment || ! $staff->can('late-payments')) {
+                    $this->fail('amount', __('admin_payments.errors.departed', ['date' => $date]));
+                }
+                $late = true;
             }
             if ($data['type'] === PaymentType::Refund->value) {
                 $received = self::cents($locked->amount_paid);
@@ -64,8 +76,15 @@ class BookingPayments
             $payment = $locked->payments()->create(['amount' => $amount] + $data + [
                 'currency' => $locked->currency,
                 'recorded_by' => $staff->id,
+                'after_departure' => $late,
             ]);
             $payment->receipts()->createMany($receipts);
+            if ($late) {
+                $line = __('admin_payments.note_late', [
+                    'when' => now()->format('j M Y, H:i'), 'who' => self::who($staff), 'amount' => self::money($amount), 'date' => $date,
+                ]).(filled($data['notes'] ?? null) ? ' — '.$data['notes'] : '');
+                $locked->forceFill(['admin_notes' => self::appendNote($locked->admin_notes, $line)])->save();
+            }
             $locked->syncPaymentTotals();
             $booking->setRawAttributes($locked->getAttributes(), true);
 

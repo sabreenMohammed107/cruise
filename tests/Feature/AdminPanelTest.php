@@ -119,6 +119,8 @@ class AdminPanelTest extends TestCase
 
     public function test_recording_payments_updates_the_booking(): void
     {
+        // Before its sailing departs (5 Nov 2026): nothing is recorded after that (BookingPaymentsTest)
+        $this->travelTo('2026-10-11 10:00');
         $this->actingAs($this->admin(), 'admin');
         $booking = Booking::where('reference', 'SC2611-K4P2Q')->firstOrFail(); // nothing paid yet
 
