@@ -7,8 +7,10 @@ use App\Models\HomeSection;
 use App\Models\Sailing;
 use App\Support\ScDataPresenter;
 use App\Support\Seo;
+use App\Support\VoucherImage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -114,5 +116,21 @@ class CruiseController extends Controller
 
         // "Culture & History" and "Culture and History" are the same cruise
         return implode(' ', array_diff($words, ['and', 'the']));
+    }
+
+    /**
+     * The cruise photo for the booking voucher (booking/confirmation.blade.php, App\Support\VoucherImage): a JPEG from
+     * this site, so the voucher PDF made in the browser can always read it. 404 when there is none.
+     */
+    public function voucherPhoto(Cruise $cruise): Response
+    {
+        $jpeg = VoucherImage::jpeg($cruise->image);
+        abort_if($jpeg === null, 404);
+
+        return response($jpeg, 200, [
+            'Content-Type' => 'image/jpeg',
+            // ?v= changes with the photo (VoucherImage::url()), so it can be kept a long time
+            'Cache-Control' => 'public, max-age=2592000, immutable',
+        ]);
     }
 }

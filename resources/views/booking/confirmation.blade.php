@@ -4,6 +4,7 @@
      (the template filled #ref, #trip and #people from sessionStorage). Words: lang/{en,ar}/site.php → confirmation, booking. --}}
 @extends('layouts.app')
 @use('App\Support\Bi')
+@use('App\Support\VoucherText')
 
 @section('title', __('site.confirmation.title'))
 @section('robots', 'noindex,follow')
@@ -22,6 +23,8 @@
   $bandLabels = \App\Models\AgeBand::all()->mapWithKeys(fn ($b) => [$b->key->value => $b->tr('label')]);
   $cabin = $booking->cabinCategory;
   $several = $booking->cabins->count() > 1;
+  // The cruise's photo from this site, or null without one (App\Support\VoucherImage)
+  $cruiseImage = \App\Support\VoucherImage::url($cruise);
   // [heading or null, travellers] per cabin: "Cabin 2 · Balcony Cabin (2 adults)"
   $groups = $several
       ? $booking->cabins->map(fn ($c) => [
@@ -164,21 +167,31 @@
             </div>
           </div>
         @endunless
-        <div class="p-6 sm:p-7">
-          <h2 class="font-display font-semibold text-xl">{{ $cruise->tr('name') }}</h2>
+        <div class="p-6 sm:p-7" id="voucher-trip">
+          {{-- The cruise's photo, from this site (App\Support\VoucherImage), turned into a data: URI before the PDF is
+               drawn; none without a photo, and gone (page and PDF) if it can't be read --}}
+          @if ($cruiseImage)
+            <img src="{{ $cruiseImage }}" alt="{{ VoucherText::clean($cruise->tr('name')) }}" class="voucher-cruise-image" width="1200" height="450" data-cruise-image onerror="this.remove()">
+          @endif
+          <h2 class="font-display font-semibold text-xl">{{ VoucherText::clean($cruise->tr('name')) }}</h2>
+          {{-- In reading order (right to left in Arabic): departure, return, ship / duration, cabin, guests. A date on
+               its own line ("22 ديسمبر 2026"), the port under it. --}}
           <dl class="grid grid-cols-2 sm:grid-cols-3 gap-5 mt-5">
             @foreach ([
-                __('site.booking.ship') => $cruise->ship->tr('name'),
-                __('site.booking.departs') => $date($sailing->departure_date).(app()->getLocale() === 'ar' ? '، ' : ', ').Bi::port($cruise->departure_port),
-                __('site.booking.returns') => $date($sailing->return_date).(app()->getLocale() === 'ar' ? '، ' : ', ').Bi::port($cruise->arrival_port),
-                __('site.booking.duration') => trans_choice('site.nights', $cruise->nights, ['count' => $cruise->nights]),
+                __('site.booking.departs') => [$date($sailing->departure_date), Bi::port($cruise->departure_port)],
+                __('site.booking.returns') => [$date($sailing->return_date), Bi::port($cruise->arrival_port)],
+                __('site.booking.ship') => [$cruise->ship->tr('name'), null],
+                __('site.booking.duration') => [trans_choice('site.nights', $cruise->nights, ['count' => $cruise->nights]), null],
                 // one cabin: its name; several (step 15): how many, each listed below
-                ($several ? __('site.booking.cabins') : __('site.booking.cabin')) => $several
+                ($several ? __('site.booking.cabins') : __('site.booking.cabin')) => [$several
                     ? trans_choice('ui.details.cabins_count', $booking->cabins->count(), ['count' => $booking->cabins->count()])
-                    : (app()->getLocale() === 'ar' ? ($cabin->name_ar ?: $cabin->name_en) : $cabin->name_en),
-                __('site.booking.guests') => $guestText,
-            ] as $label => $value)
-              <div><dt class="text-xs font-semibold text-muted">{{ $label }}</dt><dd class="font-bold mt-0.5">{{ $value }}</dd></div>
+                    : (app()->getLocale() === 'ar' ? ($cabin->name_ar ?: $cabin->name_en) : $cabin->name_en), null],
+                __('site.booking.guests') => [$guestText, null],
+            ] as $label => [$value, $sub])
+              <div>
+                <dt class="text-xs font-semibold text-muted">{{ $label }}</dt>
+                <dd class="font-bold mt-0.5">{{ VoucherText::clean($value) }}@if (filled($sub))<span class="block text-sm font-semibold text-muted">{{ $sub }}</span>@endif</dd>
+              </div>
             @endforeach
           </dl>
         </div>
@@ -305,8 +318,14 @@
                     <span class="block text-muted font-semibold">{{ $date($sailing->departure_date->copy()->addDays(max(0, $day->day_number - 1))) }}</span>
                   </div>
                   <div class="min-w-0">
-                    <p class="font-bold">{{ Bi::isArabic() && filled($day->port_ar) ? $day->port_ar : ($day->isAtSea() ? __('site.at_sea') : Bi::port($day->port)) }}@if (filled($day->tr('time_label')))<span class="text-muted font-normal text-sm"> · <bdi>{{ $day->tr('time_label') }}</bdi></span>@endif</p>
-                    @if (filled($day->tr('description')))<p class="text-sm text-muted mt-0.5">{{ $day->tr('description') }}</p>@endif
+                    {{-- The port, then the times on a line of their own (an isolate in the page direction, so a range
+                         reads the same way every day: "10:00 – 16:00", first time on the right in Arabic), then the
+                         description. Digits and times evened out by VoucherText (display only). --}}
+                    <p class="font-bold">{{ VoucherText::clean(Bi::isArabic() && filled($day->port_ar) ? $day->port_ar : ($day->isAtSea() ? __('site.at_sea') : Bi::port($day->port))) }}</p>
+                    @if (filled($time = VoucherText::timeLabel($day)))
+                      <p class="voucher-time text-sm font-semibold text-ocean-700" data-time><bdi dir="{{ Bi::isArabic() ? 'rtl' : 'ltr' }}">{{ $time }}</bdi></p>
+                    @endif
+                    @if (filled($day->tr('description')))<p class="voucher-day-text text-sm text-muted mt-0.5">{{ VoucherText::clean($day->tr('description')) }}</p>@endif
                   </div>
                 </li>
               @endforeach
@@ -331,8 +350,14 @@
           const fileName = @json($booking->voucherFileName());
           const voucher = document.getElementById('voucher');
           const content = voucher.querySelector('.voucher-frame > tbody > tr > td');
-          const head = voucher.querySelector('.voucher-banner-top').src;
-          const foot = voucher.querySelector('.voucher-banner-bottom').src;
+          // The banners: replaced by data: URIs before the sheets are built (dataUri()), so every sheet's picture has
+          // them (fetched while drawing, the first sheets could come out without banners)
+          let head = voucher.querySelector('.voucher-banner-top').src;
+          let foot = voucher.querySelector('.voucher-banner-bottom').src;
+          // The site's fonts, from this server (public/assets/fonts/voucher): html-to-image can't read the Google Fonts
+          // stylesheet (another site), and without the fonts each sheet was drawn in a wider fallback font, so lines
+          // overlapped and labels came apart from their amounts
+          const fontsBase = @json(asset('assets/fonts/voucher').'/');
 
           // Print / "Save as PDF" names the file after the page title: the same name as the download while printing
           const pageTitle = document.title;
@@ -455,7 +480,23 @@
             s.onerror = fail;
             document.head.append(s);
           });
-          const imagesIn = (el) => Promise.all([...el.querySelectorAll('img')].map((i) => i.complete ? null : new Promise((done) => { i.onload = i.onerror = done; })));
+          // Loaded and decoded, so html-to-image never draws an image that is not ready yet
+          const imagesIn = (el) => Promise.all([...el.querySelectorAll('img')].map((i) => (i.complete ? Promise.resolve() : new Promise((done) => { i.onload = i.onerror = done; }))
+            .then(() => (i.decode ? i.decode().catch(() => {}) : null))));
+          // A file of this site as a data: URI (the same URL back when it can't be read)
+          const dataUri = (url) => fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject(r.status))).then((blob) => new Promise((done, fail) => {
+            const reader = new FileReader();
+            reader.onload = () => done(reader.result);
+            reader.onerror = fail;
+            reader.readAsDataURL(blob);
+          })).catch(() => url);
+          // fonts.css with every font file inside it (once per page)
+          let fonts = null;
+          const fontEmbedCSS = () => (fonts ??= fetch(fontsBase + 'fonts.css').then((r) => (r.ok ? r.text() : Promise.reject(r.status))).then(async (css) => {
+            const files = [...new Set([...css.matchAll(/url\(([^)'"]+)\)/g)].map((m) => m[1]))];
+            const inlined = await Promise.all(files.map(async (f) => [f, await dataUri(fontsBase + f)]));
+            return inlined.reduce((out, [f, uri]) => out.split(`url(${f})`).join(`url(${uri})`), css);
+          }).catch((e) => { fonts = null; throw e; }));
           let libs = null;
 
           const download = async (button) => {
@@ -468,15 +509,25 @@
                 window.htmlToImage || script('https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.11/html-to-image.min.js'),
                 window.jspdf || script('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'),
               ]).catch((e) => { libs = null; throw e; });
-              await libs;
+              // The fonts (this server's copies, inside the CSS), the banners and the cruise's photo as data: URIs, before
+              // the sheets are measured and drawn; a photo that can't be read is left out
+              const photo = voucher.querySelector('[data-cruise-image]');
+              const [embedCSS] = await Promise.all([
+                fontEmbedCSS().catch(() => ''),
+                dataUri(head).then((uri) => { head = uri; }),
+                dataUri(foot).then((uri) => { foot = uri; }),
+                photo && !photo.src.startsWith('data:') ? dataUri(photo.src).then((uri) => { if (uri.startsWith('data:')) photo.src = uri; else photo.remove(); }) : null,
+                libs,
+              ]);
               if (document.fonts) await document.fonts.ready;
               built = build();
               await imagesIn(built.out);
               const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
-              // The site's fonts, read once and embedded in every sheet's picture
-              const fontEmbedCSS = await window.htmlToImage.getFontEmbedCSS(built.sheets[0]);
+              // The fonts embedded in every sheet's picture; html-to-image's own reading of the page's stylesheets only
+              // if this server's copies could not be read
+              const fontCss = embedCSS || await window.htmlToImage.getFontEmbedCSS(built.sheets[0]);
               for (const [i, s] of built.sheets.entries()) {
-                const canvas = await window.htmlToImage.toCanvas(s, { pixelRatio: 2, backgroundColor: '#ffffff', fontEmbedCSS });
+                const canvas = await window.htmlToImage.toCanvas(s, { pixelRatio: 2, backgroundColor: '#ffffff', fontEmbedCSS: fontCss });
                 if (i) pdf.addPage('a4', 'portrait');
                 // The sheet is 210 × 296 mm: the page is 297 mm, so 1 mm of white under the footer banner
                 pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 296, undefined, 'FAST');

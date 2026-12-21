@@ -408,6 +408,10 @@ return [
         // Voucher (step 36)
         'itinerary' => 'Day-by-day itinerary',
         'day_n' => 'Day :n',
+        // A day's time label when only the English one was typed (App\Support\VoucherText::timeLabel())
+        'time_full_day' => 'Full day',
+        'time_arrives' => 'Arrives :time',
+        'time_departs' => 'Departs :time',
         'traveller_name' => 'Name',
         'traveller_type' => 'Guest',
         'traveller_dob' => 'Date of birth',

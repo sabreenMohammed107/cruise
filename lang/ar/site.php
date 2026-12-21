@@ -389,6 +389,9 @@ return [
         // القسيمة (الخطوة 36)
         'itinerary' => 'برنامج الرحلة يوماً بيوم',
         'day_n' => 'اليوم :n',
+        'time_full_day' => 'يوم كامل',
+        'time_arrives' => 'الوصول :time',
+        'time_departs' => 'المغادرة :time',
         'traveller_name' => 'الاسم',
         'traveller_type' => 'الفئة',
         'traveller_dob' => 'تاريخ الميلاد',

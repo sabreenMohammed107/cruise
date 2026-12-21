@@ -31,6 +31,8 @@ Route::get('/ship', [PageController::class, 'ship'])->name('ship');
 Route::get('/destinations', [PageController::class, 'destinations'])->name('destinations.index');
 Route::get('/cruises', [PageController::class, 'catalog'])->name('cruises.index');
 Route::get('/cruises/{cruise:slug}', [CruiseController::class, 'show'])->name('cruises.show');
+// The cruise photo for the booking voucher and its PDF, from this site (App\Support\VoucherImage)
+Route::get('/cruises/{cruise:slug}/voucher-photo.jpg', [CruiseController::class, 'voucherPhoto'])->middleware('throttle:60,1')->name('voucher.photo');
 
 // Visas, check-in, prohibited items, kids policy: Admin → Cruise pages → Pre-boarding guide
 Route::get('/pre-boarding-guide', PreBoardingGuideController::class)->name('guide');
