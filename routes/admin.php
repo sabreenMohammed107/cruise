@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AgentController;
+use App\Http\Controllers\Admin\AnalyticsController;
 use App\Http\Controllers\Admin\AgentRequestController;
 use App\Http\Controllers\Admin\AssistantConversationController;
 use App\Http\Controllers\Admin\AssistantTicketsController;
@@ -55,6 +56,10 @@ Route::post('notifications/{id}/read', [NotificationController::class, 'read'])-
 Route::get('contact-messages', [ContactController::class, 'index'])->name('contact-messages.index');
 Route::get('contact-messages/{contactMessage}', [ContactController::class, 'show'])->name('contact-messages.show')->whereNumber('contactMessage');
 Route::post('contact-messages/{contactMessage}/unread', [ContactController::class, 'unread'])->name('contact-messages.unread')->whereNumber('contactMessage');
+
+// Analytics (App\Reports\AnalyticsReport): charts over a period, Print / PDF and Excel; staff, as the reports
+Route::get('analytics', [AnalyticsController::class, 'show'])->name('analytics');
+Route::get('analytics/export', [AnalyticsController::class, 'export'])->name('analytics.export');
 
 // Reports (app/Reports, docs/reports-plan.pdf): staff; a seller's figures cover the bookings assigned to them
 Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
