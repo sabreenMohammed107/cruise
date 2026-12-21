@@ -11,6 +11,7 @@ use App\Mail\BookingRestored;
 use App\Models\Booking;
 use App\Models\SailingCabinPrice;
 use App\Models\User;
+use App\Support\Format;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -95,7 +96,9 @@ class BookingRestoreTest extends TestCase
         $this->actingAs($admin, 'admin')->get($page)->assertOk()
             ->assertSee('Restore booking')->assertSee(route('admin.bookings.restore', $booking))
             ->assertSee('restore the booking with “Restore booking” above', false)
-            ->assertDontSee('Restore anyway')->assertDontSee('Cancel booking');
+            ->assertDontSee('Restore anyway')->assertDontSee('Cancel booking')
+            // Same price as when booked: restored straight away, no price dialog
+            ->assertDontSee('restore-price-dialog')->assertDontSee('The price has changed');
 
         $this->actingAs($admin, 'admin')->post(route('admin.bookings.restore', $booking))
             ->assertRedirect($page)->assertSessionHas('status', "Booking {$booking->reference} restored to confirmed. Emailed to noura@example.com.");
@@ -360,5 +363,123 @@ class BookingRestoreTest extends TestCase
         $this->actingAs($this->admin(), 'admin')->post(route('admin.bookings.restore', $booking), ['override_availability' => '1'])
             ->assertSessionHas('error', fn ($e) => str_contains($e, 'The sailing was cancelled.'));
         $this->assertSame(BookingStatus::Cancelled, $booking->fresh()->status);
+    }
+
+    /** Today's double price of the booking's balcony cabin on its sailing, moved by $by. */
+    private function changePrice(Booking $booking, float $by): void
+    {
+        $price = SailingCabinPrice::where('sailing_id', $booking->sailing_id)->where('cabin_category_id', $booking->cabin_category_id)->firstOrFail();
+        $price->update(['price_double' => (float) $price->price_double + $by]);
+    }
+
+    private static function money(float $usd): string
+    {
+        return Format::money($usd, 2);
+    }
+
+    public function test_a_higher_price_is_shown_and_must_be_approved_before_restoring(): void
+    {
+        $booking = $this->cancelled();
+        $old = (float) $booking->grand_total;
+        $cabinFare = (float) $booking->cabins->first()->fare_total;
+        $this->changePrice($booking, 200);
+        $new = $old + 200;
+        $admin = $this->admin();
+        $page = route('admin.bookings.show', $booking);
+        $restore = route('admin.bookings.restore', $booking);
+
+        // The dialog's own tag carries data-open-on-load (the discount dialog's script names it too)
+        $opensOnLoad = '/<dialog id="restore-price-dialog"[^>]*data-open-on-load/';
+
+        // The page shows the change and the approval dialog: old price, new price, difference
+        $response = $this->actingAs($admin, 'admin')->get($page)->assertOk()
+            ->assertSee('The price has changed since it was booked')
+            ->assertSee('id="restore-price-dialog"', false)
+            ->assertSee(self::money($old))->assertSee(self::money($new))->assertSee('+'.self::money(200))
+            ->assertSee('Approve &amp; restore with new price', false)
+            ->assertSee('name="expected_total" value="'.number_format($new, 2, '.', '').'"', false);
+        $this->assertDoesNotMatchRegularExpression($opensOnLoad, $response->getContent());
+
+        // Straight to the route, without the approval: refused, nothing changes, the page opens the dialog
+        $this->actingAs($admin, 'admin')->post($restore)
+            ->assertRedirect($page)->assertSessionHas('restore_price_review', true)
+            ->assertSessionHas('error', "Booking {$booking->reference} was not restored: its price has changed (".self::money($old).' when booked, '.self::money($new).' today (+'.self::money(200).')). Approve the new price to restore it.');
+        $this->assertSame(BookingStatus::Cancelled, $booking->fresh()->status);
+        $this->assertEquals($old, $booking->fresh()->grand_total);
+        $this->assertMatchesRegularExpression($opensOnLoad, $this->actingAs($admin, 'admin')->withSession(['restore_price_review' => true])->get($page)->getContent());
+
+        // The flag alone, or with a price that is no longer today's: refused too
+        foreach ([[], ['expected_total' => $old], ['expected_total' => 'abc']] as $extra) {
+            $this->actingAs($admin, 'admin')->post($restore, ['confirm_price_change' => '1'] + $extra)
+                ->assertRedirect($page)->assertSessionHas('restore_price_review', true)
+                ->assertSessionHas('error', fn ($e) => str_contains($e, 'the price changed again while you were reviewing it'));
+        }
+        $this->assertSame(BookingStatus::Cancelled, $booking->fresh()->status);
+        Mail::assertNotSent(BookingRestored::class);
+
+        // Approved: restored at the new price, said in the notes
+        $this->actingAs($admin, 'admin')->post($restore, ['confirm_price_change' => '1', 'expected_total' => number_format($new, 2, '.', '')])
+            ->assertRedirect($page)
+            ->assertSessionHas('status', fn ($s) => str_contains($s, "Booking {$booking->reference} restored to confirmed. New price ".self::money($new).' (was '.self::money($old).'), still due '.self::money($new).'.'));
+
+        $booking->refresh();
+        $this->assertSame(BookingStatus::Confirmed, $booking->status);
+        $this->assertEquals($new, $booking->grand_total);
+        $this->assertEquals($new, $booking->remaining_amount);
+        $this->assertEquals($new, $booking->price_snapshot['total']);
+        $this->assertEquals($cabinFare + 200, $booking->cabins->first()->fare_total);
+        $this->assertSame(PaymentStatus::Unpaid, $booking->payment_status);
+        $this->assertNotNull($booking->hold_until);
+        $this->assertStringContainsString('Price changed since booking: '.self::money($old).' → '.self::money($new).' (+'.self::money(200)."), new price approved by {$admin->name}. Received $0.00, still due ".self::money($new).'.', $booking->admin_notes);
+        Mail::assertSent(BookingRestored::class, 1);
+    }
+
+    public function test_a_lower_price_on_a_part_paid_booking_lowers_what_is_left_to_pay(): void
+    {
+        $booking = $this->cancelled();
+        $admin = $this->admin();
+        $this->pay($booking, 500, $admin);
+        $old = (float) $booking->grand_total;
+        $this->changePrice($booking, -150);
+        $new = $old - 150;
+
+        $this->actingAs($admin, 'admin')->get(route('admin.bookings.show', $booking))->assertOk()
+            ->assertSee('−'.self::money(150))->assertSee('Still due at the new price')->assertSee(self::money($new - 500));
+
+        $this->actingAs($admin, 'admin')->post(route('admin.bookings.restore', $booking), ['confirm_price_change' => '1', 'expected_total' => $new])
+            ->assertSessionHas('status');
+
+        $booking->refresh();
+        $this->assertSame(BookingStatus::Confirmed, $booking->status);
+        $this->assertEquals($new, $booking->grand_total);
+        $this->assertEquals(500, $booking->amount_paid);
+        $this->assertEquals($new - 500, $booking->remaining_amount);
+        $this->assertSame(PaymentStatus::Partial, $booking->payment_status);
+        $this->assertStringContainsString('(−'.self::money(150).')', $booking->admin_notes);
+        $this->assertStringContainsString('Received $500.00, still due '.self::money($new - 500).'.', $booking->admin_notes);
+    }
+
+    public function test_a_percentage_admin_discount_follows_the_new_price(): void
+    {
+        $booking = $this->book();
+        $admin = $this->admin();
+        $this->actingAs($admin, 'admin')->put(route('admin.bookings.discount.apply', $booking), [
+            'discount_type' => 'percentage', 'discount_value' => 10, 'discount_reason' => 'Loyal guest',
+        ])->assertRedirect();
+        $this->actingAs($admin, 'admin')->post(route('admin.bookings.cancel', $booking))->assertRedirect();
+        $base = $booking->fresh()->totalBeforeAdminDiscount();
+        $this->changePrice($booking, 100);
+        $newBase = $base + 100;
+        $discount = round($newBase * 0.10, 2);
+
+        $this->actingAs($admin, 'admin')->get(route('admin.bookings.show', $booking))
+            ->assertSee('Admin discount (kept)')->assertSee(self::money($newBase - $discount));
+        $this->actingAs($admin, 'admin')->post(route('admin.bookings.restore', $booking), ['confirm_price_change' => '1', 'expected_total' => $newBase])
+            ->assertSessionHas('status');
+
+        $booking->refresh();
+        $this->assertEquals($discount, $booking->admin_discount_amount);
+        $this->assertEquals(round($newBase - $discount, 2), $booking->grand_total);
+        $this->assertEquals($newBase, $booking->totalBeforeAdminDiscount());
     }
 }
