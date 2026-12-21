@@ -10,7 +10,7 @@ use Tests\TestCase;
 
 /**
  * Admin → Bookings in tabs by where the booking stands (Booking::stage()), as the client asked: New (nothing paid,
- * the page opens on it), Confirmed (a payment recorded, part or in full), Cancelled, All. The seed has one of each:
+ * the page opens on it), Pending balance (part paid), Confirmed (paid in full), Cancelled, All. The seed has:
  * SC2611-K4P2Q unpaid, SC2603-H7M1Z paid, SC2605-T9R3B cancelled.
  */
 class AdminBookingTabsTest extends TestCase
@@ -41,8 +41,8 @@ class AdminBookingTabsTest extends TestCase
         $this->actingAs($this->staff('admin@safercruise.test'), 'admin');
 
         $this->get(route('admin.bookings.index'))->assertOk()
-            ->assertSeeInOrder(['Nothing paid yet', 'aria-current="page"', 'A payment is recorded'], false)
-            ->assertSeeText($this->tab('New', 1))->assertSeeText($this->tab('Confirmed', 1))
+            ->assertSeeInOrder(['Nothing paid yet', 'aria-current="page"', 'Part paid: waiting for the rest', 'Paid in full'], false)
+            ->assertSeeText($this->tab('New', 1))->assertSeeText($this->tab('Pending balance', 0))->assertSeeText($this->tab('Confirmed', 1))
             ->assertSeeText($this->tab('Cancelled', 1))->assertSeeText($this->tab('All', 3))
             ->assertSee(self::NEW)->assertDontSee(self::PAID)->assertDontSee(self::CANCELLED)
             // The badge says where it stands; the payment badge stays next to it
@@ -59,22 +59,35 @@ class AdminBookingTabsTest extends TestCase
         $this->get(route('admin.bookings.index', ['stage' => 'held']))->assertSessionHasErrors('stage');
     }
 
-    public function test_a_part_payment_moves_a_booking_to_confirmed(): void
+    public function test_a_part_payment_leaves_a_booking_pending_and_only_paying_in_full_confirms_it(): void
     {
         $this->actingAs($this->staff('admin@safercruise.test'), 'admin');
         $booking = Booking::where('reference', self::NEW)->sole();
         $this->assertSame('new', $booking->stage());
 
-        Payment::create(['booking_id' => $booking->id, 'type' => 'payment', 'method' => 'bank_transfer', 'amount' => 100, 'currency' => 'USD', 'received_at' => now()]);
+        $pay = fn (float $amount) => Payment::create(['booking_id' => $booking->id, 'type' => 'payment', 'method' => 'bank_transfer', 'amount' => $amount, 'currency' => 'USD', 'received_at' => now()]);
+        $pay(100);
         $booking->syncPaymentTotals();
-        $this->assertSame('confirmed', $booking->fresh()->stage());
+        $this->assertSame('part_paid', $booking->fresh()->stage());
 
         $this->get(route('admin.bookings.index'))->assertOk()
-            ->assertSeeText($this->tab('New', 0))->assertSeeText($this->tab('Confirmed', 2))
+            ->assertSeeText($this->tab('New', 0))->assertSeeText($this->tab('Pending balance', 1))->assertSeeText($this->tab('Confirmed', 1))
             ->assertDontSee(self::NEW)->assertSeeText('No new bookings match.');
+        $this->get(route('admin.bookings.index', ['stage' => 'part_paid']))->assertOk()
+            ->assertSee(self::NEW)->assertDontSee(self::PAID)
+            ->assertSeeInOrder([self::NEW, '<span class="tag tag-ocean">Pending balance</span>', '<span class="tag tag-sun">Part paid</span>'], false);
+        $this->get(route('admin.bookings.index', ['stage' => 'confirmed']))->assertOk()->assertDontSee(self::NEW);
+        $this->get(route('admin.bookings.show', $booking))->assertOk()
+            ->assertSee('<span class="tag tag-ocean">Pending balance</span>', false)
+            ->assertDontSee('<span class="tag tag-lagoon">Confirmed</span>', false);
+
+        // The rest: paid in full, now confirmed
+        $pay($booking->fresh()->amountDue());
+        $booking->syncPaymentTotals();
+        $this->assertSame('confirmed', $booking->fresh()->stage());
         $this->get(route('admin.bookings.index', ['stage' => 'confirmed']))->assertOk()
-            ->assertSeeInOrder([self::NEW, '<span class="tag tag-lagoon">Confirmed</span>', '<span class="tag tag-sun">Part paid</span>'], false);
-        $this->get(route('admin.bookings.show', $booking))->assertOk()->assertSee('<span class="tag tag-lagoon">Confirmed</span>', false);
+            ->assertSeeText($this->tab('Pending balance', 0))->assertSeeText($this->tab('Confirmed', 2))
+            ->assertSeeInOrder([self::NEW, '<span class="tag tag-lagoon">Confirmed</span>', '<span class="tag tag-lagoon">Paid in full</span>'], false);
     }
 
     public function test_the_counts_follow_the_search_and_the_channel(): void

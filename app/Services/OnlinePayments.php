@@ -55,7 +55,8 @@ class OnlinePayments
             throw new OnlinePaymentException('nothing_due');
         }
 
-        $charge = $booking->chargeFor($amount);
+        // The balance in full: the same amount the voucher shows as "Remaining balance" (Booking::dueCharge())
+        $charge = $booking->payableCharge();
         $attempt = $booking->onlinePayments()->create([
             'provider' => 'easykash',
             'purpose' => $booking->paymentPurposeNow(),

@@ -159,18 +159,51 @@ class BookingCurrencyTest extends TestCase
         // The status badge (the words alone are also in the page's script translations)
         $pending = '</i> Pending payment</span>';
         $confirmed = '</i> Confirmed</span>';
-        $this->get($url)->assertOk()->assertSee($pending, false)->assertDontSee($confirmed, false);
+        $partPaid = '</i> Partly paid · Awaiting the balance</span>';
+        $this->get($url)->assertOk()->assertSee($pending, false)->assertDontSee($confirmed, false)
+            ->assertSee('data-payment-state>Awaiting payment<', false);
 
         $pay = fn (float $amount) => \App\Models\Payment::create(['booking_id' => $booking->id, 'type' => 'payment', 'method' => 'bank_transfer',
             'amount' => $amount, 'currency' => 'USD', 'received_at' => now()]);
-        // A part payment confirms it, as in the admin (Booking::stage())
+        // A part payment does not confirm it: pending, waiting for the rest (Booking::stage() "part_paid")
         $pay(1000);
         $booking->syncPaymentTotals();
-        $this->get($url)->assertOk()->assertSee($confirmed, false)->assertDontSee($pending, false);
+        $this->get($url)->assertOk()->assertSee($partPaid, false)->assertDontSee($confirmed, false)->assertDontSee($pending, false)
+            ->assertSee('data-payment-state>Partly paid — awaiting the rest of the amount<', false)->assertDontSee('</i>Paid in full. Thank you!</p>', false);
 
         $pay((float) $booking->grand_total - 1000);
         $booking->syncPaymentTotals();
         $this->get($url)->assertOk()->assertSee($confirmed, false)->assertDontSee($pending, false);
+    }
+
+    public function test_the_remaining_balance_in_egp_is_the_total_shown_less_the_paid_amount_shown(): void
+    {
+        $booking = $this->book('EGP');
+        \App\Models\Payment::create(['booking_id' => $booking->id, 'type' => 'payment', 'method' => 'bank_transfer',
+            'amount' => 1000.01, 'currency' => 'USD', 'received_at' => now()]);
+        $booking->syncPaymentTotals();
+        $booking->refresh();
+
+        // EGP 559,000 − EGP 50,001 = EGP 508,999; the USD balance converted on its own ($10,179.99 × 50) shows 509,000
+        $this->assertSame('EGP 50,001', $booking->chargeLabel((float) $booking->amount_paid));
+        $this->assertSame('EGP 509,000', $booking->chargeLabel($booking->amountDue()), 'the old way, one pound off');
+        $this->assertSame('EGP 508,999', $booking->dueLabel());
+        // "Pay now" and EasyKash ask for the same amount as "Remaining balance"
+        $this->assertSame(['amount' => 508999.0, 'currency' => 'EGP'], $booking->payableCharge());
+        $this->get(BookingController::signedConfirmationUrl($booking))->assertOk()
+            ->assertSeeInOrder(['EGP 559,000', 'EGP 50,001', 'EGP 508,999'])->assertDontSee('EGP 509,000');
+    }
+
+    public function test_the_voucher_shows_every_detail_entered_for_each_traveller_and_the_contact_details(): void
+    {
+        $booking = $this->book();
+
+        $this->get(BookingController::signedConfirmationUrl($booking))->assertOk()
+            ->assertSeeInOrder(['Name', 'Guest', 'Date of birth', 'Gender', 'Nationality'])
+            ->assertSeeInOrder(['Noura Alqahtani', '2 Mar 1991', 'Female', 'Saudi Arabia'])
+            ->assertSeeInOrder(['Khalid Alqahtani', '19 Jul 1988', 'Male', 'Saudi Arabia'])
+            ->assertSeeInOrder(['Omar Saleh', '1 Dec 2025', 'Male', 'Egypt'])
+            ->assertSeeInOrder(['id="voucher-contact"', 'noura@example.com', 'Mobile number', '+966'], false);
     }
 
     public function test_a_usd_booking_is_unchanged(): void

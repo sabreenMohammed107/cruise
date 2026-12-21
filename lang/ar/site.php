@@ -373,9 +373,11 @@ return [
         'reference' => 'رقم الحجز',
         'confirmed' => 'مؤكد',
         // Step 63: the deposit is in, the balance is due later / the balance date has passed
-        'deposit_paid' => 'مؤكد · تم دفع العربون',
+        'deposit_paid' => 'تم دفع العربون · في انتظار باقي المبلغ',
         'balance_overdue' => 'المبلغ المتبقي متأخر',
         'pending' => 'في انتظار الدفع',
+        // دفع جزئي وما زال هناك مبلغ متبقٍ: الحجز معلّق وليس مؤكدًا
+        'part_paid' => 'دفع جزئي · في انتظار استكمال المبلغ',
         'hold' => 'الحجز معلّق لمدة :hours ساعة، حتى :date الساعة :time بتوقيت القاهرة. إذا لم يتم الدفع خلال هذه المدة، يُلغى الحجز تلقائيًا.',
         'hold_restored' => 'تمت استعادة هذا الحجز وهو معلّق من جديد لمدة :hours ساعة، حتى :date الساعة :time بتوقيت القاهرة. إذا لم يتم الدفع خلال هذه المدة، يُلغى الحجز تلقائيًا.',
         'cancelled' => 'ملغى',
@@ -389,6 +391,8 @@ return [
         'day_n' => 'اليوم :n',
         'traveller_name' => 'الاسم',
         'traveller_type' => 'الفئة',
+        'traveller_dob' => 'تاريخ الميلاد',
+        'traveller_gender' => 'الجنس',
         'traveller_nationality' => 'الجنسية',
         // The packages of the sailing (Admin → Cruises → Packages), one heading each: :name is the package name
         'package_offer' => 'كما يمكنك الإستفادة من :name',
@@ -401,7 +405,10 @@ return [
     'payment' => [
         'summary_title' => 'الملخص المالي',
         'plan_deposit' => 'حجز بعربون (:percent%)',
-        'plan_full' => 'دفع كامل المبلغ',
+        // خطة الدفع الكامل: حالة الدفع أعلى الملخص (لا تظهر "دفع كامل المبلغ" أثناء الدفع الجزئي)
+        'state_unpaid' => 'في انتظار الدفع',
+        'state_part_paid' => 'دفع جزئي — في انتظار استكمال المبلغ',
+        'state_paid' => 'تم دفع كامل المبلغ',
         'total' => 'إجمالي الحجز',
         'deposit' => 'العربون (:percent%)',
         'paid' => 'المدفوع حتى الآن',
@@ -472,6 +479,7 @@ return [
         'update_password' => 'تحديث كلمة المرور',
 
         'status_confirmed' => 'مؤكد',
+        'status_pending' => 'في انتظار الدفع',
         'status_completed' => 'مكتمل',
         'status_cancelled' => 'ملغى',
         'payment_unpaid' => 'بانتظار الدفع',

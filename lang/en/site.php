@@ -389,10 +389,12 @@ return [
         'reference' => 'Booking reference',
         // Confirmed only once paid in full (bookings.payment_status = paid); until then it waits for payment
         'confirmed' => 'Confirmed',
-        // Step 63: the deposit is in, the balance is due later / the balance date has passed
-        'deposit_paid' => 'Confirmed · Deposit paid',
+        // Step 63: the deposit is in, the balance is due later (pending until paid in full) / the balance date has passed
+        'deposit_paid' => 'Deposit paid · Awaiting the balance',
         'balance_overdue' => 'Balance overdue',
         'pending' => 'Pending payment',
+        // Part paid, something still due: pending, not confirmed (Booking::stage() "part_paid")
+        'part_paid' => 'Partly paid · Awaiting the balance',
         // The hold (bookings.hold_until)
         'hold' => 'This booking is held for :hours hours, until :date, :time Cairo time. If no payment is received by then, it is cancelled automatically.',
         // ... held again after our team restored it (step 57)
@@ -408,6 +410,8 @@ return [
         'day_n' => 'Day :n',
         'traveller_name' => 'Name',
         'traveller_type' => 'Guest',
+        'traveller_dob' => 'Date of birth',
+        'traveller_gender' => 'Gender',
         'traveller_nationality' => 'Nationality',
         // The packages of the sailing (Admin → Cruises → Packages), one heading each: :name is the package name
         'package_offer' => 'You can also enjoy the :name',
@@ -421,7 +425,10 @@ return [
     'payment' => [
         'summary_title' => 'Payment summary',
         'plan_deposit' => 'Deposit booking (:percent%)',
-        'plan_full' => 'Full payment',
+        // Full plan: where the payment stands, at the top of the summary (never "full payment" while part paid)
+        'state_unpaid' => 'Awaiting payment',
+        'state_part_paid' => 'Partly paid — awaiting the rest of the amount',
+        'state_paid' => 'Paid in full',
         'total' => 'Booking total',
         'deposit' => 'Deposit (:percent%)',
         'paid' => 'Paid so far',
@@ -493,6 +500,8 @@ return [
 
         // dashboard.js
         'status_confirmed' => 'Confirmed',
+        // Upcoming but not paid in full yet (nothing or part paid): not confirmed
+        'status_pending' => 'Pending payment',
         'status_completed' => 'Completed',
         'status_cancelled' => 'Cancelled',
         'payment_unpaid' => 'Payment pending',

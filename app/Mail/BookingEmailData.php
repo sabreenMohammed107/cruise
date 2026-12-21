@@ -89,7 +89,8 @@ final class BookingEmailData
             'total' => $money($booking->grand_total),
             'tax_included' => (float) $booking->fees_total <= 0,
             'paid' => $money($booking->amount_paid),
-            'due' => $money($booking->amountDue()),
+            // Guest: total shown − paid shown, so it adds up in EGP (Booking::dueLabel())
+            'due' => $team ? $money($booking->amountDue()) : $booking->dueLabel(),
             // Step 63: the deposit plan (deposit, remaining, balance due date), null on the full plan
             'deposit' => static::deposit($booking, $money, $team),
             // Guest email of an EGP booking: the booked currency only, never the rate or a USD amount (step 62), so
@@ -123,7 +124,7 @@ final class BookingEmailData
         return [
             'percent' => rtrim(rtrim(number_format((float) $booking->deposit_percentage, 2), '0'), '.'),
             'deposit' => $team ? $money($booking->deposit_amount) : $booking->chargeLabel((float) $booking->deposit_amount),
-            'remaining' => $team ? $money($booking->amountDue()) : $booking->chargeLabel($booking->amountDue()),
+            'remaining' => $team ? $money($booking->amountDue()) : $booking->dueLabel(),
             'due' => $booking->balance_due_date
                 ? __('emails.due_value', ['date' => $booking->balance_due_date->translatedFormat('j F Y'), 'days' => $days])
                 : null,

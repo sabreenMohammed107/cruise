@@ -142,8 +142,10 @@ return [
     'paid_subject' => 'Payment received · :ref',
     'paid_title' => 'We received your payment',
     'paid_intro' => 'Thank you! We received your payment of :amount for booking :ref.',
-    'paid_deposit_intro' => 'Thank you! We received your deposit of :amount for booking :ref. Your booking is confirmed and your price is locked in.',
+    'paid_deposit_intro' => 'Thank you! We received your deposit of :amount for booking :ref. Your price is locked in; your booking will be confirmed once the remaining balance is paid.',
     'paid_balance_left' => 'Remaining balance: :amount, due by :date.',
+    // Part paid on the full plan (no balance due date): pending until the rest is paid
+    'paid_partial_left' => 'Partly paid — awaiting the rest of the amount: :amount. Your booking will be confirmed once it is paid in full.',
     'paid_in_full' => 'Your booking is now paid in full.',
     'paid_team_subject' => '[Paid online] :ref · :amount',
     'paid_team_intro' => 'Booking :ref was paid online through EasyKash (:purpose): :amount, charged :charge.',
