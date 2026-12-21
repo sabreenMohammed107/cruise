@@ -356,6 +356,17 @@ body.has-mobile-bar { --fab-lift: 4.75rem; }
 .voucher-itinerary { display: grid; gap: .75rem; }
 .voucher-itinerary li { display: grid; grid-template-columns: 6.5rem 1fr; gap: .75rem; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
 .voucher-itinerary li:last-child { border-bottom: 0; padding-bottom: 0; }
+/* The cruise's photo on top of the trip details (App\Support\VoucherImage): a wide band, cropped to fill it */
+.voucher-cruise-image { display: block; width: 100%; aspect-ratio: 16 / 6; object-fit: cover; border-radius: 1rem; margin-bottom: 1.25rem; background: var(--line); }
+/* Payment summary: an amount and its currency never split over two lines, and stay apart from their label */
+#payment-summary dl > div { align-items: baseline; }
+#payment-summary dd { white-space: nowrap; }
+/* Lists and itinerary text: room between lines, so Arabic with dots and marks never touches the line above, and long
+   words wrap rather than run out of the box */
+.voucher-fare li, .voucher-packages li { line-height: 1.65; }
+.voucher-fare li > span, .voucher-packages li > span, .voucher-day-text, .voucher-packages p { overflow-wrap: break-word; min-width: 0; }
+.voucher-day-text { line-height: 1.75; }
+.voucher-time { margin-top: .15rem; font-variant-numeric: tabular-nums; }
 /* The status pill in the blue bar stays on one line (the part-paid wording is long) */
 .voucher-bar .rounded-full { white-space: nowrap; }
 /* Contact details under the travellers: the section's sides, no top (the travellers above already have it) */
