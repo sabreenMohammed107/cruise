@@ -2,7 +2,7 @@
 {{-- Report filters (ReportFilters): quick periods, then dates and the other filters. A GET form, so the URL is the
      filtered report. Dates changed by hand turn the period into a custom one. --}}
 @php
-  $route = fn (array $q) => route('admin.reports.show', [$class::key()] + $q);
+  $route = fn (array $q) => $class::url($q);
   // The report's own fields (Report::filterView / extraQuery) stay when the period changes
   $extra = $report->extraQuery(request());
   $keep = \Illuminate\Support\Arr::except($filters->query(), ['preset', 'from', 'to']) + $extra;

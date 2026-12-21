@@ -11,7 +11,7 @@ use App\Models\ContactMessage;
  * The admin sidebar (admin.partials.nav), laid out like the safeer dashboard: single links with an icon,
  * and collapsible groups whose links have a bullet. The group holding the current page starts open.
  * Admins get the whole panel; supervisors too, without the people sections (Customers, Admins & staff, Agents:
- * gate "manage-users", routes/admin.php); sellers their dashboard, the bookings assigned to them, reports on those and the contact messages assigned
+ * gate "manage-users", routes/admin.php); sellers their dashboard, analytics, the bookings assigned to them, reports on those and the contact messages assigned
  * to them (step 61).
  *
  * Node: ['label', 'icon', 'href', 'active', 'badge'?, 'badge_title'?] or ['label', 'icon', 'children' => [...], 'active'].
@@ -35,6 +35,7 @@ final class Menu
 
         return [
             self::link('Dashboard', 'grid', 'admin.dashboard', ['admin.dashboard']),
+            self::link('Analytics', 'pulse', 'admin.analytics', ['admin.analytics', 'admin.analytics.*']),
             self::link('My bookings', 'ticket', 'admin.bookings.index', ['admin.bookings.*']) + ['badge' => $awaiting ?: null],
             self::reports(),
             // The contact messages assigned to them (step 61), with how many are unread
@@ -49,6 +50,7 @@ final class Menu
 
         return [
             self::link('Dashboard', 'grid', 'admin.dashboard', ['admin.dashboard']),
+            self::link('Analytics', 'pulse', 'admin.analytics', ['admin.analytics', 'admin.analytics.*']),
             self::link('Bookings', 'ticket', 'admin.bookings.index', ['admin.bookings.*']) + ['badge' => $awaiting ?: null],
             self::reports(),
 

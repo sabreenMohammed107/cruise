@@ -242,6 +242,14 @@
     const banners = [loaded(out.dataset.head), loaded(out.dataset.foot)];
     window.addEventListener('load', () => ready(document.fonts ? document.fonts.ready : null, ...banners).then(once));
     window.addEventListener('beforeprint', once);
+    // A page that redraws its charts (Admin → Analytics: daily / weekly, value / count) fires "report:changed":
+    // the sheets are built again once the new charts are drawn, so the PDF shows what the screen shows
+    let again;
+    document.addEventListener('report:changed', () => {
+      if (!built) return;
+      clearTimeout(again);
+      again = setTimeout(build, 150);
+    });
   })();
 </script>
 @endpush

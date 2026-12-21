@@ -37,7 +37,7 @@ class ReportController extends Controller
             'report' => $report,
             'class' => $class,
             'filters' => $filters,
-            'options' => $this->options($request->user()),
+            'options' => self::options($request->user()),
         ] + $report->data($filters, $request));
     }
 
@@ -67,8 +67,8 @@ class ReportController extends Controller
         return $class;
     }
 
-    /** Choices for the filter bar. */
-    private function options(User $viewer): array
+    /** Choices for the filter bar (also Admin → Analytics). */
+    public static function options(User $viewer): array
     {
         // Sailings and agents of the bookings the viewer may see (a seller: the ones assigned to them)
         $bookings = fn () => Booking::query()->visibleTo($viewer)->when($viewer->isSeller(), fn ($q) => $q->where('seller_id', $viewer->id));

@@ -56,6 +56,12 @@ abstract class Report
         return true;
     }
 
+    /** The report's page with these query-string values (the filter form and its period links). */
+    public static function url(array $query = []): string
+    {
+        return route('admin.reports.show', [static::key()] + $query);
+    }
+
     /** A Blade view with this report's own fields, shown in the filter form before "Apply"; null: none. */
     public function filterView(): ?string
     {

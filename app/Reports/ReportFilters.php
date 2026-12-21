@@ -23,7 +23,9 @@ final class ReportFilters
     public const PRESETS = [
         'today' => 'Today',
         'week' => 'This week',
+        'last_7' => 'Last 7 days',
         'month' => 'This month',
+        'last_30' => 'Last 30 days',
         'last_month' => 'Last month',
         'quarter' => 'This quarter',
         'year' => 'This year',
@@ -114,6 +116,9 @@ final class ReportFilters
         [$start, $end] = match ($preset) {
             'today' => [$today, $today],
             'week' => [$today->startOfWeek(), $today],
+            // Rolling: today and the days before it
+            'last_7' => [$today->subDays(6), $today],
+            'last_30' => [$today->subDays(29), $today],
             'last_month' => [$today->subMonthNoOverflow()->startOfMonth(), $today->subMonthNoOverflow()->endOfMonth()],
             'quarter' => [$today->firstOfQuarter(), $today],
             'year' => [$today->startOfYear(), $today],
@@ -129,7 +134,7 @@ final class ReportFilters
     /**
      * The period to compare with, or null. "Previous": the same span one step earlier (this month to date against
      * the same days of last month, last month against the month before; a custom range against the same number of
-     * days just before it). "Year": the same dates a year earlier.
+     * days just before it, as the rolling "last 7 / 30 days"). "Year": the same dates a year earlier.
      *
      * @return array{CarbonImmutable, CarbonImmutable}|null
      */
