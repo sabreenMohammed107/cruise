@@ -194,6 +194,110 @@ class BookingPaymentsTest extends TestCase
         $this->assertSame('0.00', $this->fresh()->admin_discount_amount);
     }
 
+    /** Payment or refund after departure, with or without "Accept a late payment" (late_payment=1). */
+    private function payLate(float $amount, string $type = 'payment', ?User $as = null, bool $late = true, string $notes = '')
+    {
+        return $this->actingAs($as ?? $this->staff(), 'admin')
+            ->from(route('admin.bookings.show', $this->booking))
+            ->post(route('admin.bookings.payments.store', $this->booking), array_filter([
+                'type' => $type, 'method' => 'cash', 'amount' => $amount, 'received_at' => today()->toDateString(),
+                'late_payment' => $late ? 1 : null, 'notes' => $notes ?: null,
+            ], fn ($v) => $v !== null));
+    }
+
+    public function test_nothing_is_recorded_once_the_sailing_has_departed(): void
+    {
+        // $500 received before departure (sailing SCW-261105 departs 5 Nov 2026), $1,500 still due
+        $this->pay(500)->assertSessionHasNoErrors();
+        $this->assertFalse($this->booking->payments()->first()->after_departure);
+
+        // From 00:00 on the departure day, as for restoring
+        $this->travelTo('2026-11-05 00:00');
+        $refused = 'The sailing has already departed (5 Nov 2026): no payments or refunds can be recorded.';
+        // The seller sees the booking once it is assigned to them
+        $this->booking->forceFill(['seller_id' => $this->staff('seller@safercruise.test')->id])->save();
+        foreach (['supervisor@safercruise.test', 'seller@safercruise.test'] as $email) {
+            $staff = $this->staff($email);
+            $this->payLate(100, 'payment', $staff, late: false)->assertSessionHasErrors(['amount' => $refused]);
+            $this->payLate(100, 'payment', $staff)->assertSessionHasErrors(['amount' => $refused]); // not theirs to unlock
+            $this->payLate(100, 'refund', $staff)->assertSessionHasErrors(['amount' => $refused]);
+        }
+        // An admin too, without pressing "Accept a late payment" (e.g. a page opened before departure); no refund at all
+        $this->payLate(100, 'payment', late: false)->assertSessionHasErrors(['amount' => $refused]);
+        $this->payLate(100, 'refund')->assertSessionHasErrors(['amount' => $refused]);
+        $this->payLate(100, 'refund', late: false)->assertSessionHasErrors(['amount' => $refused]);
+
+        $this->assertSame(1, $this->booking->payments()->count());
+        $this->assertEqualsWithDelta(500, $this->fresh()->amount_paid, 0.001);
+    }
+
+    public function test_an_admin_accepts_a_late_payment_marked_after_departure(): void
+    {
+        $this->pay(500)->assertSessionHasNoErrors();
+        $this->travelTo('2026-11-08 10:00');
+
+        $this->payLate(300, notes: 'Guest was abroad')->assertSessionHasNoErrors()
+            ->assertSessionHas('status', fn ($s) => str_starts_with($s, 'Late payment (after departure) of $300.00 recorded'));
+
+        $late = \App\Models\Payment::where('booking_id', $this->booking->id)->latest('id')->first();
+        $this->assertSame('300.00', $late->amount);
+        $this->assertTrue($late->after_departure);
+        $booking = $this->fresh();
+        $this->assertEqualsWithDelta(800, $booking->amount_paid, 0.001);
+        $this->assertSame(PaymentStatus::Partial, $booking->payment_status);
+        $this->assertStringContainsString('Late payment of $300.00 accepted after the sailing departed (5 Nov 2026) by', $booking->admin_notes);
+        $this->assertStringContainsString('— Guest was abroad', $booking->admin_notes);
+
+        // Still at most what is due, late or not
+        $this->payLate(1300)->assertSessionHasErrors('amount');
+
+        $this->actingAs($this->staff(), 'admin')->get(route('admin.bookings.show', $this->booking))->assertOk()
+            ->assertSee('data-after-departure', false)->assertSee('After departure');
+    }
+
+    public function test_the_page_after_departure(): void
+    {
+        $this->pay(500)->assertSessionHasNoErrors();
+        $this->travelTo('2026-11-06 10:00');
+        $page = route('admin.bookings.show', $this->booking);
+        // The button and the form themselves (the page's script names them too)
+        $button = 'justify-self-start" data-late-unlock';
+        $form = 'bg-page/60" data-payment-form';
+
+        // Supervisor: the note only, no form, no button
+        $this->actingAs($this->staff('supervisor@safercruise.test'), 'admin')->get($page)->assertOk()
+            ->assertSee('The sailing departed on 5 Nov 2026: no payments or refunds can be recorded')
+            ->assertDontSee($button, false)->assertDontSee($form, false)
+            ->assertDontSee('<option value="refund"', false)->assertDontSee('<option value="payment"', false);
+
+        // Admin: the note and the button; the form is there but hidden, a late payment only, no refund
+        $admin = $this->actingAs($this->staff(), 'admin')->get($page)->assertOk()
+            ->assertSee('payments are closed to everyone')
+            ->assertSee($button, false)->assertSee('Accept a late payment (with excuse)')
+            ->assertSee('name="late_payment" value="1"', false)
+            ->assertSee('Late payment received (after departure)')
+            ->assertDontSee('<option value="refund"', false);
+        $this->assertMatchesRegularExpression('/bg-page\/60" data-payment-form\s+hidden/', $admin->getContent());
+
+        // Paid in full: nothing left to accept, no button
+        $this->booking->forceFill(['grand_total' => 500])->save();
+        $this->booking->syncPaymentTotals();
+        $this->actingAs($this->staff(), 'admin')->get($page)->assertOk()
+            ->assertSee('no payments or refunds can be recorded')
+            ->assertDontSee($button, false)->assertDontSee($form, false);
+    }
+
+    public function test_before_departure_nothing_changes(): void
+    {
+        $this->travelTo('2026-11-04 23:59');
+        $this->actingAs($this->staff('supervisor@safercruise.test'), 'admin')->get(route('admin.bookings.show', $this->booking))->assertOk()
+            ->assertDontSee('data-departed-note', false)->assertSee('<option value="payment"', false);
+        $this->pay(100, 'payment', $this->staff('supervisor@safercruise.test'))->assertSessionHasNoErrors();
+        $this->pay(50, 'refund')->assertSessionHasNoErrors();
+        $this->assertFalse((bool) $this->booking->payments()->where('after_departure', true)->exists());
+        $this->assertEqualsWithDelta(50, $this->fresh()->amount_paid, 0.001);
+    }
+
     public function test_the_words_exist_in_english_and_arabic(): void
     {
         $flat = fn (string $lang) => array_keys(\Illuminate\Support\Arr::dot(require lang_path("$lang/admin_payments.php")));

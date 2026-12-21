@@ -25,6 +25,13 @@ return [
     'max_refund' => 'At most :amount (received).',
     'record' => 'Record',
 
+    // The sailing has departed: nothing is recorded (no payment, no refund), except a late payment an admin accepts
+    'type_late_payment' => 'Late payment received (after departure)',
+    'after_departure' => 'After departure',
+    'departed_note' => 'The sailing departed on :date: no payments or refunds can be recorded, and what is still due stays overdue.',
+    'departed_note_admin' => 'The sailing departed on :date: payments are closed to everyone and what is still due stays overdue. To accept a late payment, press the button below.',
+    'late_unlock' => 'Accept a late payment (with excuse)',
+
     'discount' => [
         'add' => 'Add admin discount',
         'edit' => 'Edit admin discount',
@@ -60,6 +67,7 @@ return [
         'paid_in_full' => 'This booking is already paid in full (:total): no more payments can be recorded.',
         'refund_too_much' => 'A refund can\'t be more than what was received (:max).',
         'refund_nothing' => 'Nothing has been received on this booking: there is nothing to refund.',
+        'departed' => 'The sailing has already departed (:date): no payments or refunds can be recorded.',
         'discount_positive' => 'Enter a discount above zero.',
         'percent_max' => 'A percentage discount can be at most 100.',
         'discount_too_much' => 'The discount can\'t take the whole total (:total). To drop the booking, cancel it instead.',
@@ -70,5 +78,6 @@ return [
 
     // A line in the team notes after each change (the history of the discount)
     'note_set' => '[:when] Admin discount :label (:amount) by :who: total :base → net :net. Reason: :reason',
+    'note_late' => '[:when] Late payment of :amount accepted after the sailing departed (:date) by :who.',
     'note_removed' => '[:when] Admin discount of :amount removed by :who: net total back to :base.',
 ];

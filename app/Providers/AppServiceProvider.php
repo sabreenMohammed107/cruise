@@ -76,6 +76,8 @@ class AppServiceProvider extends ServiceProvider
         // Giving, changing or removing a booking's admin discount (step 46): the same people, admins and the super admin.
         // Route admin.bookings.discount.*, Admin\BookingController::applyDiscount() / removeDiscount() and the button.
         Gate::define('discount-bookings', fn (User $user) => $user->isAdmin() || $user->isSuperAdmin());
+        // A late payment, after the sailing departed ("Accept a late payment"): admins only, as cancelling and discounts
+        Gate::define('late-payments', fn (User $user) => $user->isAdmin() || $user->isSuperAdmin());
         // Choosing who a booking is assigned to (any admin, supervisor or seller): admins and supervisors.
         Gate::define('assign-bookings', fn (User $user) => $user->isAdmin() || $user->isSupervisor());
         // A booking's admin page and voucher: admins, supervisors, and the seller it is assigned to.

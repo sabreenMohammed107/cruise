@@ -16,6 +16,14 @@
   $canDiscount = ! $cancelled && auth()->user()->can('discount-bookings');
   // Payments are refused once paid in full; refunds stay possible (BookingPayments::record())
   $refundOnly = $paidInFull && ! $cancelled;
+  // The sailing has departed (today or earlier, as for restoring): nothing is recorded, no payment, no refund. Only
+  // an admin can still accept a late payment, while something is due: "Accept a late payment" shows its form.
+  $departed = $sailing->hasDeparted();
+  $departedOn = $sailing->departure_date?->format('j M Y') ?? '—';
+  $canLatePay = $departed && $due > 0 && auth()->user()->can('late-payments');
+  // Pressed already (the form came back with an error): stays open
+  $lateOpen = $canLatePay && old('late_payment');
+  $received = max(0, round((float) $booking->amount_paid, 2));
   // The discount dialog's preview messages (same words as BookingPayments)
   $discountWords = [
       'paid' => $pt('discount.preview_paid'),
@@ -316,7 +324,9 @@
               @php($refund = $p->type === \App\Enums\PaymentType::Refund)
               <li class="px-5 py-3 flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <p class="font-bold {{ $refund ? 'text-[#C42F2F]' : '' }}">{{ $refund ? 'Refund' : 'Payment' }} · {{ $p->method->label() }}</p>
+                  <p class="font-bold {{ $refund ? 'text-[#C42F2F]' : '' }}">{{ $refund ? 'Refund' : 'Payment' }} · {{ $p->method->label() }}
+                    {{-- A late payment an admin accepted after the sailing departed --}}
+                    @if ($p->after_departure)<span class="tag tag-sun ms-1" data-after-departure>{{ $pt('after_departure') }}</span>@endif</p>
                   <p class="text-xs text-muted">{{ Format::date($p->received_at, 'j M Y') }}@if ($p->reference) · {{ $p->reference }}@endif {{-- The hidden super admin is not named --}}@if ($p->recordedBy && ! $p->recordedBy->isSuperAdmin()) · by {{ $p->recordedBy->first_name ?: $p->recordedBy->name }}@endif</p>
                   @if ($p->notes)<p class="text-xs text-muted mt-0.5">{{ $p->notes }}</p>@endif
                   {{-- Proof of payment: private files, opened through the panel --}}
@@ -353,14 +363,26 @@
           </ul>
         @endif
 
-        <form method="POST" action="{{ route('admin.bookings.payments.store', $booking) }}" enctype="multipart/form-data" class="border-t border-line p-5 grid gap-3 bg-page/60">
+        @if ($departed)
+          {{-- Departed: nothing is recorded (BookingPayments::record()), except a late payment an admin accepts --}}
+          <div class="border-t border-line p-5 grid gap-3 bg-page/60">
+            <p class="rounded-xl border border-sun-600/30 bg-white p-3 text-xs font-semibold text-sun-600" role="note" data-departed-note>{{ $pt($canLatePay ? 'departed_note_admin' : 'departed_note', ['date' => $departedOn]) }}</p>
+            @if ($canLatePay)
+              <button type="button" class="btn btn-outline btn-sm justify-self-start" data-late-unlock @if ($lateOpen) hidden @endif><i data-icon="clock" class="w-4 h-4"></i> {{ $pt('late_unlock') }}</button>
+            @endif
+          </div>
+        @endif
+        @if (! $departed || $canLatePay)
+        {{-- Departed: shown only once an admin presses "Accept a late payment", with only a late payment in it --}}
+        <form method="POST" action="{{ route('admin.bookings.payments.store', $booking) }}" enctype="multipart/form-data" class="border-t border-line p-5 grid gap-3 bg-page/60" data-payment-form @if ($departed && ! $lateOpen) hidden @endif>
           @csrf
-          <h3 class="font-bold">{{ $refundOnly ? $pt('form_title_refund') : $pt('form_title') }}</h3>
+          @if ($departed)<input type="hidden" name="late_payment" value="1">@endif
+          <h3 class="font-bold">{{ $departed ? $pt('late_unlock') : ($refundOnly ? $pt('form_title_refund') : $pt('form_title')) }}</h3>
           @if ($refundOnly)
             {{-- Paid in full: "Payment received" is gone (BookingPayments::record() refuses it too) --}}
             <p class="rounded-xl border border-[#CDEBDC] bg-white p-3 text-xs font-semibold text-[#12805C]" role="note" data-paid-in-full-note>{{ $pt('paid_in_full_note') }}</p>
           @endif
-          @if ($cancelled)
+          @if ($cancelled && ! $departed)
             {{-- A guest who pays after the automatic cancellation: the payment alone doesn't bring the booking back --}}
             <p class="rounded-xl border border-sun-600/30 bg-white p-3 text-xs font-semibold text-sun-600" role="note" data-restore-reminder>
               This booking is cancelled. If the guest has now paid, record the payment as received, then
@@ -370,12 +392,16 @@
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="label" for="type">{{ $pt('type') }}</label>
-              @php($defaultType = old('type', $cancelled || $refundOnly ? 'refund' : 'payment'))
+              @php($defaultType = $departed ? 'payment' : old('type', $cancelled || $refundOnly ? 'refund' : 'payment'))
               <select id="type" name="type" class="field !py-2">
-                @unless ($refundOnly)
-                  <option value="payment" @selected($defaultType === 'payment')>{{ $pt('type_payment') }}</option>
-                @endunless
-                <option value="refund" @selected($defaultType === 'refund')>{{ $pt('type_refund') }}</option>
+                @if ($departed)
+                  <option value="payment" selected>{{ $pt('type_late_payment') }}</option>
+                @else
+                  @unless ($refundOnly)
+                    <option value="payment" @selected($defaultType === 'payment')>{{ $pt('type_payment') }}</option>
+                  @endunless
+                  <option value="refund" @selected($defaultType === 'refund')>{{ $pt('type_refund') }}</option>
+                @endif
               </select>
             </div>
             <div>
@@ -390,7 +416,6 @@
               <label class="label" for="amount">{{ $pt('amount') }}</label>
               {{-- max: what is still due for a payment, what was received for a refund (switched by the type below;
                    checked again on the locked booking, BookingPayments::record()) --}}
-              @php($received = max(0, round((float) $booking->amount_paid, 2)))
               <input id="amount" name="amount" type="number" step="0.01" min="0.01" class="field !py-2 tabular"
                      max="{{ $defaultType === 'refund' ? $received : $due }}" data-max-payment="{{ $due }}" data-max-refund="{{ $received }}"
                      value="{{ old('amount', $defaultType === 'refund' ? '' : ($due ?: '')) }}">
@@ -434,6 +459,7 @@
           </label>
           <button class="btn btn-primary btn-sm" data-record-payment>{{ $pt('record') }}</button>
         </form>
+        @endif
       </section>
 
       {{-- Step 63: each time the guest went to EasyKash to pay (pending: not paid, or not confirmed yet) --}}
@@ -536,6 +562,17 @@
           amount.max = refund ? amount.dataset.maxRefund : amount.dataset.maxPayment;
           if (hint) hint.textContent = refund ? hint.dataset.textRefund : hint.dataset.textPayment;
           if (!refund && !amount.value && +amount.dataset.maxPayment > 0) amount.value = amount.dataset.maxPayment;
+        });
+      })();
+
+      // Departed sailing, admins: "Accept a late payment" shows the late payment form
+      (function () {
+        var btn = document.querySelector('[data-late-unlock]');
+        if (!btn) return;
+        btn.addEventListener('click', function () {
+          document.querySelector('[data-payment-form]').hidden = false;
+          btn.hidden = true;
+          document.getElementById('amount').focus();
         });
       })();
 

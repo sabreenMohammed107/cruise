@@ -304,6 +304,9 @@ class BookingController extends Controller
             'received_at' => ['required', 'date', 'before_or_equal:now'],
             // Step 63: email the guest a receipt (what was received, what is left, by when)
             'notify_guest' => ['nullable', 'boolean'],
+            // Sent only by the late payment form of a departed sailing, shown to admins once they press "Accept a
+            // late payment" (BookingPayments::record() checks the gate too)
+            'late_payment' => ['nullable', 'boolean'],
             // Optional proof, several files: photos or PDFs (checked on the content), each within the upload limit
             'receipts' => ['nullable', 'array', 'max:'.PaymentReceipt::MAX_FILES],
             'receipts.*' => ['file', 'mimes:'.implode(',', PaymentReceipt::TYPES), 'max:'.intdiv(PaymentReceipt::maxBytes(), 1024)],
@@ -315,7 +318,7 @@ class BookingController extends Controller
             'receipts.*.max' => $tooBig = 'Receipt :position is too large: the limit is '.PaymentReceipt::maxLabel().' per file. Send a smaller photo or PDF.',
             'receipts.*.uploaded' => $tooBig,
         ]);
-        unset($data['receipts'], $data['notify_guest']);
+        unset($data['receipts'], $data['notify_guest'], $data['late_payment']);
         // Step 63: was the deposit still missing before this payment? (then this one may complete it)
         $depositWasMissing = $booking->depositOutstanding() > 0;
 
@@ -328,7 +331,7 @@ class BookingController extends Controller
 
             // Locked, checked again on the locked booking (at most what is still due / received), totals and status
             // updated: step 46. Over the limit → a ValidationException on "amount", the files go below
-            $payments->record($booking, $data, $request->user(), $stored);
+            $payment = $payments->record($booking, $data, $request->user(), $stored, $request->boolean('late_payment'));
         } catch (Throwable $e) {
             foreach ($stored as $receipt) {
                 Storage::disk(PaymentReceipt::DISK)->delete($receipt['path']);
@@ -336,15 +339,16 @@ class BookingController extends Controller
             throw $e;
         }
 
-        $what = $data['type'] === PaymentType::Refund->value ? 'Refund' : 'Payment';
+        $what = $data['type'] === PaymentType::Refund->value ? 'Refund' : ($payment->after_departure ? 'Late payment (after departure)' : 'Payment');
         $with = match (count($stored)) {
             0 => '.',
             1 => ' with 1 receipt.',
             default => ' with '.count($stored).' receipts.',
         };
 
-        // A payment on a cancelled booking (e.g. cancelled for non-payment): it stays cancelled until restored
-        $still = $data['type'] === PaymentType::Payment->value && $booking->status === BookingStatus::Cancelled
+        // A payment on a cancelled booking (e.g. cancelled for non-payment): it stays cancelled until restored (not
+        // once the sailing has departed: it can't be restored any more)
+        $still = $data['type'] === PaymentType::Payment->value && $booking->status === BookingStatus::Cancelled && ! $payment->after_departure
             ? ' The booking is still cancelled: restore it if the guest is keeping it.'
             : '';
 

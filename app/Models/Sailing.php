@@ -124,6 +124,16 @@ class Sailing extends Model
         return today();
     }
 
+    /**
+     * Departing today or earlier (archiveCutoff()), or with no date: a cancelled booking can't be restored
+     * (BookingService::restoreProblems()) and nothing more is recorded on its bookings, except a late payment an
+     * admin accepted (BookingPayments::record()).
+     */
+    public function hasDeparted(): bool
+    {
+        return $this->departure_date === null || $this->departure_date->lessThanOrEqualTo(self::archiveCutoff());
+    }
+
     /** Departing today, at sea or back: shown in Admin → Cruises → Archive, not in the cruises list. */
     public function scopeFinished(Builder $query): void
     {

@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Payment extends Model
 {
     protected $fillable = [
-        'booking_id', 'type', 'method', 'amount', 'currency', 'reference', 'notes', 'received_at', 'recorded_by',
+        'booking_id', 'type', 'method', 'amount', 'currency', 'reference', 'notes', 'received_at', 'recorded_by', 'after_departure',
     ];
 
     protected function casts(): array
@@ -25,6 +25,8 @@ class Payment extends Model
             'method' => PaymentMethod::class,
             'amount' => 'decimal:2',
             'received_at' => 'datetime',
+            // A late payment an admin accepted after the sailing departed (BookingPayments::record())
+            'after_departure' => 'boolean',
         ];
     }
 

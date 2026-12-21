@@ -297,7 +297,7 @@ class BookingService
 
         if (! $sailing || $sailing->status === SailingStatus::Cancelled) {
             $problems['blocking'][] = 'The sailing was cancelled.';
-        } elseif (! $sailing->departure_date || $sailing->departure_date->lessThanOrEqualTo(Sailing::archiveCutoff())) {
+        } elseif ($sailing->hasDeparted()) {
             $problems['blocking'][] = 'The sailing has already departed'.($sailing->departure_date ? ' ('.$sailing->departure_date->format('j M Y').')' : '').'.';
         }
         if ($problems['blocking']) {
