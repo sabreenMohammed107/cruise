@@ -32,6 +32,11 @@
       'whole' => $pt('errors.discount_too_much', ['total' => '__TOTAL__']),
       'below' => $pt('errors.below_received', ['net' => '__NET__', 'received' => '__RECEIVED__', 'max' => '__MAX__']),
   ];
+  // Restoring (BookingService::restorePrice()): today's price, null when it can't be worked out. A change, up or
+  // down, is approved in its dialog first; the server refuses it without that approval
+  $restorePrice = $restore['price'] ?? null;
+  $restorePriceChanged = $cancelled && $restorePrice && $restorePrice['changed'];
+  $signedMoney = fn (float $usd) => ($usd > 0 ? '+' : '').Format::money($usd, 2);
 @endphp
 
 @section('title', 'Booking '.$booking->reference)
@@ -79,13 +84,24 @@
             @foreach ($restore['availability'] as $problem)<li>{{ $problem }}</li>@endforeach
           </ul>
         @endif
-        <form method="POST" action="{{ route('admin.bookings.restore', $booking) }}" class="mt-3 flex flex-wrap items-center gap-3"
-              onsubmit="return confirm('Restore booking {{ $booking->reference }}? It becomes active (confirmed) again, its cabins are taken back and the guest is emailed. With nothing paid it is held {{ (int) config('cruise.hold_hours') }} hours from now.')">
+        @if ($restorePriceChanged)
+          <p class="mt-2 font-semibold text-sun-600 tabular" data-restore-price-note>The price has changed since it was booked: {{ Format::money($restorePrice['old'], 2) }} then, {{ Format::money($restorePrice['new'], 2) }} today ({{ $signedMoney($restorePrice['diff']) }}). You will be asked to approve the new price before it is restored.</p>
+        @elseif (! $restorePrice)
+          <p class="mt-2 text-muted">Today's price can't be worked out (a cabin type is no longer offered on this sailing): restored, it keeps its price.</p>
+        @endif
+        <form method="POST" action="{{ route('admin.bookings.restore', $booking) }}" id="restore-form" class="mt-3 flex flex-wrap items-center gap-3"
+              @unless ($restorePriceChanged) onsubmit="return confirm('Restore booking {{ $booking->reference }}? It becomes active (confirmed) again, its cabins are taken back and the guest is emailed. With nothing paid it is held {{ (int) config('cruise.hold_hours') }} hours from now.')" @endunless>
           @csrf
           @if ($restore['availability'])
             <label class="flex items-center gap-2 font-semibold"><input type="checkbox" name="override_availability" value="1" required> Restore anyway</label>
           @endif
-          <button class="btn btn-outline btn-sm"><i data-icon="check" class="w-4 h-4"></i> Restore booking</button>
+          @if ($restorePriceChanged)
+            {{-- The price the admin approves in the dialog: refused if it is no longer today's when the form arrives --}}
+            <input type="hidden" name="expected_total" value="{{ number_format($restorePrice['new'], 2, '.', '') }}">
+            <button type="button" class="btn btn-outline btn-sm" data-restore-price-open><i data-icon="check" class="w-4 h-4"></i> Restore booking</button>
+          @else
+            <button class="btn btn-outline btn-sm"><i data-icon="check" class="w-4 h-4"></i> Restore booking</button>
+          @endif
         </form>
       @endif
     </div>
@@ -551,6 +567,48 @@
     </dialog>
   @endif
 
+  {{-- Restore at a changed price: old price, today's price and the difference, then approve (submits the restore form
+       with confirm_price_change) or cancel (the booking stays cancelled). Opens again by itself when the server sent
+       the admin back to approve (BookingController::restore()). --}}
+  @if ($restorePriceChanged)
+    @php($p = $restorePrice)
+    <dialog id="restore-price-dialog" class="w-[min(92vw,480px)] rounded-2xl p-0 shadow-xl backdrop:bg-ink/40" aria-labelledby="restore-price-title" @if (session('restore_price_review')) data-open-on-load @endif>
+      <div class="p-5 sm:p-6 grid gap-4 text-sm">
+        <div class="flex items-start justify-between gap-3">
+          <h2 id="restore-price-title" class="font-display font-semibold text-lg">The price has changed</h2>
+          <button type="button" class="text-muted hover:text-ink" data-restore-price-close aria-label="Cancel"><i data-icon="x" class="w-5 h-5"></i></button>
+        </div>
+        <p class="text-muted -mt-2">Booking {{ $booking->reference }} costs {{ $p['diff'] > 0 ? 'more' : 'less' }} today than when it was booked: the same sailing, cabins and guests at today's cabin prices and port taxes, keeping its agent rate, offers and promo code.</p>
+
+        <div class="rounded-xl border border-line bg-page/60 p-3 tabular">
+          <dl class="grid gap-1.5">
+            <div class="flex justify-between gap-3"><dt class="text-muted">Old price (when booked)</dt><dd class="font-bold" data-restore-price-old>{{ Format::money($p['old'], 2) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-muted">Today's price</dt><dd class="font-bold" data-restore-price-new>{{ Format::money($p['new'], 2) }}</dd></div>
+            <div class="flex justify-between gap-3 {{ $p['diff'] > 0 ? 'text-[#C42F2F]' : 'text-[#12805C]' }}"><dt class="font-bold">Difference</dt><dd class="font-display font-bold text-base" data-restore-price-diff>{{ $signedMoney($p['diff']) }}</dd></div>
+            @if ($p['adminDiscount'] > 0)
+              <div class="flex justify-between gap-3 pt-1.5 border-t border-line text-[#12805C]"><dt>Admin discount (kept)</dt><dd class="font-bold">− {{ Format::money($p['adminDiscount'], 2) }}</dd></div>
+              <div class="flex justify-between gap-3"><dt class="text-muted">New net total</dt><dd class="font-bold">{{ Format::money($p['grandTotal'], 2) }}</dd></div>
+            @endif
+            <div class="flex justify-between gap-3 pt-1.5 border-t border-line"><dt class="text-muted">Received</dt><dd class="font-bold">{{ Format::money($p['paid'], 2) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="font-bold">Still due at the new price</dt><dd class="font-display font-bold text-base text-ocean-800" data-restore-price-due>{{ Format::money($p['due'], 2) }}</dd></div>
+          </dl>
+          @if ($p['overpaid'] > 0)
+            <p class="mt-2 text-xs font-semibold text-[#C42F2F]">The guest has paid {{ Format::money($p['overpaid'], 2) }} more than the new total: record a refund after restoring.</p>
+          @endif
+          @if ($booking->inDisplayCurrency())
+            <p class="mt-2 text-xs text-muted">The guest sees {{ $booking->money($p['grandTotal']) }} instead of {{ $booking->money($p['oldGrandTotal']) }}, at the booking day's rate.</p>
+          @endif
+        </div>
+
+        <p class="text-xs text-muted">Approving saves the new price on the booking (its total and what is left to pay), restores it and writes the change in the team notes. Cancel leaves the booking cancelled.</p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <button type="button" class="btn btn-ghost btn-sm" data-restore-price-close>Cancel</button>
+          <button form="restore-form" name="confirm_price_change" value="1" class="btn btn-primary btn-sm" data-restore-price-approve>Approve &amp; restore with new price</button>
+        </div>
+      </div>
+    </dialog>
+  @endif
+
   @push('scripts')
     <script>
       // Payment form: the amount's limit follows the type (payment: still due; refund: received)
@@ -608,6 +666,23 @@
         update();
         if (dialog.hasAttribute('data-open-on-load')) dialog.showModal();
       })();
+
+      @if ($restorePriceChanged)
+      // Restore at a changed price: the restore button opens the price dialog (the availability override checked
+      // first, when shown); approving submits the restore form with confirm_price_change, cancelling closes it
+      (function () {
+        var dialog = document.getElementById('restore-price-dialog'), form = document.getElementById('restore-form');
+        if (!dialog || !form) return;
+        document.querySelectorAll('[data-restore-price-open]').forEach(function (b) {
+          b.addEventListener('click', function () { if (form.reportValidity()) dialog.showModal(); });
+        });
+        dialog.querySelectorAll('[data-restore-price-close]').forEach(function (b) { b.addEventListener('click', function () { dialog.close(); }); });
+        dialog.querySelector('[data-restore-price-approve]').addEventListener('click', function (e) {
+          if (!form.checkValidity()) { e.preventDefault(); dialog.close(); form.reportValidity(); }
+        });
+        if (dialog.hasAttribute('data-open-on-load')) dialog.showModal();
+      })();
+      @endif
 
       // Receipts: list the chosen files, and refuse too many / too large before uploading (the server checks again)
       (function () {

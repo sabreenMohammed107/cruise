@@ -348,6 +348,137 @@ class BookingService
     }
 
     /**
+     * What a cancelled booking costs today, checked before restoring it (Admin\BookingController::restore()): the same
+     * sailing, cabin types, guests and travellers at the cabin prices and port taxes set now, with the deal the booking
+     * had kept: its agent rate, its offers (even one that has ended or been used up since: its own use counts in that)
+     * and its promo code (while the code still applies to the booking). Compared with the total it was booked at,
+     * before any admin discount (Booking::totalBeforeAdminDiscount()); "changed" for any difference, up or down.
+     *
+     *   old / new / diff  the price before the admin discount: then, today, today − then
+     *   adminDiscount     the admin discount at the new price (a percentage is worked out again, a fixed amount kept)
+     *   grandTotal        the new net total (new − adminDiscount); oldGrandTotal the current one
+     *   paid / due        received so far, and what would be left to pay at the new price
+     *   overpaid          received above the new net total (to refund)
+     *   quote             PricingService::quoteBooking() at today's prices, saved by applyRestorePrice()
+     *
+     * Null when it can't be priced today (a cabin type is no longer offered on the sailing): the booking keeps its
+     * price. With $lock (inside the restore's transaction) the cabin price rows are locked.
+     *
+     * @return array{old: float, new: float, diff: float, changed: bool, adminDiscount: float, grandTotal: float, oldGrandTotal: float, paid: float, due: float, overpaid: float, quote: array}|null
+     */
+    public function restorePrice(Booking $booking, bool $lock = false): ?array
+    {
+        $booking->loadMissing(['cabins.travellers', 'sailing.cruise', 'agent']);
+        $snapshot = (array) $booking->price_snapshot;
+        // Older bookings without cabin rows: the one cabin type and the guests on the booking
+        $rows = $booking->cabins->isNotEmpty() ? $booking->cabins->values() : collect([null]);
+        $categoryOf = fn (?BookingCabin $row) => $row?->cabin_category_id ?? $booking->cabin_category_id;
+
+        $prices = SailingCabinPrice::with(['sailing.cruise', 'cabinCategory'])
+            ->where('sailing_id', $booking->sailing_id)->whereIn('cabin_category_id', $rows->map($categoryOf)->unique()->values())
+            ->when($lock, fn ($q) => $q->lockForUpdate())->get()->keyBy('cabin_category_id');
+
+        $cabins = [];
+        foreach ($rows as $i => $row) {
+            $price = $prices[$categoryOf($row)] ?? null;
+            if (! $price) {
+                return null;
+            }
+            $cabins[] = [
+                'price' => $price,
+                'guests' => $row ? ['adult' => (int) $row->adults, 'child' => (int) $row->children, 'infant' => (int) $row->infants] : $booking->guestCounts(),
+                // The agent rate the booking had, cabin by cabin (0 for B2C, or when an offer replaced the commission)
+                'agentPercent' => (float) ($snapshot['cabins'][$i]['agent']['percent'] ?? $snapshot['agent']['percent'] ?? 0),
+                'travellers' => $row ? $this->offerTravellers($row) : [],
+            ];
+        }
+
+        // The offers the booking had (by id, whatever their dates and uses now) and its promo code
+        $offerIds = array_values(array_filter(array_column((array) ($snapshot['offers'] ?? []), 'id')));
+        $offers = $offerIds ? Offer::whereKey($offerIds)->orderBy('id')->get() : collect();
+        $promo = $booking->promo_code_id ? PromoCode::find($booking->promo_code_id) : null;
+        $agent = $booking->isAgentBooking() ? $booking->agent : null;
+
+        $quote = $this->pricing->quoteBooking($cabins, $promo, $offers, $booking->sailing->departure_date, $agent);
+
+        $old = round($booking->totalBeforeAdminDiscount(), 2);
+        $new = round((float) $quote['total'], 2);
+        $adminDiscount = 0.0;
+        if ($booking->hasAdminDiscount()) {
+            $adminDiscount = $booking->admin_discount_type
+                ? BookingPayments::discountAmount($new, $booking->admin_discount_type, (float) $booking->admin_discount_value)
+                : round((float) $booking->admin_discount_amount, 2);
+            $adminDiscount = min($adminDiscount, $new);
+        }
+        $grandTotal = round($new - $adminDiscount, 2);
+        $paid = round((float) $booking->amount_paid, 2);
+        $diff = round($new - $old, 2);
+
+        return [
+            'old' => $old,
+            'new' => $new,
+            'diff' => $diff,
+            'changed' => $diff != 0.0,
+            'adminDiscount' => $adminDiscount,
+            'grandTotal' => $grandTotal,
+            'oldGrandTotal' => round((float) $booking->grand_total, 2),
+            'paid' => $paid,
+            'due' => max(0, round($grandTotal - $paid, 2)),
+            'overpaid' => max(0, round($paid - $grandTotal, 2)),
+            'quote' => $quote,
+        ];
+    }
+
+    /**
+     * Restoring at today's price, once staff approved it (restorePrice()): the booking's totals, its cabins' prices and
+     * its price snapshot become today's; an admin discount stays (restorePrice() worked it out on the new price). With
+     * nothing paid on a deposit booking the deposit follows the new total. The caller syncs the payment totals
+     * (Booking::syncPaymentTotals(): what is left to pay and the payment status) and writes the team note.
+     */
+    public function applyRestorePrice(Booking $booking, array $price): void
+    {
+        $quote = $price['quote'];
+        $booking->forceFill([
+            'fare_total' => $quote['fare'],
+            'fees_total' => $quote['fees'],
+            'discount_total' => $quote['discount'],
+            'offer_discount_total' => $quote['offerDiscount'],
+            'agent_discount_total' => $quote['agent']['saving'] ?? 0,
+            'grand_total' => $price['grandTotal'],
+            'price_snapshot' => $quote,
+        ] + ($booking->hasAdminDiscount() ? ['admin_discount_amount' => $price['adminDiscount']] : []));
+        $booking->refreshDeposit();
+        $booking->save();
+
+        // The cabin rows, in the order restorePrice() priced them
+        foreach ($booking->cabins->values() as $i => $cabin) {
+            if ($part = $quote['cabins'][$i] ?? null) {
+                $cabin->forceFill(['fare_total' => $part['fare'], 'fees_total' => $part['fees'], 'price_snapshot' => $part])->save();
+            }
+        }
+    }
+
+    /**
+     * A booked cabin's travellers as the offers read them (PricingService::selectOffers()): "adult-1", "child-1", …
+     * counted within the cabin, with their date of birth and nationality.
+     *
+     * @return array<string, array{dob: ?string, nationality: ?string}>
+     */
+    private function offerTravellers(BookingCabin $cabin): array
+    {
+        $travellers = [];
+        $count = [];
+        // Already in band order (adults, children, infants), then slot
+        foreach ($cabin->travellers as $t) {
+            $band = $t->band->value;
+            $count[$band] = ($count[$band] ?? 0) + 1;
+            $travellers["{$band}-{$count[$band]}"] = ['dob' => $t->date_of_birth?->toDateString(), 'nationality' => $t->nationality];
+        }
+
+        return $travellers;
+    }
+
+    /**
      * The booking is saved either way; a mail failure is reported, not shown to the guest.
      */
     private function sendEmails(Booking $booking, ?string $newAccountPassword = null): void

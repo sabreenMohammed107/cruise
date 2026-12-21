@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\BookingPayments;
 use App\Services\BookingService;
 use App\Services\StaffNotifier;
+use App\Support\Format;
 use App\Support\MediaLibrary;
 use App\Support\TestAccounts;
 use Illuminate\Database\Eloquent\Builder;
@@ -127,15 +128,21 @@ class BookingController extends Controller
         Gate::authorize('view-booking', $booking);
         $booking->load(['sailing.cruise.ship', 'cabinCategory', 'cabins.cabinCategory', 'cabins.travellers', 'travellers', 'payments.recordedBy', 'payments.receipts', 'adminDiscountedBy', 'promoCode', 'user', 'seller', 'agent', 'agentTier', 'onlinePayments']);
 
+        // Cancelled: whether it can be restored, for the people who may (restore()), and at what price today: a
+        // change, up or down, is shown and has to be approved first (BookingService::restorePrice())
+        $restore = $booking->status === BookingStatus::Cancelled && Gate::allows('cancel-bookings')
+            ? $bookings->restoreProblems($booking)
+            : null;
+        if ($restore && ! $restore['blocking']) {
+            $restore['price'] = $bookings->restorePrice($booking);
+        }
+
         return view('admin.bookings.show', [
             'booking' => $booking,
             'policy' => $this->cancellationRule($booking),
             // The packages of the sailing (Admin → Cruises → Packages), so the team knows what the guest gets
             'packages' => $booking->sailing?->packages() ?? collect(),
-            // Cancelled: whether it can be restored, for the people who may (restore())
-            'restore' => $booking->status === BookingStatus::Cancelled && Gate::allows('cancel-bookings')
-                ? $bookings->restoreProblems($booking)
-                : null,
+            'restore' => $restore,
         ]);
     }
 
@@ -172,15 +179,28 @@ class BookingController extends Controller
      * new hold passes with nothing paid. Anything paid (part payments too) keeps it, as for every booking: no hold.
      * The guest is emailed (App\Mail\BookingRestored, in the booking's language), and the agent too on an agent
      * booking; the team notes record the restore, the new hold and who was emailed.
+     *
+     * The price is checked again under the lock (BookingService::restorePrice(): today's cabin prices, the booking's
+     * own deal). Unchanged: restored as it is. Changed, up or down: restored only with confirm_price_change and
+     * expected_total, the new price the admin approved in the dialog on the booking page; without them, or when the
+     * price moved again since the page was shown, nothing changes and the page opens the dialog with today's price.
+     * Approved: the totals and what is left to pay follow the new price, and the team notes record old → new.
      */
     public function restore(Request $request, Booking $booking, BookingService $bookings): RedirectResponse
     {
         $this->visible($booking);
         Gate::authorize('cancel-bookings');
         $override = $request->boolean('override_availability');
+        $confirmPrice = $request->boolean('confirm_price_change');
+        $expected = $request->input('expected_total');
         $staff = $request->user();
+        $money = fn (float $usd) => Format::money($usd, 2);
+        $signed = fn (float $usd) => ($usd > 0 ? '+' : '').Format::money($usd, 2);
+        // Set inside the transaction: the price needs approving (the page opens its dialog), or what was approved
+        $review = false;
+        $repriced = null;
 
-        $error = DB::transaction(function () use ($booking, $bookings, $override, $staff) {
+        $error = DB::transaction(function () use ($booking, $bookings, $override, $confirmPrice, $expected, $staff, $money, $signed, &$review, &$repriced) {
             // Read again under a lock: someone else may have restored it meanwhile
             $locked = Booking::query()->lockForUpdate()->find($booking->id);
             if ($locked->status !== BookingStatus::Cancelled) {
@@ -196,7 +216,27 @@ class BookingController extends Controller
                     .' Tick "Restore anyway" to restore it regardless.';
             }
 
+            // Today's price: a change is never restored without the admin's explicit approval of that exact price
+            $price = $bookings->restorePrice($locked, lock: true);
+            if ($price && $price['changed']) {
+                $change = "{$money($price['old'])} when booked, {$money($price['new'])} today ({$signed($price['diff'])})";
+                if (! $confirmPrice) {
+                    $review = true;
+
+                    return "Booking {$booking->reference} was not restored: its price has changed ({$change}). Approve the new price to restore it.";
+                }
+                if (! is_numeric($expected) || round((float) $expected, 2) !== $price['new']) {
+                    $review = true;
+
+                    return "Booking {$booking->reference} was not restored: the price changed again while you were reviewing it ({$change}). Check the new price and approve it again.";
+                }
+            }
+
             $locked->forceFill(['status' => BookingStatus::Confirmed, 'cancelled_at' => null, 'restored_at' => now()])->save();
+            if ($price && $price['changed']) {
+                $bookings->applyRestorePrice($locked, $price);
+                $repriced = $price;
+            }
             // Payments may have been recorded while it was cancelled: the totals first, then the hold
             $locked->syncPaymentTotals();
             // Nothing paid: a new hold from now, then cancelled automatically again if still nothing is paid
@@ -208,6 +248,12 @@ class BookingController extends Controller
             $hold = $locked->holdForDisplay();
             $note = '['.now()->format('j M Y, H:i')."] Restored to confirmed by {$who}."
                 .($problems['availability'] ? ' Availability overridden: '.implode(' ', $problems['availability']) : '')
+                .($repriced
+                    ? " Price changed since booking: {$money($repriced['old'])} → {$money($repriced['new'])} ({$signed($repriced['diff'])}), new price approved by {$who}."
+                        .($repriced['adminDiscount'] > 0 ? " Admin discount kept: −{$money($repriced['adminDiscount'])}, net total {$money($repriced['grandTotal'])}." : '')
+                        .' Received '.$money($repriced['paid']).', still due '.$money($repriced['due']).'.'
+                        .($repriced['overpaid'] > 0 ? " Received {$money($repriced['overpaid'])} more than the new total: refund it." : '')
+                    : ($price ? '' : ' Price not checked: a cabin type is no longer offered on this sailing, so it keeps its price.'))
                 .($hold
                     ? " Nothing paid: held again for {$hold['hours']} hours, until ".$hold['until']->format('j M Y, H:i').' Cairo time, then cancelled automatically if still unpaid.'
                     : ' Already paid in part or in full: no hold.');
@@ -217,7 +263,9 @@ class BookingController extends Controller
         });
 
         if ($error) {
-            return redirect()->route('admin.bookings.show', $booking)->with('error', $error);
+            // A price to approve: the booking page opens its dialog with today's price
+            return redirect()->route('admin.bookings.show', $booking)->with('error', $error)
+                ->with('restore_price_review', $review);
         }
 
         // After the transaction: the booking is restored whatever happens to the emails
@@ -229,6 +277,7 @@ class BookingController extends Controller
 
         $hold = $booking->holdForDisplay();
         $status = "Booking {$booking->reference} restored to confirmed."
+            .($repriced ? " New price {$money($repriced['new'])} (was {$money($repriced['old'])}), still due {$money($repriced['due'])}." : '')
             .($hold ? " Held {$hold['hours']} hours, until ".$hold['until']->format('j M Y, H:i').' Cairo time.' : '')
             .($sent ? ' Emailed to '.implode(' and ', $sent).'.' : '');
         $redirect = redirect()->route('admin.bookings.show', $booking)->with('status', $status);
