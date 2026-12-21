@@ -28,13 +28,15 @@ final class Format
 
     /**
      * [tag class, label] for a status badge. A booking shows where it stands (Booking::stage()): New while nothing
-     * is paid, Confirmed once a payment is recorded, or Cancelled; its status alone is "confirmed" for both.
+     * is paid, Pending balance while part paid, Confirmed once paid in full, or Cancelled; its status alone is
+     * "confirmed" for all but Cancelled.
      */
     public static function badge(Booking|BookingStatus|PaymentStatus|SailingStatus|AgentRequestStatus $status): array
     {
         if ($status instanceof Booking) {
             return match ($status->stage()) {
                 'new' => ['tag-sun', 'New'],
+                'part_paid' => ['tag-ocean', 'Pending balance'],
                 'confirmed' => ['tag-lagoon', 'Confirmed'],
                 default => ['tag-sun', 'Cancelled'],
             };

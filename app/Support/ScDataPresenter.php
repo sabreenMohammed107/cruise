@@ -171,6 +171,8 @@ class ScDataPresenter
             'ref' => $booking->reference,
             'status' => $booking->status->value,
             'paymentStatus' => $booking->payment_status->value,
+            // new / part_paid / confirmed / cancelled: "Confirmed" only once paid in full (dashboard.js)
+            'stage' => $booking->stage(),
             'cruiseId' => $cruise->slug,
             'sailingId' => $sailing->code,
             'cruiseName' => $cruise->tr('name'),

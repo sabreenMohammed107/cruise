@@ -159,7 +159,8 @@ class DepositBookingTest extends TestCase
         $this->pay($booking, 10);
         $booking->refresh();
         $this->assertSame(PaymentStatus::DepositPaid, $booking->payment_status);
-        $this->assertSame('confirmed', $booking->stage());
+        // Deposit in, balance still due: pending, not confirmed until paid in full
+        $this->assertSame('part_paid', $booking->stage());
         $this->assertNull($booking->heldUntil(), 'no more 24-hour hold once something is paid');
         $this->assertEquals(round((float) $booking->grand_total - $deposit, 2), (float) $booking->remaining_amount);
         $this->assertSame('balance', $booking->paymentPurposeNow());
@@ -169,6 +170,7 @@ class DepositBookingTest extends TestCase
         $booking->refresh();
         $this->assertSame(PaymentStatus::Paid, $booking->payment_status);
         $this->assertEquals(0, (float) $booking->remaining_amount);
+        $this->assertSame('confirmed', $booking->stage());
     }
 
     public function test_the_voucher_and_email_show_the_deposit_the_balance_due_date_and_the_deposit_policy(): void
@@ -178,7 +180,7 @@ class DepositBookingTest extends TestCase
         $booking->refresh();
 
         $this->get(BookingController::signedConfirmationUrl($booking))->assertOk()
-            ->assertSee('Confirmed · Deposit paid')
+            ->assertSee('Deposit paid · Awaiting the balance')->assertDontSee('</i> Confirmed</span>', false)
             ->assertSee('Payment summary')
             ->assertSee('Deposit (15%)')
             ->assertSee('14 Oct 2026 (60 days before departure)')

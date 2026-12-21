@@ -22,7 +22,9 @@ document.addEventListener('sc:ready', () => {
   const group = (b) => (b.status === 'cancelled' ? 'cancelled' : SC.daysUntil(b.departure) >= 0 ? 'upcoming' : 'past');
   const imgFor = (b) => SC.getCruise(b.cruiseId)?.image || b.image;
 
-  const STATUS = { upcoming: ['tag-lagoon', t('status_confirmed')], past: ['tag-ocean', t('status_completed')], cancelled: ['tag-sun', t('status_cancelled')] };
+  const STATUS = { upcoming: ['tag-lagoon', t('status_confirmed')], pending: ['tag-sun', t('status_pending')], past: ['tag-ocean', t('status_completed')], cancelled: ['tag-sun', t('status_cancelled')] };
+  // Upcoming: "Confirmed" only once paid in full (Booking::stage()), "Pending" while nothing or part is paid
+  const statusOf = (b, g) => STATUS[g === 'upcoming' && b.stage && b.stage !== 'confirmed' ? 'pending' : g];
   const PAYMENT = { unpaid: ['tag-sun', t('payment_unpaid')], partial: ['tag-sun', t('payment_partial')], deposit_paid: ['tag-ocean', t('payment_deposit_paid')], overdue: ['tag-sun', t('payment_overdue')], paid: ['tag-lagoon', t('payment_paid')], refunded: ['tag-ocean', t('payment_refunded')] };
   // Step 63: an upcoming booking with something left to pay (deposit bookings: by their balance due date)
   const owes = (b) => group(b) === 'upcoming' && b.remaining > 0;
@@ -41,7 +43,7 @@ document.addEventListener('sc:ready', () => {
     return `<article class="card overflow-hidden flex flex-col md:flex-row ${g === 'cancelled' ? 'opacity-80' : ''}">
       <div class="relative md:w-56 aspect-[16/9] md:aspect-auto"><img src="${imgFor(b)}" alt="" class="absolute inset-0 w-full h-full object-cover ${g !== 'upcoming' ? 'grayscale-[40%]' : ''}" loading="lazy"></div>
       <div class="flex-1 p-5">
-        <div class="flex flex-wrap items-center gap-2"><span class="tag ${STATUS[g][0]}">${STATUS[g][1]}</span>${g === 'upcoming' ? paymentTag(b) : ''}${g === 'upcoming' && days >= 0 ? `<span class="text-xs font-bold text-muted">${days === 0 ? t('sails_today') : SC.tc('account.sails_in', days)}</span>` : ''}</div>
+        <div class="flex flex-wrap items-center gap-2"><span class="tag ${statusOf(b, g)[0]}">${statusOf(b, g)[1]}</span>${g === 'upcoming' ? paymentTag(b) : ''}${g === 'upcoming' && days >= 0 ? `<span class="text-xs font-bold text-muted">${days === 0 ? t('sails_today') : SC.tc('account.sails_in', days)}</span>` : ''}</div>
         <h3 class="font-display font-semibold text-lg mt-2">${SC.esc(b.cruiseName)}</h3>
         <p class="text-sm text-muted">${SC.fmtDate(b.departure)} – ${SC.fmtDate(b.returnDate)}${SC.lang() === 'ar' ? '، ' : ', '}${SC.esc(SC.port(b.departurePort))}</p>
         <dl class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">

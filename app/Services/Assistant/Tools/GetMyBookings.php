@@ -57,11 +57,12 @@ class GetMyBookings extends Tool
                 'departure_date' => $this->date($b->sailing?->departure_date),
                 'cabins' => $b->cabinSummary(),
                 'guests' => $b->guestCounts(),
-                'status' => $b->status->value,
+                // new (nothing paid), part_paid (pending, waiting for the rest), confirmed (paid in full) or cancelled
+                'status' => $b->stage(),
                 'payment_status' => $b->payment_status->value,
                 'total' => $b->money($b->grand_total),
                 'paid' => $b->money($b->amount_paid),
-                'amount_due' => $b->money($b->amountDue()),
+                'amount_due' => $b->dueLabel(),
                 'voucher_url' => route('booking.confirmation', $b),
             ])
             ->all();

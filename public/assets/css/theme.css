@@ -356,6 +356,15 @@ body.has-mobile-bar { --fab-lift: 4.75rem; }
 .voucher-itinerary { display: grid; gap: .75rem; }
 .voucher-itinerary li { display: grid; grid-template-columns: 6.5rem 1fr; gap: .75rem; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
 .voucher-itinerary li:last-child { border-bottom: 0; padding-bottom: 0; }
+/* The status pill in the blue bar stays on one line (the part-paid wording is long) */
+.voucher-bar .rounded-full { white-space: nowrap; }
+/* Contact details under the travellers: the section's sides, no top (the travellers above already have it) */
+#voucher-contact { padding: 0 1.5rem 1.5rem; }
+@media (min-width: 640px) { #voucher-contact { padding: 0 1.75rem 1.75rem; } }
+/* Travellers on a phone: the six columns wrap (dates over two lines) instead of running off the card */
+@media (max-width: 639px) {
+  .voucher-table[data-travellers] th, .voucher-table[data-travellers] td { padding-inline: .3rem; white-space: normal; }
+}
 
 /* Voucher PDF sheets (#voucher-print, built by the script in booking/confirmation.blade.php only while the
    "Download voucher" PDF is made, then removed): one A4 sheet each, header banner, a 6mm gap, content, footer banner
@@ -374,6 +383,10 @@ body.has-mobile-bar { --fab-lift: 4.75rem; }
 .voucher-sheet .voucher-cont { padding-top: 0; }
 .voucher-sheet .voucher-bar { padding: 5mm 6mm; border-radius: 3mm; }
 .voucher-sheet dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* ... but the payment summary stays a list (label and amount on each row), and the contact details take two columns */
+.voucher-sheet #payment-summary dl { grid-template-columns: minmax(0, 1fr); }
+.voucher-sheet #voucher-contact { padding: 0 0 4mm; }
+.voucher-sheet #voucher-contact dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .voucher-sheet .voucher-itinerary li { padding-bottom: 3mm; margin-bottom: 3mm; border-bottom: 1px solid var(--line); }
 .voucher-sheet .voucher-cont .voucher-itinerary { margin-top: 0; }
 .voucher-sheet .voucher-fare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -407,6 +420,9 @@ body.has-mobile-bar { --fab-lift: 4.75rem; }
   #voucher .voucher-hold-wrap { padding: 4mm 0 0; }
   #voucher .voucher-bar { padding: 5mm 6mm; border-radius: 3mm; }
   #voucher dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #voucher #payment-summary dl { grid-template-columns: minmax(0, 1fr); }
+  #voucher #voucher-contact { padding: 0 0 4mm; }
+  #voucher #voucher-contact dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #voucher .voucher-fare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* Nothing splits across pages: the blue bar, the trip details, the fare lists, a traveller row, an itinerary day;
      a section title stays with what follows it. No forced breaks anywhere. */

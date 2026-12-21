@@ -197,18 +197,22 @@ class Booking extends Model
     /**
      * Where the booking stands in the admin (Bookings tabs, status badge) and on the voucher:
      *   new        not cancelled and nothing paid yet: held for config cruise.hold_hours, then cancelled automatically
-     *   confirmed  not cancelled and something paid (part or in full)
+     *   part_paid  not cancelled, something paid but less than the net total: pending, waiting for the rest
+     *              (no hold: it is never cancelled for being unpaid; deposit bookings follow their balance due date)
+     *   confirmed  not cancelled and paid in full (nothing left to pay)
      *   cancelled  cancelled
-     * status stays "confirmed" for new bookings too: they are sold (their cabins are taken) and count in the reports.
+     * status stays "confirmed" for new and part-paid bookings too: they are sold (their cabins are taken) and count in
+     * the reports. Only this stage, which is worked out from the amounts, says whether the guest sees "Confirmed".
      */
-    public const STAGES = ['new', 'confirmed', 'cancelled'];
+    public const STAGES = ['new', 'part_paid', 'confirmed', 'cancelled'];
 
     public function stage(): string
     {
         return match (true) {
             $this->status === BookingStatus::Cancelled => 'cancelled',
-            (float) $this->amount_paid > 0 => 'confirmed',
-            default => 'new',
+            (float) $this->amount_paid <= 0 => 'new',
+            $this->amountDue() > 0 => 'part_paid',
+            default => 'confirmed',
         };
     }
 
@@ -217,7 +221,10 @@ class Booking extends Model
     {
         match ($stage) {
             'cancelled' => $query->where('status', BookingStatus::Cancelled),
-            'confirmed' => $query->where('status', BookingStatus::Confirmed)->where('amount_paid', '>', 0),
+            'part_paid' => $query->where('status', BookingStatus::Confirmed)->where('amount_paid', '>', 0)
+                ->whereColumn('amount_paid', '<', 'grand_total'),
+            'confirmed' => $query->where('status', BookingStatus::Confirmed)->where('amount_paid', '>', 0)
+                ->whereColumn('amount_paid', '>=', 'grand_total'),
             default => $query->where('status', BookingStatus::Confirmed)->where('amount_paid', '<=', 0),
         };
     }
@@ -474,12 +481,61 @@ class Booking extends Model
     /** chargeFor() written out: "$346.50", "EGP 17,325", "17,325 جنيه مصري". */
     public function chargeLabel(float $usd): string
     {
-        $charge = $this->chargeFor($usd);
+        return $this->chargeText($this->chargeFor($usd));
+    }
+
+    /**
+     * What is left to pay in the currency the guest booked in, as the total shown less the paid amount shown, each
+     * rounded as the guest sees it. Rounding the USD balance on its own could be one pound off what the guest can
+     * work out from the page (54,790 − 24,791 shown as 29,998 instead of 29,999).
+     *
+     * @return array{amount: float, currency: string}
+     */
+    public function dueCharge(): array
+    {
+        $total = $this->chargeFor((float) $this->grand_total);
+        $paid = $this->chargeFor((float) $this->amount_paid);
+        $amount = $this->amountDue() > 0 ? max(0, round($total['amount'] - $paid['amount'], 2)) : 0.0;
+
+        return ['amount' => $amount, 'currency' => $total['currency']];
+    }
+
+    /** dueCharge() written out: "EGP 29,999", "$1,250.50". */
+    public function dueLabel(): string
+    {
+        return $this->chargeText($this->dueCharge());
+    }
+
+    /**
+     * What "Pay now" asks for in the booked currency (amountPayableNow()): the whole balance is dueCharge(), so the
+     * button and EasyKash say the same amount as "Remaining balance"; a deposit (or the rest of one) is chargeFor().
+     *
+     * @return array{amount: float, currency: string}
+     */
+    public function payableCharge(): array
+    {
+        $usd = $this->amountPayableNow();
+        $due = $this->dueCharge();
+
+        return $usd > 0 && $usd >= $this->amountDue() && $due['amount'] > 0 ? $due : $this->chargeFor($usd);
+    }
+
+    /** payableCharge() written out. */
+    public function payableLabel(): string
+    {
+        return $this->chargeText($this->payableCharge());
+    }
+
+    /** A charge (chargeFor()) written out: whole amounts as money() shows them, USD cents when there are some. */
+    private function chargeText(array $charge): string
+    {
+        $currency = app(CurrencyService::class);
         if ($charge['currency'] !== CurrencyService::BASE || floor($charge['amount']) == $charge['amount']) {
-            return $this->money($usd);
+            // Already in the booked currency: rate 1
+            return $currency->format($charge['amount'], $charge['currency'], 1.0);
         }
 
-        return app(CurrencyService::class)->symbol(CurrencyService::BASE).number_format($charge['amount'], 2);
+        return $currency->symbol(CurrencyService::BASE).number_format($charge['amount'], 2);
     }
 
     /**

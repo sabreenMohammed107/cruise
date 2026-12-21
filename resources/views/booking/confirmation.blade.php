@@ -30,8 +30,11 @@
       ])->all()
       : [[null, $booking->travellers]];
   $cancelled = $booking->status === \App\Enums\BookingStatus::Cancelled;
-  // Confirmed once a payment is recorded (part or in full), "Pending payment" until then, as the admin (Booking::stage())
-  $paid = $booking->stage() === 'confirmed';
+  // As the admin (Booking::stage()): "Pending payment" while nothing is paid, part paid (pending, waiting for the
+  // rest) while something is still due, "Confirmed" only once paid in full
+  $stage = $booking->stage();
+  $paid = $stage === 'confirmed';
+  $partPaid = $stage === 'part_paid';
   // Step 63: the payment plan, what is due now and by when (App\Services\DepositPlan, OnlinePayments)
   $isDeposit = $booking->isDepositPlan();
   $pct = rtrim(rtrim(number_format((float) $booking->deposit_percentage, 2), '0'), '.');
@@ -89,9 +92,11 @@
               <span class="inline-flex items-center gap-1.5 rounded-full bg-sun-50 text-sun-600 px-3 py-1 text-sm font-bold">{{ __('site.confirmation.cancelled') }}</span>
             @elseif ($overdue)
               <span class="inline-flex items-center gap-1.5 rounded-full bg-sun-50 text-sun-600 px-3 py-1 text-sm font-bold"><i data-icon="alert" class="w-4 h-4"></i> {{ __('site.confirmation.balance_overdue') }}</span>
-            @elseif ($paid && $booking->depositIsPaid() && $booking->amountDue() > 0)
-              {{-- Step 63: confirmed with the deposit paid, the balance due later --}}
-              <span class="inline-flex items-center gap-1.5 rounded-full bg-[#E3F5EE] text-[#0E6B4C] px-3 py-1 text-sm font-bold" data-deposit-paid><i data-icon="check" class="w-4 h-4"></i> {{ __('site.confirmation.deposit_paid') }}</span>
+            @elseif ($partPaid && $booking->depositIsPaid())
+              {{-- Step 63: the deposit is paid, the balance due later; pending until it is paid in full --}}
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-ocean-50 text-ocean-700 px-3 py-1 text-sm font-bold" data-deposit-paid><i data-icon="clock" class="w-4 h-4"></i> {{ __('site.confirmation.deposit_paid') }}</span>
+            @elseif ($partPaid)
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-ocean-50 text-ocean-700 px-3 py-1 text-sm font-bold" data-part-paid><i data-icon="clock" class="w-4 h-4"></i> {{ __('site.confirmation.part_paid') }}</span>
             @elseif ($paid)
               <span class="inline-flex items-center gap-1.5 rounded-full bg-[#E3F5EE] text-[#0E6B4C] px-3 py-1 text-sm font-bold"><i data-icon="check" class="w-4 h-4"></i> {{ __('site.confirmation.confirmed') }}</span>
             @else
@@ -117,7 +122,10 @@
             <div class="rounded-2xl border border-line p-4 sm:p-5">
               <div class="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 class="font-bold">{{ __('site.payment.summary_title') }}</h3>
-                <span class="text-xs font-semibold text-muted">{{ $isDeposit ? __('site.payment.plan_deposit', ['percent' => $pct]) : __('site.payment.plan_full') }}</span>
+                {{-- The deposit plan, or where the payment stands: never "full payment" while something is still due --}}
+                <span class="text-xs font-semibold {{ $partPaid ? 'text-ocean-700' : 'text-muted' }}" data-payment-state>{{ $isDeposit
+                    ? __('site.payment.plan_deposit', ['percent' => $pct])
+                    : __('site.payment.'.match ($stage) { 'confirmed' => 'state_paid', 'part_paid' => 'state_part_paid', default => 'state_unpaid' }) }}</span>
               </div>
               <dl class="mt-3 grid gap-2 text-sm tabular">
                 <div class="flex justify-between gap-3"><dt class="text-muted">{{ __('site.payment.total') }}</dt><dd class="font-bold" dir="ltr">{{ $money($booking->grand_total) }}</dd></div>
@@ -125,7 +133,7 @@
                   <div class="flex justify-between gap-3" data-deposit-amount><dt class="text-muted">{{ __('site.payment.deposit', ['percent' => $pct]) }}</dt><dd class="font-bold" dir="ltr">{{ $booking->chargeLabel((float) $booking->deposit_amount) }}</dd></div>
                 @endif
                 <div class="flex justify-between gap-3"><dt class="text-muted">{{ __('site.payment.paid') }}</dt><dd class="font-bold" dir="ltr">{{ $booking->chargeLabel((float) $booking->amount_paid) }}</dd></div>
-                <div class="flex justify-between gap-3 pt-2 border-t border-line" data-remaining><dt class="font-bold">{{ __('site.payment.remaining') }}</dt><dd class="font-display font-bold text-lg {{ $booking->amountDue() > 0 ? 'text-ocean-800' : 'text-[#12805C]' }}" dir="ltr">{{ $booking->chargeLabel($booking->amountDue()) }}</dd></div>
+                <div class="flex justify-between gap-3 pt-2 border-t border-line" data-remaining><dt class="font-bold">{{ __('site.payment.remaining') }}</dt><dd class="font-display font-bold text-lg {{ $booking->amountDue() > 0 ? 'text-ocean-800' : 'text-[#12805C]' }}" dir="ltr">{{ $booking->dueLabel() }}</dd></div>
                 @if ($isDeposit && $booking->balance_due_date && $booking->amountDue() > 0)
                   <div class="flex justify-between gap-3" data-balance-due><dt class="text-muted">{{ __('site.payment.due_by') }}</dt><dd class="font-bold text-end">{{ __('site.payment.due_by_value', ['date' => $date($booking->balance_due_date), 'days' => $balanceDays]) }}</dd></div>
                 @endif
@@ -145,7 +153,7 @@
                   @if ($onlinePayment)
                     <form method="POST" action="{{ route('booking.pay', $booking) }}">
                       @csrf
-                      <button class="btn btn-accent w-full sm:w-auto" id="pay-now"><i data-icon="check" class="w-5 h-5"></i> {{ __('site.payment.pay_'.$purpose, ['amount' => $booking->chargeLabel($payable)]) }}</button>
+                      <button class="btn btn-accent w-full sm:w-auto" id="pay-now"><i data-icon="check" class="w-5 h-5"></i> {{ __('site.payment.pay_'.$purpose, ['amount' => $booking->payableLabel()]) }}</button>
                     </form>
                     <p class="text-xs text-muted mt-2">{{ __('site.payment.secure') }}</p>
                   @else
@@ -215,15 +223,19 @@
         <div class="p-6 sm:p-7" data-print-split="travellers">
           <h3 class="font-bold mb-3">{{ __('site.booking.travellers') }}</h3>
           {{-- One table per cabin when the booking has several (step 15). A table, not cards: each name has the full row
-               width, in its own direction (dir="auto", Arabic or Latin), and breaks only between words. --}}
+               width, in its own direction (dir="auto", Arabic or Latin), and breaks only between words.
+               Every detail the guest entered for each traveller (booking_travellers): full name, guest type, date of
+               birth, gender, nationality; "—" for one left empty. --}}
           @foreach ($groups as [$heading, $travellers])
             @if ($heading)<p class="text-sm font-bold text-muted {{ $loop->first ? '' : 'mt-5' }} mb-2">{{ $heading }}</p>@endif
-            <table class="voucher-table w-full text-sm">
+            <table class="voucher-table w-full text-sm" data-travellers>
               <thead>
                 <tr class="text-xs text-muted text-start">
                   <th class="w-8">#</th>
                   <th>{{ __('site.confirmation.traveller_name') }}</th>
                   <th class="w-px">{{ __('site.confirmation.traveller_type') }}</th>
+                  <th class="w-px">{{ __('site.confirmation.traveller_dob') }}</th>
+                  <th class="w-px">{{ __('site.confirmation.traveller_gender') }}</th>
                   <th class="w-px">{{ __('site.confirmation.traveller_nationality') }}</th>
                 </tr>
               </thead>
@@ -231,15 +243,37 @@
                 @foreach ($travellers as $t)
                   <tr>
                     <td class="text-muted tabular">{{ $loop->iteration }}</td>
-                    <td class="font-bold"><bdi dir="auto">{{ trim($t->first_name.' '.$t->last_name) }}</bdi></td>
+                    <td class="font-bold"><bdi dir="auto">{{ trim($t->first_name.' '.$t->last_name) ?: '—' }}</bdi></td>
                     <td class="whitespace-nowrap"><span class="tag tag-ocean">{{ $bandLabels[$t->band->value] ?? ucfirst($t->band->value) }}</span></td>
-                    <td class="whitespace-nowrap">{{ Bi::value('nationalities', $t->nationality) }}</td>
+                    <td class="whitespace-nowrap tabular" data-dob>{{ $t->date_of_birth ? $date($t->date_of_birth) : '—' }}</td>
+                    <td class="whitespace-nowrap">{{ $t->gender ? Bi::value('genders', ucfirst($t->gender->value)) : '—' }}</td>
+                    <td class="whitespace-nowrap">{{ filled($t->nationality) ? Bi::value('nationalities', $t->nationality) : '—' }}</td>
                   </tr>
                 @endforeach
               </tbody>
             </table>
           @endforeach
         </div>
+        {{-- The contact details given at booking (one per booking, with the primary guest): email and mobile, LTR
+             islands so in Arabic the "+" stays with the digits. Shown only when filled. --}}
+        @php
+          $contactPhone = trim(trim((string) $booking->contact_dial).' '.preg_replace('/\s+/', '', (string) $booking->contact_phone));
+          $contact = array_filter([
+              __('site.booking.email') => $booking->contact_email,
+              __('site.booking.mobile') => $contactPhone,
+          ], 'filled');
+        @endphp
+        @if ($contact)
+          {{-- Paddings in theme.css (#voucher-contact): screen, PDF sheets and print each have their own --}}
+          <div id="voucher-contact">
+            <h3 class="font-bold mb-3">{{ __('site.booking.contact') }}</h3>
+            <dl class="grid sm:grid-cols-2 gap-x-5 gap-y-2 text-sm">
+              @foreach ($contact as $label => $value)
+                <div><dt class="text-xs font-semibold text-muted">{{ $label }}</dt><dd class="font-bold mt-0.5"><span dir="ltr" class="inline-block max-w-full break-all">{{ $value }}</span></dd></div>
+              @endforeach
+            </dl>
+          </div>
+        @endif
         {{-- Step 63: the cancellation policy of a deposit booking (config/cruise_terms.php deposit_cancellation) --}}
         @if ($isDeposit && ! $cancelled && $depositPolicy['rows'])
           <div class="perf-x"></div>

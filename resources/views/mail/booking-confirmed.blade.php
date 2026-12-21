@@ -61,8 +61,8 @@
         <div style="font-weight:700;margin-bottom:4px;">{{ __('emails.next_title') }}</div>
         {{-- Our own text; the phone number put into it is escaped --}}
         @if ($payOnline)
-          {{ __('emails.next_pay_online', ['amount' => $booking->chargeLabel($payable)]) }}
-          <div style="margin-top:10px;"><a href="{{ $voucherUrl }}" style="display:inline-block;padding:9px 22px;background:#155C9E;border-radius:999px;color:#FFFFFF;font-weight:700;text-decoration:none;" data-pay-online>{{ __('emails.pay_online_button', ['amount' => $booking->chargeLabel($payable)]) }}</a></div>
+          {{ __('emails.next_pay_online', ['amount' => $booking->payableLabel()]) }}
+          <div style="margin-top:10px;"><a href="{{ $voucherUrl }}" style="display:inline-block;padding:9px 22px;background:#155C9E;border-radius:999px;color:#FFFFFF;font-weight:700;text-decoration:none;" data-pay-online>{{ __('emails.pay_online_button', ['amount' => $booking->payableLabel()]) }}</a></div>
         @else
           {!! __('emails.next_contact', ['hours' => (int) config('cruise.payment_contact_hours'), 'phone' => '<b dir="ltr">&#x2066;'.e($d['contact']['phone']).'&#x2069;</b>']) !!}
           {{ __('emails.next_no_online') }}

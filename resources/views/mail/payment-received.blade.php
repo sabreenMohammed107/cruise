@@ -28,7 +28,10 @@
     <tr>
       <td style="padding:14px 18px;font-size:14px;color:#0E4B36;text-align:{{ $start }};">
         @if ($left > 0)
-          <div style="font-weight:700;">{{ __('emails.paid_balance_left', ['amount' => $d['due'], 'date' => $booking->balance_due_date?->translatedFormat('j F Y') ?? '—']) }}</div>
+          {{-- With a balance due date (deposit plan): by when; otherwise part paid, pending until the rest is paid --}}
+          <div style="font-weight:700;">{{ $booking->balance_due_date
+              ? __('emails.paid_balance_left', ['amount' => $d['due'], 'date' => $booking->balance_due_date->translatedFormat('j F Y')])
+              : __('emails.paid_partial_left', ['amount' => $d['due']]) }}</div>
           @if ($booking->isDepositPlan())<div style="margin-top:6px;">{{ __('emails.deposit_warning', ['days' => (int) config('cruise.deposit.balance_days')]) }}</div>@endif
         @else
           <div style="font-weight:700;">{{ __('emails.paid_in_full') }}</div>

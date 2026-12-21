@@ -9,11 +9,12 @@
   @endif
 
   {{-- Tabs by where the booking stands (Booking::stage()): New is unpaid, held 24 hours then cancelled automatically;
-       Confirmed has a payment (part or in full). The page opens on New; the counts follow the other filters. --}}
+       Pending balance is part paid; Confirmed is paid in full. The page opens on New; the counts follow the other filters. --}}
   @php
     $stages = [
         'new' => ['New', 'Nothing paid yet: held 24 hours, then cancelled automatically'],
-        'confirmed' => ['Confirmed', 'A payment is recorded (part or in full)'],
+        'part_paid' => ['Pending balance', 'Part paid: waiting for the rest before it is confirmed'],
+        'confirmed' => ['Confirmed', 'Paid in full'],
         'cancelled' => ['Cancelled', 'Cancelled by the team or automatically'],
         'all' => ['All', 'Every booking'],
     ];
