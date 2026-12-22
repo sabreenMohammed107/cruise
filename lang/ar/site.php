@@ -430,6 +430,9 @@ return [
         'pay_full' => 'ادفع الآن · :amount',
         'secure' => 'دفع آمن بالبطاقة أو المحفظة الإلكترونية عبر EasyKash.',
         'offline' => 'سيتواصل معك فريقنا لترتيب الدفع بالتحويل البنكي أو نقدًا أو برابط دفع.',
+        // The staff member the booking is assigned to (bookings.seller_id), under the payment summary
+        'staff' => 'الموظف المسؤول عن الحجز',
+        'staff_phone' => 'رقم التواصل',
         'policy_title' => 'سياسة الإلغاء والاسترداد لحجزك بالعربون',
         'result_paid' => 'شكرًا لك! تم استلام دفعتك وتحديث حجزك.',
         'result_pending' => 'جارٍ معالجة دفعتك، وسنراسلك بالبريد الإلكتروني فور تأكيدها.',

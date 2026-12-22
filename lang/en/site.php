@@ -451,6 +451,9 @@ return [
         'pay_full' => 'Pay now · :amount',
         'secure' => 'Secure payment by card or mobile wallet through EasyKash.',
         'offline' => 'Our team will contact you to arrange payment by bank transfer, cash or a payment link.',
+        // The staff member the booking is assigned to (bookings.seller_id), under the payment summary
+        'staff' => 'Booking handled by',
+        'staff_phone' => 'Contact number',
         'policy_title' => 'Cancellation policy for your deposit booking',
         'result_paid' => 'Thank you! Your payment was received and your booking is updated.',
         'result_pending' => 'Your payment is being processed. We will email you as soon as it is confirmed.',

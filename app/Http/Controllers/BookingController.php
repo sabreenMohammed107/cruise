@@ -187,7 +187,10 @@ class BookingController extends Controller
         }
 
         return view('booking.confirmation', [
-            'booking' => $booking->load(['sailing.cruise.ship', 'sailing.cruise.itinerary', 'cabinCategory', 'cabins.cabinCategory', 'cabins.travellers', 'travellers']),
+            // seller: the staff member the booking is assigned to (Admin → Bookings), named on the voucher with their
+            // number; only the columns the voucher shows
+            'booking' => $booking->load(['sailing.cruise.ship', 'sailing.cruise.itinerary', 'cabinCategory', 'cabins.cabinCategory', 'cabins.travellers', 'travellers',
+                'seller:id,name,first_name,last_name,role,phone_dial,phone']),
             // "Included in your fare" / "Not included": the same lists as the cruise page (Admin → Cruise pages → Cruise details)
             'fare' => HomeSection::forPage('cruise')->only(['included', 'not_included'])
                 ->filter(fn (HomeSection $s) => $s->is_visible !== false && $s->items->isNotEmpty()),

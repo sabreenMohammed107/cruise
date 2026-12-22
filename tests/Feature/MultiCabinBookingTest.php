@@ -150,7 +150,7 @@ class MultiCabinBookingTest extends TestCase
         $booking = Booking::latest('id')->firstOrFail();
 
         $this->get($url)->assertOk()
-            ->assertSee('>Cabins</dt>', false)->assertSee('2 cabins')
+            ->assertSee('<span class="voucher-facts-label text-xs font-semibold text-muted">Cabins</span>', false)->assertSee('2 cabins')
             ->assertSee('Cabin 1 · Balcony Cabin (2 adults)')->assertSee('Cabin 2 · Interior Cabin (1 adult + 1 child)');
 
         $account = app(ScDataPresenter::class)->booking($booking->fresh());
