@@ -37,7 +37,7 @@
               <p class="text-xs font-semibold whitespace-nowrap {{ $b->balanceDatePassed() ? 'text-[#C42F2F]' : 'text-muted' }}" title="Deposit booking: balance due 60 days before departure" data-balance-due>by {{ Format::date($b->balance_due_date) }}</p>
             @endif
           </td>
-          <td class="p-3"><div class="flex flex-wrap gap-1">@include('admin.partials.badge', ['status' => $b])@include('admin.partials.badge', ['status' => $b->payment_status])@include('admin.partials.currency-tag', ['booking' => $b])</div></td>
+          <td class="p-3"><div class="flex flex-wrap gap-1">@include('admin.partials.badge', ['status' => $b])@include('admin.partials.badge', ['status' => $b->payment_status])@include('admin.partials.currency-tag', ['booking' => $b])@if ($b->reconfirm_requested_at && $b->status === \App\Enums\BookingStatus::Cancelled)<span class="tag tag-sun" data-reconfirm-tag>Reconfirm requested</span>@endif</div></td>
           <td class="p-3">
             @if ($assignees->isNotEmpty())
               <form method="POST" action="{{ route('admin.bookings.seller', $b) }}">

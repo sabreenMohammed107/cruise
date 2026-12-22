@@ -27,6 +27,8 @@ return [
         'agents' => 'Become our agent',
         'my_bookings' => 'My bookings',
         'my_account' => 'My account',
+        // Agents only: the agent portal (/agent)
+        'agent_portal' => 'Agent portal',
         'admin' => 'Admin',
         'sign_in' => 'Sign in',
         'sign_out' => 'Sign out',

@@ -37,6 +37,7 @@
           [$icon, $tone, $kind] = match ($n->data['type'] ?? null) {
               'booking_assigned' => ['user', 'bg-sun-50 text-sun-600', 'Booking assigned to me'],
               'contact_message_assigned' => ['chat', 'bg-lagoon-50 text-lagoon-600', __('admin_contact_messages.notification.kind')],
+              'reconfirm_requested' => ['alert', 'bg-sun-50 text-sun-600', 'Reconfirm request'],
               default => ['ship', 'bg-ocean-50 text-ocean-600', 'New booking'],
           };
           $url = $n->data['url'] ?? null;

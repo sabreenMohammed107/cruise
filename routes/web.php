@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\Agent\BookingController as AgentBookingController;
+use App\Http\Controllers\Agent\DashboardController as AgentDashboardController;
+use App\Http\Controllers\Agent\ReportController as AgentReportController;
 use App\Http\Controllers\AgentController;
 use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\AssistantReportController;
@@ -17,6 +20,7 @@ use App\Http\Controllers\PreBoardingGuideController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\TermsController;
 use App\Http\Middleware\BlockBookingsWhenPaused;
+use App\Http\Middleware\EnsureAgent;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -99,6 +103,22 @@ Route::middleware('guest:web')->group(function () {
     Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:5,1')->name('password.update');
 });
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth:web')->name('logout');
+
+/*
+|--------------------------------------------------------------------------
+| Agent portal (B2B): signed-in agents only (EnsureAgent)
+|--------------------------------------------------------------------------
+*/
+// Their own bookings (bookings.agent_id), a request to reconfirm one cancelled for non-payment (the team restores it,
+// App\Services\AgentReconfirm), and their reports (App\Services\AgentStatement)
+Route::middleware(['auth:web', EnsureAgent::class])->prefix('agent')->name('agent.')->group(function () {
+    // The dashboard: figures, the last months, what needs doing, next departures
+    Route::get('/', AgentDashboardController::class)->name('dashboard');
+    Route::get('/bookings', [AgentBookingController::class, 'index'])->name('bookings');
+    Route::get('/bookings/{booking:reference}', [AgentBookingController::class, 'show'])->name('bookings.show');
+    Route::post('/bookings/{booking:reference}/reconfirm', [AgentBookingController::class, 'reconfirm'])->middleware('throttle:5,1')->name('bookings.reconfirm');
+    Route::get('/reports', AgentReportController::class)->name('reports');
+});
 
 Route::middleware('auth:web')->prefix('account')->name('account')->group(function () {
     Route::get('/', [AccountController::class, 'show']);

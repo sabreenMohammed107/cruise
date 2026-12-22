@@ -59,6 +59,9 @@ class LoginController extends Controller
         $intended = $request->session()->pull('url.intended');
         $path = $intended ? (parse_url($intended, PHP_URL_PATH) ?? '') : '';
 
-        return $intended && ! str_starts_with($path, '/admin') ? $intended : route('account');
+        // Agents land on their dashboard (agent portal), customers on their account
+        $home = Auth::guard('web')->user()?->isAgent() ? route('agent.dashboard') : route('account');
+
+        return $intended && ! str_starts_with($path, '/admin') ? $intended : $home;
     }
 }

@@ -9,7 +9,9 @@ use App\Models\User;
 use App\Notifications\BookingAssignedNotification;
 use App\Notifications\ContactMessageAssignedNotification;
 use App\Notifications\NewBookingCreatedNotification;
+use App\Notifications\ReconfirmRequestedNotification;
 use App\Support\TestAccounts;
+use Illuminate\Notifications\Notification as BaseNotification;
 use Illuminate\Support\Facades\Notification;
 use Throwable;
 
@@ -26,6 +28,21 @@ class StaffNotifier
      */
     public function newBooking(Booking $booking): void
     {
+        $this->toBookingTeam($booking, new NewBookingCreatedNotification($booking));
+    }
+
+    /**
+     * An agent asked to reconfirm their booking cancelled for non-payment (agent portal, App\Services\AgentReconfirm):
+     * to the same people as a new booking. Admins restore it (gate cancel-bookings); supervisors see the request.
+     */
+    public function reconfirmRequested(Booking $booking, bool $priceChanged = false): void
+    {
+        $this->toBookingTeam($booking, new ReconfirmRequestedNotification($booking, $priceChanged));
+    }
+
+    /** Admins, supervisors and the super admin; a test account's booking to the super admin only. */
+    private function toBookingTeam(Booking $booking, BaseNotification $notification): void
+    {
         try {
             $roles = TestAccounts::owns($booking)
                 ? [UserRole::SuperAdmin]
@@ -33,7 +50,7 @@ class StaffNotifier
             $staff = User::whereIn('role', $roles)->get();
 
             if ($staff->isNotEmpty()) {
-                Notification::send($staff, new NewBookingCreatedNotification($booking));
+                Notification::send($staff, $notification);
             }
         } catch (Throwable $e) {
             report($e);
