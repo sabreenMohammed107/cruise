@@ -40,6 +40,8 @@ class UnpaidBookings
                 $booking->forceFill([
                     'status' => BookingStatus::Cancelled,
                     'cancelled_at' => now(),
+                    // The agent can ask for such a booking to be reconfirmed (App\Services\AgentReconfirm)
+                    'cancel_reason' => Booking::CANCELLED_UNPAID,
                     'admin_notes' => trim(($booking->admin_notes ? $booking->admin_notes."\n" : '').$note),
                 ])->save();
                 $booking->syncPaymentTotals();

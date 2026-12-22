@@ -22,6 +22,8 @@ return [
         'agents' => 'كن وكيلنا',
         'my_bookings' => 'حجوزاتي',
         'my_account' => 'حسابي',
+        // Agents only: the agent portal (/agent)
+        'agent_portal' => 'بوابة الوكلاء',
         'admin' => 'لوحة التحكم',
         'sign_in' => 'تسجيل الدخول',
         'sign_out' => 'تسجيل الخروج',

@@ -115,7 +115,8 @@ class AgentAccountsTest extends TestCase
 
         // The agent signs in on the website with it, and is kept out of the admin panel
         auth('admin')->logout();
-        $this->post('/login', ['email' => 'omar@redseatravel.example', 'password' => $password])->assertRedirect(route('account'));
+        // Agents land on their dashboard (agent portal)
+        $this->post('/login', ['email' => 'omar@redseatravel.example', 'password' => $password])->assertRedirect(route('agent.dashboard'));
         $this->assertAuthenticatedAs($agent, 'web');
         $this->post('/admin/login', ['email' => 'omar@redseatravel.example', 'password' => $password]);
         $this->assertGuest('admin');

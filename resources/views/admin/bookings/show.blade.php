@@ -70,6 +70,17 @@
 
   {{-- Restore a cancelled booking to confirmed (e.g. cancelled for non-payment, then paid): the same people as
        cancelling, gate cancel-bookings. $restore: BookingService::restoreProblems(), null for everyone else. --}}
+  {{-- The agent asked to reconfirm it from the agent portal (App\Services\AgentReconfirm): restoring it answers that --}}
+  @if ($cancelled && $booking->reconfirm_requested_at)
+    <div class="mt-5 rounded-2xl border border-sun-400 bg-sun-50 p-4 text-sm" data-reconfirm-request>
+      <p class="font-bold text-sun-600"><i data-icon="alert" class="w-4 h-4 inline -mt-0.5"></i> {{ $booking->agent?->company_name ?: ($booking->agent?->name ?? 'The agent') }} asked to reconfirm this booking on {{ Format::date($booking->reconfirm_requested_at->copy()->setTimezone(config('cruise.hold_timezone')), 'j M Y, H:i') }} Cairo time.</p>
+      @if ($booking->reconfirm_request_note)
+        <p class="mt-1">Their note: “{{ $booking->reconfirm_request_note }}”</p>
+      @endif
+      <p class="mt-1 text-muted">{{ $restore ? 'Restore it below to reconfirm it: the agent is emailed.' : 'An admin can restore it to reconfirm it.' }} The team notes record the price the agent saw.</p>
+    </div>
+  @endif
+
   @if ($cancelled && $restore)
     <div class="mt-5 rounded-2xl border border-line bg-page/60 p-4 text-sm" data-restore>
       <p class="font-bold">This booking is cancelled{{ $booking->cancelled_at ? ' since '.Format::date($booking->cancelled_at, 'j M Y, H:i') : '' }}.</p>

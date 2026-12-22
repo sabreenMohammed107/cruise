@@ -162,7 +162,7 @@ class BookingController extends Controller
         Gate::authorize('cancel-bookings');
         abort_if($booking->status === BookingStatus::Cancelled, 409);
 
-        $booking->update(['status' => BookingStatus::Cancelled, 'cancelled_at' => now()]);
+        $booking->forceFill(['status' => BookingStatus::Cancelled, 'cancelled_at' => now(), 'cancel_reason' => Booking::CANCELLED_BY_STAFF])->save();
         $booking->syncPaymentTotals();
 
         return back()->with('status', "Booking {$booking->reference} cancelled. Record any refund below.");
@@ -232,7 +232,11 @@ class BookingController extends Controller
                 }
             }
 
-            $locked->forceFill(['status' => BookingStatus::Confirmed, 'cancelled_at' => null, 'restored_at' => now()])->save();
+            // The agent's reconfirm request (agent portal), if any, is answered by the restore
+            $locked->forceFill([
+                'status' => BookingStatus::Confirmed, 'cancelled_at' => null, 'cancel_reason' => null, 'restored_at' => now(),
+                'reconfirm_requested_at' => null, 'reconfirm_request_note' => null,
+            ])->save();
             if ($price && $price['changed']) {
                 $bookings->applyRestorePrice($locked, $price);
                 $repriced = $price;

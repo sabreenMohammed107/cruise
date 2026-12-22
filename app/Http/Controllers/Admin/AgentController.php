@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\BookingStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\User;
+use App\Services\AgentStatement;
 use App\Support\TestAccounts;
 use Illuminate\View\View;
 
@@ -26,22 +26,12 @@ class AgentController extends Controller
         abort_if(in_array($agent->id, TestAccounts::hiddenFrom(request()->user()), true), 404);
 
         $bookings = $agent->agentBookings()->with(['sailing.cruise', 'cabinCategory', 'cabins.cabinCategory', 'agentTier'])->latest()->get();
-        $live = $bookings->where('status', '!=', BookingStatus::Cancelled);
-        $sum = fn ($rows, callable $amount) => (float) $rows->sum($amount);
 
         return view('admin.agents.show', [
             'agent' => $agent->load('agentTier'),
             'bookings' => $bookings,
-            'totals' => [
-                'count' => $live->count(),
-                'cancelled' => $bookings->count() - $live->count(),
-                'original' => $sum($live, fn (Booking $b) => $b->fare_total + $b->agent_discount_total),
-                'commission' => $sum($live, fn (Booking $b) => $b->agent_discount_total),
-                'promo' => $sum($live, fn (Booking $b) => $b->discount_total),
-                'net' => $sum($live, fn (Booking $b) => $b->grand_total),
-                'paid' => $sum($live, fn (Booking $b) => $b->amount_paid),
-                'due' => $sum($live, fn (Booking $b) => $b->amountDue()),
-            ],
+            // The same figures as the agent's own reports page (agent portal)
+            'totals' => AgentStatement::totals($bookings),
             // The promo column only when a booking used a code (cancelled ones too, as they are listed)
             'hasPromo' => $bookings->contains(fn (Booking $b) => (float) $b->discount_total > 0),
         ]);

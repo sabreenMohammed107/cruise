@@ -24,6 +24,8 @@ class Booking extends Model
         'adults', 'children', 'infants', 'contact_email', 'contact_dial', 'contact_phone',
         'fare_total', 'fees_total', 'discount_total', 'offer_discount_total', 'agent_discount_total', 'grand_total', 'amount_paid', 'currency', 'display_currency', 'exchange_rate', 'locale',
         'price_snapshot', 'confirmed_at', 'paid_at', 'cancelled_at', 'hold_until', 'restored_at', 'admin_notes', 'seller_id',
+        // Agent portal: why it was cancelled, and the agent's request to reconfirm it (App\Services\AgentReconfirm)
+        'cancel_reason', 'reconfirm_requested_at', 'reconfirm_request_note',
         // Step 63: the payment plan chosen at checkout (App\Services\DepositPlan::columns())
         'payment_plan', 'deposit_percentage', 'deposit_amount', 'remaining_amount', 'balance_due_date',
     ];
@@ -65,6 +67,7 @@ class Booking extends Model
             'cancelled_at' => 'datetime',
             'hold_until' => 'datetime',
             'restored_at' => 'datetime',
+            'reconfirm_requested_at' => 'datetime',
         ];
     }
 
@@ -205,6 +208,11 @@ class Booking extends Model
      * the reports. Only this stage, which is worked out from the amounts, says whether the guest sees "Confirmed".
      */
     public const STAGES = ['new', 'part_paid', 'confirmed', 'cancelled'];
+
+    /** bookings.cancel_reason: cancelled automatically for non-payment (UnpaidBookings), or by staff in the panel. */
+    public const CANCELLED_UNPAID = 'unpaid';
+
+    public const CANCELLED_BY_STAFF = 'staff';
 
     public function stage(): string
     {

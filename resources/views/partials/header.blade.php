@@ -22,7 +22,12 @@
     <div class="ms-auto flex items-center gap-2">
       @include('partials.currency-switch', ['class' => 'hidden sm:inline-flex'])
       <button class="hidden sm:inline-flex btn btn-ghost btn-sm" data-dir-toggle title="عربي / English">@bi('site.nav.switch_language')</button>
-      <a href="{{ route('account') }}#bookings" class="hidden md:inline-flex btn btn-ghost btn-sm {{ $active === 'dashboard' ? 'bg-ocean-50' : '' }}"><i data-icon="ticket" class="w-4 h-4"></i> @bi('site.nav.my_bookings')</a>
+      @if ($user?->isAgent())
+        {{-- Agents: their bookings, reconfirm requests and reports are in the agent portal (/agent) --}}
+        <a href="{{ route('agent.dashboard') }}" class="hidden md:inline-flex btn btn-ghost btn-sm {{ $active === 'agent' ? 'bg-ocean-50' : '' }}" data-agent-portal-link><i data-icon="chart" class="w-4 h-4"></i> @bi('site.nav.agent_portal')</a>
+      @else
+        <a href="{{ route('account') }}#bookings" class="hidden md:inline-flex btn btn-ghost btn-sm {{ $active === 'dashboard' ? 'bg-ocean-50' : '' }}"><i data-icon="ticket" class="w-4 h-4"></i> @bi('site.nav.my_bookings')</a>
+      @endif
       @auth('web')
         <a href="{{ route('account') }}#profile" class="hidden sm:inline-flex btn btn-primary btn-sm"><i data-icon="user" class="w-4 h-4"></i> @if ($user->first_name){{ $user->first_name }}@else @bi('site.nav.my_account') @endif</a>
       @else
@@ -40,7 +45,11 @@
       @foreach ($nav as $n)
         <a href="{{ $n['href'] }}" class="side-link {{ $n['id'] === $active ? 'is-active' : '' }}">@bi('site.nav.'.$n['id'])</a>
       @endforeach
-      <a href="{{ route('account') }}#bookings" class="side-link {{ $active === 'dashboard' ? 'is-active' : '' }}">@bi('site.nav.my_bookings')</a>
+      @if ($user?->isAgent())
+        <a href="{{ route('agent.dashboard') }}" class="side-link {{ $active === 'agent' ? 'is-active' : '' }}">@bi('site.nav.agent_portal')</a>
+      @else
+        <a href="{{ route('account') }}#bookings" class="side-link {{ $active === 'dashboard' ? 'is-active' : '' }}">@bi('site.nav.my_bookings')</a>
+      @endif
     </nav>
     <div class="mt-auto pt-6 grid gap-2">
       @auth('web')

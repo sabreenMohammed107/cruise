@@ -30,6 +30,7 @@
     new_booking: { icon: 'ship', tone: 'bg-ocean-50 text-ocean-600', link: 'View booking' },
     booking_assigned: { icon: 'user', tone: 'bg-sun-50 text-sun-600', link: 'View booking' },
     contact_message_assigned: { icon: 'chat', tone: 'bg-lagoon-50 text-lagoon-600', link: 'Open message' },
+    reconfirm_requested: { icon: 'alert', tone: 'bg-sun-50 text-sun-600', link: 'View booking' },
   };
 
   let timer = null;

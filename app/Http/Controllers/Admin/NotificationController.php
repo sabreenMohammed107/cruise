@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Notifications\BookingAssignedNotification;
 use App\Notifications\ContactMessageAssignedNotification;
 use App\Notifications\NewBookingCreatedNotification;
+use App\Notifications\ReconfirmRequestedNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,6 +51,7 @@ class NotificationController extends Controller
         'new_booking' => 'New bookings',
         'booking_assigned' => 'Bookings assigned to me',
         'contact_message_assigned' => 'Messages assigned to me',
+        'reconfirm_requested' => 'Reconfirm requests',
     ];
 
     /**
@@ -65,6 +67,7 @@ class NotificationController extends Controller
             'new_booking' => $user->notifications()->where('type', NewBookingCreatedNotification::class),
             'booking_assigned' => $user->notifications()->where('type', BookingAssignedNotification::class),
             'contact_message_assigned' => $user->notifications()->where('type', ContactMessageAssignedNotification::class),
+            'reconfirm_requested' => $user->notifications()->where('type', ReconfirmRequestedNotification::class),
             default => $user->notifications(),
         };
 
