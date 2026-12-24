@@ -34,6 +34,8 @@ return [
     'card' => [
         // Admin → Cruises: bookings paused for this cruise (the card still links to its page)
         'bookings_paused' => 'Bookings paused',
+        // Departs more than config cruise.deposit.min_days (90) days from today in Cairo (App\Services\DepositPlan)
+        'deposit_available' => 'Deposit Available',
         'departs' => 'Departs',
         'returns' => 'Returns',
         'length' => 'Length',

@@ -195,7 +195,16 @@ class ScDataPresenter
             'paymentPlan' => $booking->payment_plan?->value ?? 'full',
             'depositAmount' => (float) $booking->deposit_amount,
             'remaining' => $booking->status === \App\Enums\BookingStatus::Cancelled ? 0 : $booking->amountDue(),
+            // What is still missing of the deposit (0 once it is in, and on the full plan): the card then shows the
+            // deposit and the balance as two payments, otherwise the balance only
+            'depositOutstanding' => $booking->status === \App\Enums\BookingStatus::Cancelled ? 0 : $booking->depositOutstanding(),
             'balanceDueDate' => $booking->balance_due_date?->toDateString(),
+            // The hold while nothing is paid (Booking::holdForDisplay()): its length and its end in Cairo time
+            'hold' => ($hold = $booking->holdForDisplay()) ? [
+                'hours' => $hold['hours'],
+                'date' => $hold['until']->toDateString(),
+                'time' => $hold['until']->format('H:i'),
+            ] : null,
             // A discount the team gave after booking (step 46): a line under the saved price, amountDue is after it
             'adminDiscount' => (float) $booking->admin_discount_amount,
             // USD amounts above, shown in the currency booked in at that day's rate (dashboard.js, like the voucher)

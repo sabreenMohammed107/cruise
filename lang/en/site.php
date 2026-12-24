@@ -522,6 +522,16 @@ return [
         'payment_refunded' => 'Refunded',
         'payment_deposit_paid' => 'Deposit paid',
         'payment_overdue' => 'Balance overdue',
+        // The card's one badge while something is still to pay (never next to "Confirmed")
+        'badge_partial' => 'Partly paid · Awaiting the balance',
+        'badge_deposit_paid' => 'Deposit paid · Awaiting the balance',
+        // Deposit plan: the payments still to make, under the card
+        'schedule_title' => 'Payment schedule',
+        'schedule_deposit' => 'Deposit',
+        'schedule_deposit_hold' => 'within :hours hours (ends :date, :time Cairo time)',
+        'schedule_deposit_now' => 'due now',
+        'schedule_balance' => 'Second payment (balance)',
+        'schedule_balance_by' => 'by :date',
         'remaining' => 'Remaining balance',
         'balance_due' => 'Balance due by :date',
         'pay_balance' => 'Pay balance',

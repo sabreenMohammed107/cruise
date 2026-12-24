@@ -416,11 +416,7 @@ document.addEventListener('sc:ready', () => {
 
   /* ---------- Step 2: review ---------- */
   /* Step 63, payment plan. Days are counted from today's date in Cairo (as the server does), on dates only. */
-  const cairoToday = () => {
-    let today = null;
-    try { today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); } catch (e) { today = null; }
-    return /^\d{4}-\d{2}-\d{2}$/.test(today || '') ? today : (D.deposit && D.deposit.today) || SC.toISO(new Date());
-  };
+  const cairoToday = SC.cairoToday;
   const pctText = (n) => String(Math.round(n * 100) / 100);
   // A deposit or balance as it is charged (Booking::chargeLabel()): USD to the cent ("$420.75") when it has cents,
   // otherwise as every price on the page ("$2,805", "EGP 21,038")

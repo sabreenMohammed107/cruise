@@ -499,6 +499,16 @@ return [
         'payment_refunded' => 'مسترد',
         'payment_deposit_paid' => 'تم دفع العربون',
         'payment_overdue' => 'المتبقي متأخر',
+        // The card's one badge while something is still to pay (never next to "Confirmed")
+        'badge_partial' => 'دفع جزئي — بانتظار استكمال السداد',
+        'badge_deposit_paid' => 'تم دفع العربون — بانتظار استكمال السداد',
+        // Deposit plan: the payments still to make, under the card
+        'schedule_title' => 'مواعيد السداد',
+        'schedule_deposit' => 'دفع العربون',
+        'schedule_deposit_hold' => 'خلال :hours ساعة (ينتهي في: :date، :time بتوقيت القاهرة)',
+        'schedule_deposit_now' => 'مطلوب الآن',
+        'schedule_balance' => 'دفع الدفعة الثانية (المتبقي)',
+        'schedule_balance_by' => 'حتى :date',
         'remaining' => 'المبلغ المتبقي',
         'balance_due' => 'آخر موعد للسداد :date',
         'pay_balance' => 'سداد المتبقي',

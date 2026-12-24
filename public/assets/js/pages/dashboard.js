@@ -23,12 +23,43 @@ document.addEventListener('sc:ready', () => {
   const imgFor = (b) => SC.getCruise(b.cruiseId)?.image || b.image;
 
   const STATUS = { upcoming: ['tag-lagoon', t('status_confirmed')], pending: ['tag-sun', t('status_pending')], past: ['tag-ocean', t('status_completed')], cancelled: ['tag-sun', t('status_cancelled')] };
-  // Upcoming: "Confirmed" only once paid in full (Booking::stage()), "Pending" while nothing or part is paid
-  const statusOf = (b, g) => STATUS[g === 'upcoming' && b.stage && b.stage !== 'confirmed' ? 'pending' : g];
   const PAYMENT = { unpaid: ['tag-sun', t('payment_unpaid')], partial: ['tag-sun', t('payment_partial')], deposit_paid: ['tag-ocean', t('payment_deposit_paid')], overdue: ['tag-sun', t('payment_overdue')], paid: ['tag-lagoon', t('payment_paid')], refunded: ['tag-ocean', t('payment_refunded')] };
   // Step 63: an upcoming booking with something left to pay (deposit bookings: by their balance due date)
-  const owes = (b) => group(b) === 'upcoming' && b.remaining > 0;
+  const owes = (b) => group(b) === 'upcoming' && (b.remaining > 0 || (b.stage && b.stage !== 'confirmed'));
+  /* The card's one status badge. "Confirmed" only once paid in full (Booking::stage()); while something is still to
+     pay it is never shown, only where the payment stands: "Awaiting payment", "Partly paid — awaiting the balance",
+     "Deposit paid — awaiting the balance" or "Balance overdue". */
+  const OWING = { unpaid: ['tag-sun', t('payment_unpaid')], partial: ['tag-sun', t('badge_partial')], deposit_paid: ['tag-ocean', t('badge_deposit_paid')], overdue: ['tag-sun', t('payment_overdue')] };
+  const statusOf = (b, g) => (g === 'upcoming' && owes(b) ? OWING[b.paymentStatus] || STATUS.pending : STATUS[g]);
   const paymentTag = (b) => (PAYMENT[b.paymentStatus] ? `<span class="tag ${PAYMENT[b.paymentStatus][0]}">${PAYMENT[b.paymentStatus][1]}</span>` : '');
+  /* Deposit plan, something still to pay: the payments left, under the card. While the deposit is not (fully) in,
+     two rows: the deposit (within the hold, with its end in Cairo time) and the second payment by the balance due
+     date; once the deposit is in, the balance only. */
+  const paymentSchedule = (b) => {
+    if (!(owes(b) && b.paymentPlan === 'deposit' && b.remaining > 0)) return '';
+    // As it is charged (Booking::chargeLabel()): USD to the cent when it has cents ("$461.25"), otherwise as the card
+    const m = (n) => (b.exchangeRate === 1 && Math.round(n * 100) % 100
+      ? `${b.displaySymbol}${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      : bookedMoney(b)(n));
+    const late = b.paymentStatus === 'overdue';
+    const depositLeft = Math.min(b.depositOutstanding || 0, b.remaining);
+    const balance = Math.max(0, Math.round((b.remaining - depositLeft) * 100) / 100);
+    const row = (label, amount, when, cls, attr) => `<li class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 ${cls}" ${attr}>
+        <span class="font-bold">${label}:</span><span class="tabular font-bold">${m(amount)}</span>${when ? `<span class="text-muted font-semibold">— ${when}</span>` : ''}</li>`;
+    const rows = [];
+    if (depositLeft > 0) {
+      const when = b.hold ? t('schedule_deposit_hold', { hours: b.hold.hours, date: SC.fmtDate(b.hold.date), time: b.hold.time }) : t('schedule_deposit_now');
+      rows.push(row(t('schedule_deposit'), depositLeft, when, 'text-sun-600', 'data-schedule-deposit'));
+    }
+    if (balance > 0) {
+      const when = b.balanceDueDate ? t('schedule_balance_by', { date: SC.fmtDate(b.balanceDueDate) }) : '';
+      rows.push(row(t('schedule_balance'), balance, when, late ? 'text-[#C42F2F]' : 'text-ocean-800', 'data-schedule-balance'));
+    }
+    return rows.length ? `<div class="mt-3 rounded-xl border border-line bg-ocean-50/60 px-4 py-3 text-sm" data-balance-due>
+        <p class="text-xs font-bold text-muted mb-1.5">${t('schedule_title')}</p>
+        <ul class="space-y-1">${rows.join('')}</ul>
+      </div>` : '';
+  };
   /* Cabins of a booking (step 15): "Balcony Cabin", or "2 × Balcony Cabin, Interior Cabin" */
   const roomsOf = (b) => (b.cabins && b.cabins.length ? b.cabins : [{ position: 1, cabinId: b.cabinId, guests: b.guests }]);
   const cabinNames = (b) => {
@@ -43,7 +74,7 @@ document.addEventListener('sc:ready', () => {
     return `<article class="card overflow-hidden flex flex-col md:flex-row ${g === 'cancelled' ? 'opacity-80' : ''}">
       <div class="relative md:w-56 aspect-[16/9] md:aspect-auto"><img src="${imgFor(b)}" alt="" class="absolute inset-0 w-full h-full object-cover ${g !== 'upcoming' ? 'grayscale-[40%]' : ''}" loading="lazy"></div>
       <div class="flex-1 p-5">
-        <div class="flex flex-wrap items-center gap-2"><span class="tag ${statusOf(b, g)[0]}">${statusOf(b, g)[1]}</span>${g === 'upcoming' ? paymentTag(b) : ''}${g === 'upcoming' && days >= 0 ? `<span class="text-xs font-bold text-muted">${days === 0 ? t('sails_today') : SC.tc('account.sails_in', days)}</span>` : ''}</div>
+        <div class="flex flex-wrap items-center gap-2"><span class="tag ${statusOf(b, g)[0]}" data-booking-status>${statusOf(b, g)[1]}</span>${g === 'upcoming' && days >= 0 ? `<span class="text-xs font-bold text-muted">${days === 0 ? t('sails_today') : SC.tc('account.sails_in', days)}</span>` : ''}</div>
         <h3 class="font-display font-semibold text-lg mt-2">${SC.esc(b.cruiseName)}</h3>
         <p class="text-sm text-muted">${SC.fmtDate(b.departure)} – ${SC.fmtDate(b.returnDate)}${SC.lang() === 'ar' ? '، ' : ', '}${SC.esc(SC.port(b.departurePort))}</p>
         <dl class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
@@ -52,7 +83,7 @@ document.addEventListener('sc:ready', () => {
           <div><dt class="text-xs text-muted font-semibold">${SC.t('booking.guests')}</dt><dd class="font-bold">${SC.guestText(b.guests)}</dd></div>
           <div><dt class="text-xs text-muted font-semibold">${t('total')}</dt><dd class="font-bold tabular">${bookedMoney(b)(b.amountDue)}</dd></div>
         </dl>
-        ${owes(b) && b.paymentPlan === 'deposit' ? `<p class="mt-3 text-sm font-semibold ${b.paymentStatus === 'overdue' ? 'text-[#C42F2F]' : 'text-sun-600'}" data-balance-due>${t('remaining')}: <span class="tabular">${bookedMoney(b)(b.remaining)}</span>${b.balanceDueDate ? ` · ${t('balance_due', { date: SC.fmtDate(b.balanceDueDate) })}` : ''}</p>` : ''}
+        ${paymentSchedule(b)}
       </div>
       <div class="p-5 pt-0 md:pt-5 md:w-48 flex md:flex-col gap-2 md:border-s md:border-line md:justify-center">
         <button class="btn btn-primary btn-sm flex-1 md:flex-none" data-booking="${b.ref}">${t('view_details')}</button>

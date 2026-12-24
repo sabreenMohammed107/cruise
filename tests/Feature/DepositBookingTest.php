@@ -173,6 +173,36 @@ class DepositBookingTest extends TestCase
         $this->assertSame('confirmed', $booking->stage());
     }
 
+    public function test_my_bookings_gets_the_deposit_with_its_hold_then_the_balance_only(): void
+    {
+        $booking = $this->book('deposit');
+        $deposit = (float) $booking->deposit_amount;
+        $presenter = app(\App\Support\ScDataPresenter::class);
+
+        // Nothing paid: the deposit within the hold (its end in Cairo time), then the balance by its due date
+        $row = $presenter->booking($booking->fresh());
+        $this->assertSame('new', $row['stage']);
+        $this->assertSame('unpaid', $row['paymentStatus']);
+        $this->assertEquals($deposit, $row['depositOutstanding']);
+        $this->assertSame('2026-10-14', $row['balanceDueDate']);
+        $until = $booking->fresh()->hold_until->setTimezone('Africa/Cairo');
+        $this->assertSame(['hours' => (int) config('cruise.hold_hours'), 'date' => $until->toDateString(), 'time' => $until->format('H:i')], $row['hold']);
+
+        // Deposit in: no hold, nothing left of the deposit, only the balance is still due
+        $this->pay($booking, $deposit);
+        $row = $presenter->booking($booking->fresh());
+        $this->assertSame('deposit_paid', $row['paymentStatus']);
+        $this->assertEquals(0, $row['depositOutstanding']);
+        $this->assertNull($row['hold']);
+        $this->assertEquals(round((float) $booking->fresh()->grand_total - $deposit, 2), $row['remaining']);
+
+        // The card's words, both languages
+        $this->assertSame('متاح دفع عربون', __('ui.card.deposit_available', [], 'ar'));
+        $this->assertSame('Deposit Available', __('ui.card.deposit_available', [], 'en'));
+        $this->assertSame('دفع العربون', __('site.account.schedule_deposit', [], 'ar'));
+        $this->assertSame('دفع الدفعة الثانية (المتبقي)', __('site.account.schedule_balance', [], 'ar'));
+    }
+
     public function test_the_voucher_and_email_show_the_deposit_the_balance_due_date_and_the_deposit_policy(): void
     {
         $booking = $this->book('deposit');
