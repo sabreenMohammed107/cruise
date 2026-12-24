@@ -45,6 +45,14 @@
   $payable = $booking->amountPayableNow();
   $purpose = $booking->paymentPurposeNow();
   $overdue = $booking->payment_status === \App\Enums\PaymentStatus::Overdue;
+  // The staff member the booking is assigned to (bookings.seller_id, Admin → Bookings), while they are still staff:
+  // named under the payment summary with their number (tel: link, digits only), none when unassigned
+  $staff = $booking->seller?->isStaff() ? $booking->seller : null;
+  $staffPhone = $staff?->full_phone;
+  $staffDial = ltrim(preg_replace('/\D+/', '', (string) $staff?->phone_dial), '0');
+  $staffDigits = preg_replace('/\D+/', '', (string) $staff?->phone);
+  // "+20 01001234567" → "+201001234567"; without a dialling code, the number as given
+  $staffTel = $staffPhone ? ($staffDial !== '' ? '+'.$staffDial.ltrim($staffDigits, '0') : $staffDigits) : null;
   $resultTone = match ($paymentResult) {
       'paid' => 'bg-[#E3F5EE] text-[#0E6B4C]',
       'pending' => 'bg-ocean-50 text-ocean-700',
@@ -130,17 +138,23 @@
                     ? __('site.payment.plan_deposit', ['percent' => $pct])
                     : __('site.payment.'.match ($stage) { 'confirmed' => 'state_paid', 'part_paid' => 'state_part_paid', default => 'state_unpaid' }) }}</span>
               </div>
-              <dl class="mt-3 grid gap-2 text-sm tabular">
-                <div class="flex justify-between gap-3"><dt class="text-muted">{{ __('site.payment.total') }}</dt><dd class="font-bold" dir="ltr">{{ $money($booking->grand_total) }}</dd></div>
-                @if ($isDeposit)
-                  <div class="flex justify-between gap-3" data-deposit-amount><dt class="text-muted">{{ __('site.payment.deposit', ['percent' => $pct]) }}</dt><dd class="font-bold" dir="ltr">{{ $booking->chargeLabel((float) $booking->deposit_amount) }}</dd></div>
-                @endif
-                <div class="flex justify-between gap-3"><dt class="text-muted">{{ __('site.payment.paid') }}</dt><dd class="font-bold" dir="ltr">{{ $booking->chargeLabel((float) $booking->amount_paid) }}</dd></div>
-                <div class="flex justify-between gap-3 pt-2 border-t border-line" data-remaining><dt class="font-bold">{{ __('site.payment.remaining') }}</dt><dd class="font-display font-bold text-lg {{ $booking->amountDue() > 0 ? 'text-ocean-800' : 'text-[#12805C]' }}" dir="ltr">{{ $booking->dueLabel() }}</dd></div>
-                @if ($isDeposit && $booking->balance_due_date && $booking->amountDue() > 0)
-                  <div class="flex justify-between gap-3" data-balance-due><dt class="text-muted">{{ __('site.payment.due_by') }}</dt><dd class="font-bold text-end">{{ __('site.payment.due_by_value', ['date' => $date($booking->balance_due_date), 'days' => $balanceDays]) }}</dd></div>
-                @endif
-              </dl>
+              {{-- A plain table, not flex / grid (theme.css "voucher-summary"): one row per line, the label on the
+                   start side (right in Arabic), the amount on the end side and never split from its currency, the
+                   same on screen, in print and in the PDF sheets --}}
+              <table class="voucher-summary mt-3 text-sm tabular" dir="{{ Bi::isArabic() ? 'rtl' : 'ltr' }}">
+                <colgroup><col class="voucher-summary-label"><col class="voucher-summary-value"></colgroup>
+                <tbody>
+                  <tr><th scope="row" class="text-muted">{{ __('site.payment.total') }}</th><td class="font-bold"><bdi dir="ltr">{{ $money($booking->grand_total) }}</bdi></td></tr>
+                  @if ($isDeposit)
+                    <tr data-deposit-amount><th scope="row" class="text-muted">{{ __('site.payment.deposit', ['percent' => $pct]) }}</th><td class="font-bold"><bdi dir="ltr">{{ $booking->chargeLabel((float) $booking->deposit_amount) }}</bdi></td></tr>
+                  @endif
+                  <tr><th scope="row" class="text-muted">{{ __('site.payment.paid') }}</th><td class="font-bold"><bdi dir="ltr">{{ $booking->chargeLabel((float) $booking->amount_paid) }}</bdi></td></tr>
+                  <tr class="voucher-summary-total" data-remaining><th scope="row" class="font-bold">{{ __('site.payment.remaining') }}</th><td class="font-display font-bold text-lg {{ $booking->amountDue() > 0 ? 'text-ocean-800' : 'text-[#12805C]' }}"><bdi dir="ltr">{{ $booking->dueLabel() }}</bdi></td></tr>
+                  @if ($isDeposit && $booking->balance_due_date && $booking->amountDue() > 0)
+                    <tr class="voucher-summary-note" data-balance-due><th scope="row" class="text-muted">{{ __('site.payment.due_by') }}</th><td class="font-bold">{{ __('site.payment.due_by_value', ['date' => $date($booking->balance_due_date), 'days' => $balanceDays]) }}</td></tr>
+                  @endif
+                </tbody>
+              </table>
               @if ($booking->amountDue() <= 0)
                 <p class="mt-3 flex gap-2 items-center text-sm font-semibold text-[#12805C]"><i data-icon="check" class="w-4 h-4 shrink-0"></i>{{ __('site.payment.paid_in_full') }}</p>
               @elseif ($overdue)
@@ -164,6 +178,28 @@
                   @endif
                 </div>
               @endif
+              {{-- The staff member following up this booking (Admin → Bookings → Assigned seller): name and number,
+                   on screen, in print and in the PDF; nothing at all while it is unassigned. A table like the summary
+                   (theme.css "voucher-staff"), so the PDF sheets lay it out as the screen does. --}}
+              @if ($staff)
+                <div class="voucher-staff mt-4 rounded-xl bg-ocean-50 px-4 py-3" data-staff>
+                  <table class="voucher-staff-table text-sm" dir="{{ Bi::isArabic() ? 'rtl' : 'ltr' }}">
+                    <colgroup><col class="voucher-staff-label"><col></colgroup>
+                    <tbody>
+                      <tr>
+                        <th scope="row" class="text-muted"><i data-icon="user" class="w-4 h-4"></i>{{ __('site.payment.staff') }}</th>
+                        <td class="font-bold" data-staff-name>{{ $staff->name }}</td>
+                      </tr>
+                      @if ($staffPhone)
+                        <tr>
+                          <th scope="row" class="text-muted"><i data-icon="phone" class="w-4 h-4"></i>{{ __('site.payment.staff_phone') }}</th>
+                          <td class="font-bold"><a href="tel:{{ $staffTel }}" class="text-ocean-700 tabular" dir="ltr" data-staff-phone>{{ $staffPhone }}</a></td>
+                        </tr>
+                      @endif
+                    </tbody>
+                  </table>
+                </div>
+              @endif
             </div>
           </div>
         @endunless
@@ -175,9 +211,11 @@
           @endif
           <h2 class="font-display font-semibold text-xl">{{ VoucherText::clean($cruise->tr('name')) }}</h2>
           {{-- In reading order (right to left in Arabic): departure, return, ship / duration, cabin, guests. A date on
-               its own line ("22 ديسمبر 2026"), the port under it. --}}
-          <dl class="grid grid-cols-2 sm:grid-cols-3 gap-5 mt-5">
-            @foreach ([
+               its own line ("22 ديسمبر 2026"), the port under it. A plain table of three equal columns (theme.css
+               "voucher-facts"), not a grid, so the PDF sheets and print lay it out exactly as the screen does. --}}
+          @php
+            $facts = [
+
                 __('site.booking.departs') => [$date($sailing->departure_date), Bi::port($cruise->departure_port)],
                 __('site.booking.returns') => [$date($sailing->return_date), Bi::port($cruise->arrival_port)],
                 __('site.booking.ship') => [$cruise->ship->tr('name'), null],
@@ -187,13 +225,25 @@
                     ? trans_choice('ui.details.cabins_count', $booking->cabins->count(), ['count' => $booking->cabins->count()])
                     : (app()->getLocale() === 'ar' ? ($cabin->name_ar ?: $cabin->name_en) : $cabin->name_en), null],
                 __('site.booking.guests') => [$guestText, null],
-            ] as $label => [$value, $sub])
-              <div>
-                <dt class="text-xs font-semibold text-muted">{{ $label }}</dt>
-                <dd class="font-bold mt-0.5">{{ VoucherText::clean($value) }}@if (filled($sub))<span class="block text-sm font-semibold text-muted">{{ $sub }}</span>@endif</dd>
-              </div>
-            @endforeach
-          </dl>
+            ];
+          @endphp
+          <table class="voucher-facts mt-5" dir="{{ Bi::isArabic() ? 'rtl' : 'ltr' }}">
+            <colgroup><col><col><col></colgroup>
+            <tbody>
+              @foreach (array_chunk($facts, 3, true) as $row)
+                <tr>
+                  @foreach ($row as $label => [$value, $sub])
+                    <td>
+                      <span class="voucher-facts-label text-xs font-semibold text-muted">{{ $label }}</span>
+                      <span class="voucher-facts-value font-bold">{{ VoucherText::clean($value) }}</span>
+                      @if (filled($sub))<span class="voucher-facts-sub text-sm font-semibold text-muted">{{ $sub }}</span>@endif
+                    </td>
+                  @endforeach
+                  @for ($i = count($row); $i < 3; $i++)<td></td>@endfor
+                </tr>
+              @endforeach
+            </tbody>
+          </table>
         </div>
         {{-- What the fare includes and doesn't: the cruise page's lists (Admin → Cruise pages → Cruise details) --}}
         @if ($fare->isNotEmpty())
@@ -332,6 +382,15 @@
             </ol>
           </div>
         @endif
+        {{-- Acknowledgment & approval: the last section, right above the footer banner, on every voucher (screen, print,
+             PDF). A plain block in a quiet framed box (theme.css "voucher-ack"), in the page direction; one piece of
+             the PDF sheets (never split across two) and break-inside: avoid in print. --}}
+        <div id="voucher-acknowledgment">
+          <section class="voucher-ack" dir="{{ Bi::isArabic() ? 'rtl' : 'ltr' }}" data-acknowledgment>
+            <h3 class="voucher-ack-title font-bold"><i data-icon="shield" class="w-4 h-4"></i>{{ __('site.confirmation.ack_title') }}</h3>
+            <p class="voucher-ack-text text-sm">{{ __('site.confirmation.ack_text') }}</p>
+          </section>
+        </div>
           </td></tr></tbody>
           <tfoot><tr><td><img src="{{ asset('images/voucher/voucher-header.jpg') }}" alt="Cruises@menatours.com.eg · +20 105 562 4433 · 35 Abour Buildings, Salah Salem St, Heliopolis, Cairo" class="voucher-banner voucher-banner-bottom" width="1600" height="255"></td></tr></tfoot>
         </table>

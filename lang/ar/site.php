@@ -402,6 +402,9 @@ return [
         // The packages of the sailing (Admin → Cruises → Packages), one heading each: :name is the package name
         'package_offer' => 'كما يمكنك الإستفادة من :name',
         'package_includes' => 'تشمل',
+        // The last section of the voucher (screen, print, PDF), right above the footer banner
+        'ack_title' => 'الإقرار والموافقة',
+        'ack_text' => 'يُعد سداد أي مبلغ متعلق بالحجز إقرارًا صريحًا من العميل بأنه قد قرأ وفهم ووافق على جميع الشروط والأحكام وسياسة الإلغاء والتعديل الموضحة في الحجز، ويلتزم بها التزامًا كاملًا. ولا تتحمل الشركة أي مسؤولية إضافية عن الإلغاء أو التعديل أو الرسوم المترتبة عليهما، وذلك في حدود الشروط المتفق عليها والقوانين المعمول بها.',
         'view_in_account' => 'عرض في حجوزاتي',
         'home' => 'العودة إلى الرئيسية',
     ],
@@ -430,6 +433,9 @@ return [
         'pay_full' => 'ادفع الآن · :amount',
         'secure' => 'دفع آمن بالبطاقة أو المحفظة الإلكترونية عبر EasyKash.',
         'offline' => 'سيتواصل معك فريقنا لترتيب الدفع بالتحويل البنكي أو نقدًا أو برابط دفع.',
+        // The staff member the booking is assigned to (bookings.seller_id), under the payment summary
+        'staff' => 'الموظف المسؤول عن الحجز',
+        'staff_phone' => 'رقم التواصل',
         'policy_title' => 'سياسة الإلغاء والاسترداد لحجزك بالعربون',
         'result_paid' => 'شكرًا لك! تم استلام دفعتك وتحديث حجزك.',
         'result_pending' => 'جارٍ معالجة دفعتك، وسنراسلك بالبريد الإلكتروني فور تأكيدها.',

@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\BookingController;
 use App\Models\Booking;
 use App\Models\ItineraryDay;
+use App\Models\User;
 use App\Support\VoucherImage;
 use App\Support\VoucherText;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -140,6 +142,52 @@ class VoucherPdfTest extends TestCase
             ->assertSee('<bdi dir="rtl">10:00 – 16:00</bdi>', false)->assertDontSee('١٠:٠٠')
             // The PDF's fonts come from this server
             ->assertSee(json_encode(asset('assets/fonts/voucher').'/'), false);
+    }
+
+    public function test_the_assigned_staff_member_is_named_with_a_tel_link_and_nothing_shows_while_unassigned(): void
+    {
+        $booking = $this->book();
+        $url = BookingController::signedConfirmationUrl($booking);
+
+        // Unassigned: the general message only, no empty staff block
+        $this->get($url)->assertOk()->assertSee('Our team will contact you')->assertDontSee('data-staff', false);
+
+        $seller = User::factory()->create(['role' => UserRole::Seller, 'first_name' => 'Sara', 'last_name' => 'Fathy', 'phone_dial' => '+20', 'phone' => '01001234567']);
+        $booking->update(['seller_id' => $seller->id]);
+
+        $this->get($url)->assertOk()
+            ->assertSeeInOrder(['Our team will contact you', 'data-staff', 'Booking handled by', 'Sara Fathy', 'Contact number', '+20 01001234567'], false)
+            ->assertSee('href="tel:+201001234567"', false);
+        $this->withUnencryptedCookie('sc_lang', 'ar')->get($url)->assertOk()
+            ->assertSee('الموظف المسؤول عن الحجز')->assertSee('رقم التواصل')->assertSee('<table class="voucher-staff-table text-sm" dir="rtl">', false);
+
+        // No number on their profile: the name only, no empty "Contact number" row
+        $seller->update(['phone' => null]);
+        $this->get($url)->assertOk()->assertSee('Sara Fathy')->assertDontSee('data-staff-phone', false)->assertDontSee('tel:+201001234567', false);
+
+        // No longer staff: not shown to the guest
+        $seller->forceFill(['role' => UserRole::Customer])->save();
+        $this->get($url)->assertOk()->assertDontSee('data-staff', false)->assertDontSee('Sara Fathy');
+    }
+
+    public function test_the_acknowledgment_is_the_last_section_above_the_footer_banner_in_both_languages(): void
+    {
+        $booking = $this->book();
+        $url = BookingController::signedConfirmationUrl($booking);
+
+        // English, LTR: after the itinerary, right before the footer banner (the voucher's last section)
+        $this->get($url)->assertOk()
+            ->assertSee('<section class="voucher-ack" dir="ltr" data-acknowledgment>', false)
+            ->assertSeeInOrder([__('site.confirmation.itinerary'), 'data-acknowledgment', 'Acknowledgment &amp; Approval',
+                'Payment of any amount related to this booking constitutes an explicit acknowledgment', 'within the limits of the agreed terms and applicable laws.',
+                '</td></tr></tbody>', 'voucher-banner-bottom'], false);
+
+        // Arabic, RTL: the exact wording
+        $this->withUnencryptedCookie('sc_lang', 'ar')->get($url)->assertOk()
+            ->assertSee('<section class="voucher-ack" dir="rtl" data-acknowledgment>', false)
+            ->assertSeeInOrder(['الإقرار والموافقة',
+                'يُعد سداد أي مبلغ متعلق بالحجز إقرارًا صريحًا من العميل بأنه قد قرأ وفهم ووافق على جميع الشروط والأحكام وسياسة الإلغاء والتعديل الموضحة في الحجز، ويلتزم بها التزامًا كاملًا. ولا تتحمل الشركة أي مسؤولية إضافية عن الإلغاء أو التعديل أو الرسوم المترتبة عليهما، وذلك في حدود الشروط المتفق عليها والقوانين المعمول بها.',
+                'voucher-banner-bottom']);
     }
 
     public function test_no_photo_no_image_and_the_font_files_are_there(): void
