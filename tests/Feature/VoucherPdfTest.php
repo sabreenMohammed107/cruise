@@ -170,6 +170,26 @@ class VoucherPdfTest extends TestCase
         $this->get($url)->assertOk()->assertDontSee('data-staff', false)->assertDontSee('Sara Fathy');
     }
 
+    public function test_the_acknowledgment_is_the_last_section_above_the_footer_banner_in_both_languages(): void
+    {
+        $booking = $this->book();
+        $url = BookingController::signedConfirmationUrl($booking);
+
+        // English, LTR: after the itinerary, right before the footer banner (the voucher's last section)
+        $this->get($url)->assertOk()
+            ->assertSee('<section class="voucher-ack" dir="ltr" data-acknowledgment>', false)
+            ->assertSeeInOrder([__('site.confirmation.itinerary'), 'data-acknowledgment', 'Acknowledgment &amp; Approval',
+                'Payment of any amount related to this booking constitutes an explicit acknowledgment', 'within the limits of the agreed terms and applicable laws.',
+                '</td></tr></tbody>', 'voucher-banner-bottom'], false);
+
+        // Arabic, RTL: the exact wording
+        $this->withUnencryptedCookie('sc_lang', 'ar')->get($url)->assertOk()
+            ->assertSee('<section class="voucher-ack" dir="rtl" data-acknowledgment>', false)
+            ->assertSeeInOrder(['الإقرار والموافقة',
+                'يُعد سداد أي مبلغ متعلق بالحجز إقرارًا صريحًا من العميل بأنه قد قرأ وفهم ووافق على جميع الشروط والأحكام وسياسة الإلغاء والتعديل الموضحة في الحجز، ويلتزم بها التزامًا كاملًا. ولا تتحمل الشركة أي مسؤولية إضافية عن الإلغاء أو التعديل أو الرسوم المترتبة عليهما، وذلك في حدود الشروط المتفق عليها والقوانين المعمول بها.',
+                'voucher-banner-bottom']);
+    }
+
     public function test_no_photo_no_image_and_the_font_files_are_there(): void
     {
         $booking = $this->book();

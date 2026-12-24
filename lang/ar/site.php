@@ -402,6 +402,9 @@ return [
         // The packages of the sailing (Admin → Cruises → Packages), one heading each: :name is the package name
         'package_offer' => 'كما يمكنك الإستفادة من :name',
         'package_includes' => 'تشمل',
+        // The last section of the voucher (screen, print, PDF), right above the footer banner
+        'ack_title' => 'الإقرار والموافقة',
+        'ack_text' => 'يُعد سداد أي مبلغ متعلق بالحجز إقرارًا صريحًا من العميل بأنه قد قرأ وفهم ووافق على جميع الشروط والأحكام وسياسة الإلغاء والتعديل الموضحة في الحجز، ويلتزم بها التزامًا كاملًا. ولا تتحمل الشركة أي مسؤولية إضافية عن الإلغاء أو التعديل أو الرسوم المترتبة عليهما، وذلك في حدود الشروط المتفق عليها والقوانين المعمول بها.',
         'view_in_account' => 'عرض في حجوزاتي',
         'home' => 'العودة إلى الرئيسية',
     ],

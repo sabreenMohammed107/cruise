@@ -422,6 +422,9 @@ return [
         // The packages of the sailing (Admin → Cruises → Packages), one heading each: :name is the package name
         'package_offer' => 'You can also enjoy the :name',
         'package_includes' => "What's included",
+        // The last section of the voucher (screen, print, PDF), right above the footer banner
+        'ack_title' => 'Acknowledgment & Approval',
+        'ack_text' => 'Payment of any amount related to this booking constitutes an explicit acknowledgment by the customer that they have read, understood, and fully agreed to all terms, conditions, and the cancellation and modification policy stated in the booking. The company assumes no additional liability regarding cancellations, modifications, or any resulting fees, within the limits of the agreed terms and applicable laws.',
         'view_in_account' => 'View in my bookings',
         'home' => 'Back to home',
     ],

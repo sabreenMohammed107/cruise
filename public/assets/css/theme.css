@@ -412,6 +412,16 @@ body.has-mobile-bar { --fab-lift: 4.75rem; }
 /* Contact details under the travellers: the section's sides, no top (the travellers above already have it) */
 #voucher-contact { padding: 0 1.5rem 1.5rem; }
 @media (min-width: 640px) { #voucher-contact { padding: 0 1.75rem 1.75rem; } }
+/* Acknowledgment & approval (#voucher-acknowledgment, the last section above the footer banner): a quiet framed box,
+   a light background and thin border, the text in the page direction (start-aligned: right in Arabic, left in English)
+   with room between lines for Arabic marks. Plain blocks only, so the PDF sheets draw it as the screen does; it never
+   splits across pages (one piece of the PDF sheets; break-inside here and in Print). */
+#voucher-acknowledgment { padding: 0 1.5rem 1.5rem; }
+@media (min-width: 640px) { #voucher-acknowledgment { padding: 0 1.75rem 1.75rem; } }
+.voucher-ack { background: #F7FAFD; border: 1px solid #D6E4F1; border-radius: .875rem; padding: 1rem 1.25rem; text-align: start; break-inside: avoid; page-break-inside: avoid; }
+.voucher-ack-title { display: flex; align-items: center; gap: .5rem; margin: 0 0 .5rem; color: var(--ocean-700); line-height: 1.5; }
+.voucher-ack-title > :first-child { flex: none; }
+.voucher-ack-text { margin: 0; color: var(--ink); line-height: 1.85; overflow-wrap: break-word; }
 /* Travellers on a phone: the six columns wrap (dates over two lines) instead of running off the card */
 @media (max-width: 639px) {
   .voucher-table[data-travellers] th, .voucher-table[data-travellers] td { padding-inline: .3rem; white-space: normal; }
@@ -437,6 +447,8 @@ body.has-mobile-bar { --fab-lift: 4.75rem; }
    contact details take two columns. */
 .voucher-sheet #voucher-contact { padding: 0 0 4mm; }
 .voucher-sheet #voucher-contact dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.voucher-sheet #voucher-acknowledgment { padding: 2mm 0 4mm; }
+.voucher-sheet .voucher-ack { padding: 4mm 5mm; border-radius: 3mm; }
 .voucher-sheet .voucher-itinerary li { padding-bottom: 3mm; margin-bottom: 3mm; border-bottom: 1px solid var(--line); }
 .voucher-sheet .voucher-cont .voucher-itinerary { margin-top: 0; }
 .voucher-sheet .voucher-fare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -471,10 +483,12 @@ body.has-mobile-bar { --fab-lift: 4.75rem; }
   #voucher .voucher-bar { padding: 5mm 6mm; border-radius: 3mm; }
   #voucher #voucher-contact { padding: 0 0 4mm; }
   #voucher #voucher-contact dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #voucher #voucher-acknowledgment { padding: 2mm 0 4mm; }
+  #voucher .voucher-ack { padding: 4mm 5mm; border-radius: 3mm; }
   #voucher .voucher-fare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* Nothing splits across pages: the blue bar, the trip details, the fare lists, a traveller row, an itinerary day;
      a section title stays with what follows it. No forced breaks anywhere. */
-  #voucher .voucher-bar, #voucher .voucher-hold-wrap, #voucher dl, #voucher .voucher-summary, #voucher .voucher-facts, #voucher .voucher-fare > div,
+  #voucher .voucher-bar, #voucher .voucher-hold-wrap, #voucher dl, #voucher .voucher-summary, #voucher .voucher-facts, #voucher .voucher-fare > div, #voucher .voucher-ack,
   .voucher-table tr, .voucher-itinerary li { break-inside: avoid; page-break-inside: avoid; }
   #voucher h3, #voucher .voucher-table thead { break-after: avoid; page-break-after: avoid; }
   .voucher-frame { display: table; width: 100%; border-collapse: collapse; }

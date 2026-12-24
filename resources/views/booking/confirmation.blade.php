@@ -382,6 +382,15 @@
             </ol>
           </div>
         @endif
+        {{-- Acknowledgment & approval: the last section, right above the footer banner, on every voucher (screen, print,
+             PDF). A plain block in a quiet framed box (theme.css "voucher-ack"), in the page direction; one piece of
+             the PDF sheets (never split across two) and break-inside: avoid in print. --}}
+        <div id="voucher-acknowledgment">
+          <section class="voucher-ack" dir="{{ Bi::isArabic() ? 'rtl' : 'ltr' }}" data-acknowledgment>
+            <h3 class="voucher-ack-title font-bold"><i data-icon="shield" class="w-4 h-4"></i>{{ __('site.confirmation.ack_title') }}</h3>
+            <p class="voucher-ack-text text-sm">{{ __('site.confirmation.ack_text') }}</p>
+          </section>
+        </div>
           </td></tr></tbody>
           <tfoot><tr><td><img src="{{ asset('images/voucher/voucher-header.jpg') }}" alt="Cruises@menatours.com.eg · +20 105 562 4433 · 35 Abour Buildings, Salah Salem St, Heliopolis, Cairo" class="voucher-banner voucher-banner-bottom" width="1600" height="255"></td></tr></tfoot>
         </table>
