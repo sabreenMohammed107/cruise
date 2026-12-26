@@ -25,7 +25,7 @@ class Booking extends Model
         'fare_total', 'fees_total', 'discount_total', 'offer_discount_total', 'agent_discount_total', 'grand_total', 'amount_paid', 'currency', 'display_currency', 'exchange_rate', 'locale',
         'price_snapshot', 'confirmed_at', 'paid_at', 'cancelled_at', 'hold_until', 'restored_at', 'admin_notes', 'seller_id',
         // Agent portal: why it was cancelled, and the agent's request to reconfirm it (App\Services\AgentReconfirm)
-        'cancel_reason', 'reconfirm_requested_at', 'reconfirm_request_note',
+        'cancel_reason', 'reconfirm_requested_at', 'reconfirm_request_note', 'reconfirm_declined_at', 'reconfirm_decline_reason',
         // Step 63: the payment plan chosen at checkout (App\Services\DepositPlan::columns())
         'payment_plan', 'deposit_percentage', 'deposit_amount', 'remaining_amount', 'balance_due_date',
     ];
@@ -68,6 +68,7 @@ class Booking extends Model
             'hold_until' => 'datetime',
             'restored_at' => 'datetime',
             'reconfirm_requested_at' => 'datetime',
+            'reconfirm_declined_at' => 'datetime',
         ];
     }
 
@@ -235,6 +236,21 @@ class Booking extends Model
                 ->whereColumn('amount_paid', '>=', 'grand_total'),
             default => $query->where('status', BookingStatus::Confirmed)->where('amount_paid', '<=', 0),
         };
+    }
+
+    /**
+     * Admin → Bookings → Reconfirm requests: cancelled bookings whose agent asked for them to be reconfirmed
+     * (App\Services\AgentReconfirm) and the team has not answered yet. Restoring the booking or declining the request
+     * (Admin\BookingController::restore(), declineReconfirm()) clears reconfirm_requested_at, so it leaves the list.
+     */
+    public function scopeReconfirmPending(Builder $query): void
+    {
+        $query->where('status', BookingStatus::Cancelled)->whereNotNull('reconfirm_requested_at');
+    }
+
+    public function hasPendingReconfirm(): bool
+    {
+        return $this->status === BookingStatus::Cancelled && $this->reconfirm_requested_at !== null;
     }
 
     /** Admin follow-up list: confirmed bookings the team still has to collect payment for. */

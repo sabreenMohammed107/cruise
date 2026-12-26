@@ -72,6 +72,8 @@ Route::middleware('can:manage-content')->group(function () {
     Route::post('bookings/{booking:reference}/cancel', [BookingController::class, 'cancel'])->name('bookings.cancel')->middleware('can:cancel-bookings');
     // Restoring a cancelled booking to confirmed: the same people as cancelling
     Route::post('bookings/{booking:reference}/restore', [BookingController::class, 'restore'])->name('bookings.restore')->middleware('can:cancel-bookings');
+    // Declining an agent's request to reconfirm their cancelled booking (restoring it approves the request): the same people
+    Route::post('bookings/{booking:reference}/reconfirm/decline', [BookingController::class, 'declineReconfirm'])->name('bookings.reconfirm.decline')->middleware('can:cancel-bookings');
     Route::delete('bookings/{booking:reference}/payments/{payment}', [BookingController::class, 'destroyPayment'])->name('bookings.payments.destroy');
     // The admin discount on a booking (step 46): admins only (gate discount-bookings)
     Route::put('bookings/{booking:reference}/discount', [BookingController::class, 'applyDiscount'])->name('bookings.discount.apply')->middleware('can:discount-bookings');

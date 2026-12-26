@@ -61,7 +61,7 @@ class DashboardController extends Controller
             'balance' => $live->filter(fn (Booking $b) => $b->stage() === 'part_paid')
                 ->sortBy(fn (Booking $b) => $b->balance_due_date ?? $b->sailing?->departure_date)->take(self::LIST)->values(),
             'reconfirm' => $bookings->filter(fn (Booking $b) => $b->status === BookingStatus::Cancelled
-                    && $b->cancel_reason === Booking::CANCELLED_UNPAID && ! $b->reconfirm_requested_at
+                    && $b->cancel_reason === Booking::CANCELLED_UNPAID && ! $b->reconfirm_requested_at && ! $b->reconfirm_declined_at
                     && $b->sailing?->departure_date?->gt($today))
                 ->take(self::LIST)->values(),
         ];

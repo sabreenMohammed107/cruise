@@ -87,6 +87,7 @@ return [
         'empty' => 'No bookings yet.',
         'empty_filtered' => 'No bookings match.',
         'reconfirm_requested' => 'Reconfirm requested',
+        'reconfirm_declined' => 'Reconfirm declined',
     ],
 
     'booking' => [
@@ -137,10 +138,14 @@ return [
         'submit' => 'Ask to reconfirm',
         'sent' => 'Your request to reconfirm booking :ref was sent. Our team will review it and get back to you.',
         'requested_on' => 'You asked to reconfirm this booking on :date. Our team will review it and get back to you.',
+        'declined_on' => 'Our team declined your request to reconfirm this booking on :date.',
+        'declined_reason' => 'Reason: :reason',
+        'declined_contact' => 'Please contact us if you would like to book it again.',
         'refused' => [
             'by_staff' => 'This booking was cancelled by our team. Please contact us if you would like to book it again.',
             'blocked' => 'This booking can no longer be reconfirmed: the sailing has departed or was cancelled.',
             'requested' => 'You have already asked to reconfirm this booking. Our team will get back to you.',
+            'declined' => 'Our team declined your request to reconfirm this booking. Please contact us if you would like to book it again.',
             'not_cancelled' => 'This booking is not cancelled.',
         ],
     ],

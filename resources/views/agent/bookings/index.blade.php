@@ -63,7 +63,8 @@
               <td class="p-3">
                 <div class="flex flex-wrap gap-1">
                   @include('agent.partials.stage')
-                  @if ($cancelled && $booking->reconfirm_requested_at)<span class="tag tag-ocean whitespace-nowrap">{{ __('agent.bookings.reconfirm_requested') }}</span>@endif
+                  @if ($cancelled && $booking->reconfirm_requested_at)<span class="tag tag-ocean whitespace-nowrap">{{ __('agent.bookings.reconfirm_requested') }}</span>
+                  @elseif ($cancelled && $booking->reconfirm_declined_at)<span class="tag bg-[#FDF0F0] text-[#8E1F1F] whitespace-nowrap" data-reconfirm-declined-tag>{{ __('agent.bookings.reconfirm_declined') }}</span>@endif
                 </div>
               </td>
               <td class="p-3 text-end tabular whitespace-nowrap">{{ Format::money($booking->grand_total, 2) }}</td>
