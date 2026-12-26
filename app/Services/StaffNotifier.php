@@ -11,6 +11,7 @@ use App\Notifications\ContactMessageAssignedNotification;
 use App\Notifications\NewBookingCreatedNotification;
 use App\Notifications\ReconfirmRequestedNotification;
 use App\Support\TestAccounts;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Notifications\Notification as BaseNotification;
 use Illuminate\Support\Facades\Notification;
 use Throwable;
@@ -38,6 +39,23 @@ class StaffNotifier
     public function reconfirmRequested(Booking $booking, bool $priceChanged = false): void
     {
         $this->toBookingTeam($booking, new ReconfirmRequestedNotification($booking, $priceChanged));
+    }
+
+    /**
+     * The team answered the agent's reconfirm request (restored the booking, or declined the request): its bell
+     * notifications still unread, for everyone, are marked read, so nobody opens a request that is already handled.
+     */
+    public function reconfirmAnswered(Booking $booking): void
+    {
+        try {
+            DatabaseNotification::query()
+                ->where('type', ReconfirmRequestedNotification::class)
+                ->whereNull('read_at')
+                ->where('data->booking_reference', $booking->reference)
+                ->update(['read_at' => now()]);
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     /** Admins, supervisors and the super admin; a test account's booking to the super admin only. */

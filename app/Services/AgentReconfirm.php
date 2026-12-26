@@ -17,6 +17,7 @@ use Illuminate\Validation\ValidationException;
  *
  * Before the request, the agent is shown what stands in the way, with the same checks the restore makes:
  *   - cancelled by staff (cancel_reason "staff"): no request, they talk to the team
+ *   - the team declined an earlier request (reconfirm_declined_at, decline()): no new request, the reason is shown
  *   - the sailing departed or was cancelled (BookingService::restoreProblems() "blocking"): no request
  *   - its cabins are no longer available (closed, sold out, capacity): a warning, the request can still be sent
  *   - today's price is not the booked price (BookingService::restorePrice()): old, new and the difference, and the
@@ -30,13 +31,14 @@ class AgentReconfirm
      * Where a booking stands for a reconfirm request. Nothing for a booking that is not cancelled.
      *
      *   canRequest    the request button is shown (and accepted)
-     *   reason        why not: "requested" (already sent), "by_staff" or "blocked"; null when it can be requested
+     *   reason        why not: "requested" (already sent), "by_staff", "declined" or "blocked"; null when it can be requested
      *   requestedAt   when the agent asked (reconfirm_requested_at), null if not yet
+     *   declinedAt    when the team declined the request (reconfirm_declined_at), with declineReason, else null
      *   unavailable   its cabins are not available now (a warning: the team decides)
      *   price         BookingService::restorePrice(), null when it can't be priced today (a cabin type no longer offered)
      *   priceChanged  today's price is not the booked one: the request needs accept_price_change
      *
-     * @return array{canRequest: bool, reason: ?string, requestedAt: ?\Carbon\CarbonInterface, unavailable: bool, price: ?array, priceChanged: bool}|null
+     * @return array{canRequest: bool, reason: ?string, requestedAt: ?\Carbon\CarbonInterface, declinedAt: ?\Carbon\CarbonInterface, declineReason: ?string, unavailable: bool, price: ?array, priceChanged: bool}|null
      */
     public function check(Booking $booking): ?array
     {
@@ -46,11 +48,15 @@ class AgentReconfirm
 
         $result = [
             'canRequest' => false, 'reason' => null, 'requestedAt' => $booking->reconfirm_requested_at,
+            'declinedAt' => $booking->reconfirm_declined_at, 'declineReason' => $booking->reconfirm_decline_reason,
             'unavailable' => false, 'price' => null, 'priceChanged' => false,
         ];
 
         if ($booking->cancel_reason !== Booking::CANCELLED_UNPAID) {
             return ['reason' => 'by_staff'] + $result;
+        }
+        if ($booking->reconfirm_declined_at && ! $booking->reconfirm_requested_at) {
+            return ['reason' => 'declined'] + $result;
         }
         $problems = $this->bookings->restoreProblems($booking);
         if ($problems['blocking']) {
@@ -118,5 +124,46 @@ class AgentReconfirm
         $this->notifier->reconfirmRequested($booking->fresh(), $check['priceChanged']);
 
         return $check;
+    }
+
+    /**
+     * The team declines the agent's pending request (Admin\BookingController::declineReconfirm(), gate
+     * cancel-bookings). The booking stays cancelled; the request leaves Admin → Bookings → Reconfirm requests; the
+     * agent sees on their booking page that it was declined, with $reason, and can't ask again (restoring it later
+     * still works, and clears this). Its unread bell notifications are marked read.
+     *
+     * @return bool false when there was no pending request to decline (already answered meanwhile)
+     */
+    public function decline(Booking $booking, User $staff, ?string $reason): bool
+    {
+        $declined = DB::transaction(function () use ($booking, $staff, $reason) {
+            $locked = Booking::query()->lockForUpdate()->findOrFail($booking->id);
+            if (! $locked->hasPendingReconfirm()) {
+                return false;
+            }
+
+            $reason = trim((string) $reason);
+            // The hidden super admin is not named (as on restores and payments)
+            $who = $staff->isSuperAdmin() ? 'an administrator' : $staff->name;
+            $line = '['.now()->format('j M Y, H:i')."] Agent's reconfirm request declined by {$who}."
+                .($reason !== '' ? ' Reason given to the agent: "'.$reason.'"' : ' No reason given.')
+                .' The booking stays cancelled.';
+
+            $locked->forceFill([
+                'reconfirm_requested_at' => null,
+                'reconfirm_request_note' => null,
+                'reconfirm_declined_at' => now(),
+                'reconfirm_decline_reason' => $reason !== '' ? $reason : null,
+                'admin_notes' => trim(($locked->admin_notes ? $locked->admin_notes."\n" : '').$line),
+            ])->save();
+
+            return true;
+        });
+
+        if ($declined) {
+            $this->notifier->reconfirmAnswered($booking);
+        }
+
+        return $declined;
     }
 }

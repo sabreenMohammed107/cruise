@@ -37,17 +37,22 @@
   $restorePrice = $restore['price'] ?? null;
   $restorePriceChanged = $cancelled && $restorePrice && $restorePrice['changed'];
   $signedMoney = fn (float $usd) => ($usd > 0 ? '+' : '').Format::money($usd, 2);
+  // The agent asked to reconfirm it and the team has not answered yet (Admin → Bookings → Reconfirm requests)
+  $reconfirmPending = $booking->hasPendingReconfirm();
+  $cairoTime = fn ($date) => Format::date($date->copy()->setTimezone(config('cruise.hold_timezone')), 'j M Y, H:i');
 @endphp
 
 @section('title', 'Booking '.$booking->reference)
 
 @section('content')
-  <nav class="text-sm text-muted mb-3" aria-label="Breadcrumb"><a href="{{ route('admin.bookings.index') }}" class="hover:text-ocean-600">Bookings</a> <span class="mx-1">/</span> <span class="text-ink">{{ $booking->reference }}</span></nav>
+  <nav class="text-sm text-muted mb-3" aria-label="Breadcrumb"><a href="{{ route('admin.bookings.index') }}" class="hover:text-ocean-600">Bookings</a> <span class="mx-1">/</span>
+    @if ($reconfirmPending)<a href="{{ route('admin.bookings.index', ['stage' => 'reconfirm']) }}" class="hover:text-ocean-600">Reconfirm requests</a> <span class="mx-1">/</span>@endif
+    <span class="text-ink">{{ $booking->reference }}</span></nav>
 
   <div class="flex flex-wrap items-start justify-between gap-4">
     <div>
       <h1 class="font-display font-bold text-2xl sm:text-3xl tabular">{{ $booking->reference }}</h1>
-      <div class="mt-2 flex flex-wrap gap-1.5">@include('admin.partials.badge', ['status' => $booking])@include('admin.partials.badge', ['status' => $booking->payment_status])@include('admin.partials.currency-tag')</div>
+      <div class="mt-2 flex flex-wrap gap-1.5">@include('admin.partials.badge', ['status' => $booking])@include('admin.partials.badge', ['status' => $booking->payment_status])@include('admin.partials.currency-tag')@if ($reconfirmPending)<span class="tag tag-sun" data-reconfirm-badge><i data-icon="alert" class="w-3.5 h-3.5"></i> Reconfirm requested</span>@endif</div>
       {{-- Nothing paid yet: cancelled automatically when the hold is over (App\Services\UnpaidBookings) --}}
       @if ($hold = $booking->holdForDisplay())
         <p class="mt-2 text-sm font-semibold text-sun-600"><i data-icon="clock" class="w-4 h-4 inline -mt-0.5"></i> Held {{ $hold['hours'] }} hours{{ $hold['restored'] ? ' again since it was restored on '.\App\Support\Format::date($booking->restored_at->copy()->setTimezone(config('cruise.hold_timezone')), 'j M Y, H:i') : '' }}, until {{ \App\Support\Format::date($hold['until'], 'j M Y, H:i') }} Cairo time: cancelled automatically if nothing is paid by then.</p>
@@ -70,14 +75,55 @@
 
   {{-- Restore a cancelled booking to confirmed (e.g. cancelled for non-payment, then paid): the same people as
        cancelling, gate cancel-bookings. $restore: BookingService::restoreProblems(), null for everyone else. --}}
-  {{-- The agent asked to reconfirm it from the agent portal (App\Services\AgentReconfirm): restoring it answers that --}}
-  @if ($cancelled && $booking->reconfirm_requested_at)
+  {{-- The agent asked to reconfirm it from the agent portal (App\Services\AgentReconfirm). Admins (gate
+       cancel-bookings) answer here: "Approve & restore" restores it (the same restore form and price dialog as below),
+       "Decline request" keeps it cancelled and tells the agent in their portal, with an optional reason. Either way
+       it leaves Admin → Bookings → Reconfirm requests. --}}
+  @if ($reconfirmPending)
+    @php($canRestoreNow = $restore && ! $restore['blocking'])
     <div class="mt-5 rounded-2xl border border-sun-400 bg-sun-50 p-4 text-sm" data-reconfirm-request>
-      <p class="font-bold text-sun-600"><i data-icon="alert" class="w-4 h-4 inline -mt-0.5"></i> {{ $booking->agent?->company_name ?: ($booking->agent?->name ?? 'The agent') }} asked to reconfirm this booking on {{ Format::date($booking->reconfirm_requested_at->copy()->setTimezone(config('cruise.hold_timezone')), 'j M Y, H:i') }} Cairo time.</p>
+      <p class="font-bold text-sun-600"><i data-icon="alert" class="w-4 h-4 inline -mt-0.5"></i> {{ $booking->agent?->company_name ?: ($booking->agent?->name ?? 'The agent') }} asked to reconfirm this booking on {{ $cairoTime($booking->reconfirm_requested_at) }} Cairo time.</p>
       @if ($booking->reconfirm_request_note)
         <p class="mt-1">Their note: “{{ $booking->reconfirm_request_note }}”</p>
       @endif
-      <p class="mt-1 text-muted">{{ $restore ? 'Restore it below to reconfirm it: the agent is emailed.' : 'An admin can restore it to reconfirm it.' }} The team notes record the price the agent saw.</p>
+      @if ($restore && $restore['blocking'])
+        <p class="mt-1 font-semibold text-[#8E1F1F]">It can't be restored any more: {{ implode(' ', $restore['blocking']) }} Decline the request to let the agent know.</p>
+      @elseif ($restorePriceChanged)
+        <p class="mt-1 font-semibold tabular" data-reconfirm-price="changed">Today's price is not the booked price: {{ Format::money($restorePrice['old'], 2) }} then, {{ Format::money($restorePrice['new'], 2) }} today ({{ $signedMoney($restorePrice['diff']) }}). Approving asks you to confirm the new price.</p>
+      @elseif ($restore && $restorePrice)
+        <p class="mt-1 font-semibold text-[#12805C] tabular" data-reconfirm-price="same">Today's price is the booked price: {{ Format::money($restorePrice['new'], 2) }}.</p>
+      @endif
+      <p class="mt-1 text-muted">{{ $restore ? 'Approving restores it to confirmed and emails the guest and the agent. Declining keeps it cancelled and emails the agent, with your reason.' : 'An admin approves (restores) or declines it.' }} The team notes record the price the agent saw.</p>
+
+      @if ($restore)
+        <div class="mt-3 flex flex-wrap items-start gap-2" data-reconfirm-actions>
+          @if ($canRestoreNow)
+            {{-- Submits the restore form below (its "Restore anyway" tick and price dialog included) --}}
+            @if ($restorePriceChanged)
+              <button type="button" class="btn btn-primary btn-sm" data-restore-price-open data-reconfirm-approve><i data-icon="check" class="w-4 h-4"></i> Approve &amp; restore</button>
+            @else
+              <button form="restore-form" class="btn btn-primary btn-sm" data-reconfirm-approve><i data-icon="check" class="w-4 h-4"></i> Approve &amp; restore</button>
+            @endif
+          @endif
+          <details class="group" @if ($errors->has('decline_reason')) open @endif>
+            <summary class="list-none cursor-pointer [&::-webkit-details-marker]:hidden" data-reconfirm-decline-open><span class="btn btn-ghost btn-sm text-[#C42F2F]"><i data-icon="x" class="w-4 h-4"></i> Decline request</span></summary>
+            <form method="POST" action="{{ route('admin.bookings.reconfirm.decline', $booking) }}" class="mt-2 grid gap-2 w-[min(100%,28rem)]" data-reconfirm-decline
+                  onsubmit="return confirm('Decline the reconfirm request for booking {{ $booking->reference }}? It stays cancelled and the agent is emailed that it was declined.')">
+              @csrf
+              <label for="decline_reason" class="label !mb-0">Reason for the agent (optional)</label>
+              <textarea id="decline_reason" name="decline_reason" rows="2" maxlength="1000" class="field" placeholder="e.g. The cabins are sold out on this sailing.">{{ old('decline_reason') }}</textarea>
+              @error('decline_reason')<p class="text-xs font-semibold text-[#C42F2F]">{{ $message }}</p>@enderror
+              <div><button class="btn btn-outline btn-sm text-[#C42F2F]">Decline request</button></div>
+            </form>
+          </details>
+        </div>
+      @endif
+    </div>
+  @elseif ($cancelled && $booking->reconfirm_declined_at)
+    {{-- Declined earlier: the agent can't ask again; restoring it still works and clears this --}}
+    <div class="mt-5 rounded-2xl border border-line bg-page/60 p-4 text-sm" data-reconfirm-declined>
+      <p class="font-semibold">The agent's reconfirm request was declined on {{ $cairoTime($booking->reconfirm_declined_at) }} Cairo time.</p>
+      <p class="mt-1 text-muted">{{ $booking->reconfirm_decline_reason ? 'Reason given to the agent: “'.$booking->reconfirm_decline_reason.'”' : 'No reason was given.' }}</p>
     </div>
   @endif
 
@@ -109,9 +155,9 @@
           @if ($restorePriceChanged)
             {{-- The price the admin approves in the dialog: refused if it is no longer today's when the form arrives --}}
             <input type="hidden" name="expected_total" value="{{ number_format($restorePrice['new'], 2, '.', '') }}">
-            <button type="button" class="btn btn-outline btn-sm" data-restore-price-open><i data-icon="check" class="w-4 h-4"></i> Restore booking</button>
+            <button type="button" class="btn btn-outline btn-sm" data-restore-price-open><i data-icon="check" class="w-4 h-4"></i> {{ $reconfirmPending ? 'Approve & restore' : 'Restore booking' }}</button>
           @else
-            <button class="btn btn-outline btn-sm"><i data-icon="check" class="w-4 h-4"></i> Restore booking</button>
+            <button class="btn btn-outline btn-sm"><i data-icon="check" class="w-4 h-4"></i> {{ $reconfirmPending ? 'Approve & restore' : 'Restore booking' }}</button>
           @endif
         </form>
       @endif

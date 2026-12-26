@@ -121,6 +121,16 @@ return [
     'agent_button' => 'Sign in',
     'agent_footer' => 'You received this email because your agent application on Safer Cruise was approved.',
 
+    // To the agent: the team declined their request to reconfirm a cancelled booking (App\Mail\ReconfirmDeclined)
+    'reconfirm_declined_subject' => 'Your request to reconfirm booking :ref was declined',
+    'reconfirm_declined_title' => 'Reconfirm request declined',
+    'reconfirm_declined_intro' => 'Our team has reviewed your request to reconfirm booking :ref and could not reconfirm it. The booking stays cancelled and its cabins are not held.',
+    'reconfirm_declined_booking' => 'Booking',
+    'reconfirm_declined_reason' => 'Reason from our team',
+    'reconfirm_declined_next' => 'If your client would still like to travel, please contact us or make a new booking from the website.',
+    'reconfirm_declined_button' => 'View the booking',
+    'reconfirm_declined_footer' => 'You received this email because you asked to reconfirm this booking from the Safer Cruise agent portal.',
+
     // Guest booking without an account: one is made for them, sign-in details in the booking email (App\Services\GuestAccounts)
     'new_account_title' => 'Welcome aboard: your Safer Cruise account is ready',
     'new_account_intro' => 'We created an account for you with this email, so you can sign in at any time to see this booking, its payment status and your future trips.',

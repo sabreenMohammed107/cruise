@@ -1,6 +1,12 @@
 @use('App\Support\Format')
 {{-- $assignees (AppServiceProvider): admins and supervisors get an "Assigned to" picker on each row (admins,
-     supervisors, sellers); sellers just see the name. --}}
+     supervisors, sellers); sellers just see the name.
+     $reconfirmChecks (Reconfirm requests tab only, else null): App\Services\AgentReconfirm::check() by booking id, for
+     the "Request" column: when the agent asked, today's price against the booked one, and what stands in the way. --}}
+@php
+  $reconfirmChecks ??= null;
+  $cairo = fn ($date) => $date?->copy()->setTimezone(config('cruise.hold_timezone'));
+@endphp
 <div class="overflow-x-auto">
   <table class="w-full text-sm">
     <thead class="bg-ocean-50 text-ocean-800">
@@ -11,6 +17,9 @@
         <th class="text-end font-semibold p-3">Total</th>
         <th class="text-end font-semibold p-3">Due</th>
         <th class="text-start font-semibold p-3">Status</th>
+        @if ($reconfirmChecks !== null)
+          <th class="text-start font-semibold p-3">Request</th>
+        @endif
         <th class="text-start font-semibold p-3">Assigned to</th>
         <th class="text-start font-semibold p-3">Booked</th>
       </tr>
@@ -38,6 +47,35 @@
             @endif
           </td>
           <td class="p-3"><div class="flex flex-wrap gap-1">@include('admin.partials.badge', ['status' => $b])@include('admin.partials.badge', ['status' => $b->payment_status])@include('admin.partials.currency-tag', ['booking' => $b])@if ($b->reconfirm_requested_at && $b->status === \App\Enums\BookingStatus::Cancelled)<span class="tag tag-sun" data-reconfirm-tag>Reconfirm requested</span>@endif</div></td>
+          @if ($reconfirmChecks !== null)
+            @php
+              $check = $reconfirmChecks[$b->id] ?? null;
+              $price = $check['price'] ?? null;
+            @endphp
+            <td class="p-3 min-w-56" data-reconfirm-row="{{ $b->reference }}">
+              @if ($b->reconfirm_requested_at)
+                <p class="font-semibold whitespace-nowrap" title="Cairo time">Asked {{ Format::date($cairo($b->reconfirm_requested_at), 'j M, H:i') }}</p>
+                <p class="text-xs text-muted">{{ $b->reconfirm_requested_at->diffForHumans() }}</p>
+              @endif
+              <div class="mt-1 flex flex-wrap gap-1">
+                @if (($check['reason'] ?? null) === 'blocked')
+                  <span class="tag bg-[#FDF0F0] text-[#8E1F1F]" data-reconfirm-blocked title="The sailing has departed or was cancelled">Can't be restored</span>
+                @elseif (! $price)
+                  <span class="tag tag-sun" data-reconfirm-price="unknown" title="A cabin type is no longer offered on this sailing">Price unknown</span>
+                @elseif ($check['priceChanged'])
+                  <span class="tag tag-sun tabular" data-reconfirm-price="changed" title="{{ Format::money($price['old'], 2) }} when booked, {{ Format::money($price['new'], 2) }} today">Price changed {{ ($price['diff'] > 0 ? '+' : '').Format::money($price['diff'], 2) }}</span>
+                @else
+                  <span class="tag tag-lagoon tabular" data-reconfirm-price="same" title="Today's price is the booked price">Same price {{ Format::money($price['new'], 2) }}</span>
+                @endif
+                @if ($check['unavailable'] ?? false)
+                  <span class="tag bg-[#FDF0F0] text-[#8E1F1F]" data-reconfirm-unavailable>Cabins not available</span>
+                @endif
+              </div>
+              @if ($b->reconfirm_request_note)
+                <p class="mt-1 text-xs text-muted line-clamp-2" title="{{ $b->reconfirm_request_note }}">“{{ $b->reconfirm_request_note }}”</p>
+              @endif
+            </td>
+          @endif
           <td class="p-3">
             @if ($assignees->isNotEmpty())
               <form method="POST" action="{{ route('admin.bookings.seller', $b) }}">
@@ -56,7 +94,7 @@
           <td class="p-3 whitespace-nowrap text-muted">{{ Format::date($b->confirmed_at ?? $b->created_at, 'j M, H:i') }}</td>
         </tr>
       @empty
-        <tr><td colspan="8" class="p-8 text-center text-muted">{{ $empty ?? 'No bookings match.' }}</td></tr>
+        <tr><td colspan="{{ $reconfirmChecks !== null ? 9 : 8 }}" class="p-8 text-center text-muted">{{ $empty ?? 'No bookings match.' }}</td></tr>
       @endforelse
     </tbody>
   </table>

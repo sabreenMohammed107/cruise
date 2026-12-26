@@ -9,23 +9,28 @@
   @endif
 
   {{-- Tabs by where the booking stands (Booking::stage()): New is unpaid, held 24 hours then cancelled automatically;
-       Pending balance is part paid; Confirmed is paid in full. The page opens on New; the counts follow the other filters. --}}
+       Pending balance is part paid; Confirmed is paid in full. The page opens on New; the counts follow the other filters.
+       Reconfirm requests: cancelled bookings whose agent asked to reconfirm them, until an admin restores the booking
+       (approves) or declines the request; kept apart from New, which is the 24-hour hold. --}}
   @php
     $stages = [
         'new' => ['New', 'Nothing paid yet: held 24 hours, then cancelled automatically'],
         'part_paid' => ['Pending balance', 'Part paid: waiting for the rest before it is confirmed'],
         'confirmed' => ['Confirmed', 'Paid in full'],
         'cancelled' => ['Cancelled', 'Cancelled by the team or automatically'],
+        'reconfirm' => ['Reconfirm requests', 'Cancelled bookings whose agent asked to reconfirm them: approve (restore) or decline each one'],
         'all' => ['All', 'Every booking'],
     ];
   @endphp
   <nav class="mt-5 flex flex-wrap gap-x-1 border-b border-line text-sm" aria-label="Booking stage">
     @foreach ($stages as $value => [$label, $hint])
       @php($current = $stage === $value)
+      {{-- Requests waiting for an answer stand out even when the tab is not open --}}
+      @php($waiting = $value === 'reconfirm' && $counts['stages'][$value] > 0)
       <a href="{{ route('admin.bookings.index', array_filter(['stage' => $value === 'new' ? null : $value] + \Illuminate\Support\Arr::except($filters, ['stage', 'status']))) }}"
-         title="{{ $hint }}" @if ($current) aria-current="page" @endif
+         title="{{ $hint }}" @if ($current) aria-current="page" @endif @if ($value === 'reconfirm') data-reconfirm-tab @endif
          class="-mb-px border-b-2 px-4 py-2.5 font-semibold {{ $current ? 'border-ocean-600 text-ocean-700' : 'border-transparent text-muted hover:text-ink hover:border-line' }}">
-        {{ $label }} <span class="ms-1 rounded-full px-2 py-0.5 text-xs tabular {{ $current ? 'bg-ocean-600 text-white' : 'bg-ocean-50 text-ocean-700' }}">{{ $counts['stages'][$value] }}</span>
+        {{ $label }} <span class="ms-1 rounded-full px-2 py-0.5 text-xs tabular {{ $current ? 'bg-ocean-600 text-white' : ($waiting ? 'bg-sun-600 text-white' : 'bg-ocean-50 text-ocean-700') }}" @if ($value === 'reconfirm') data-reconfirm-count @endif>{{ $counts['stages'][$value] }}</span>
       </a>
     @endforeach
   </nav>
@@ -122,10 +127,11 @@
   </form>
 
   <div class="card overflow-hidden mt-5">
-    @include('admin.bookings.table', ['bookings' => $bookings, 'empty' => [
+    @include('admin.bookings.table', ['bookings' => $bookings, 'reconfirmChecks' => $reconfirmChecks, 'empty' => [
         'new' => 'No new bookings match.',
         'confirmed' => 'No confirmed bookings match.',
         'cancelled' => 'No cancelled bookings match.',
+        'reconfirm' => 'No reconfirm requests waiting.',
     ][$stage] ?? null])
   </div>
   <div class="mt-5">{{ $bookings->links() }}</div>

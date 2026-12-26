@@ -114,6 +114,16 @@ return [
     'agent_button' => 'تسجيل الدخول',
     'agent_footer' => 'وصلتك هذه الرسالة لأنه تمت الموافقة على طلب الوكالة الخاص بك على Safer Cruise.',
 
+    // إلى الوكيل: رفض الفريق طلب إعادة تأكيد حجز ملغى (App\Mail\ReconfirmDeclined)
+    'reconfirm_declined_subject' => 'تم رفض طلب إعادة تأكيد الحجز :ref',
+    'reconfirm_declined_title' => 'تم رفض طلب إعادة التأكيد',
+    'reconfirm_declined_intro' => 'راجع فريقنا طلبك لإعادة تأكيد الحجز :ref ولم يتمكن من إعادة تأكيده. يبقى الحجز ملغى ولا تُحجز كبائنه.',
+    'reconfirm_declined_booking' => 'الحجز',
+    'reconfirm_declined_reason' => 'السبب من فريقنا',
+    'reconfirm_declined_next' => 'إذا كان عميلك لا يزال يرغب في السفر، تواصل معنا أو أنشئ حجزًا جديدًا من الموقع.',
+    'reconfirm_declined_button' => 'عرض الحجز',
+    'reconfirm_declined_footer' => 'وصلتك هذه الرسالة لأنك طلبت إعادة تأكيد هذا الحجز من بوابة الوكلاء على Safer Cruise.',
+
     'new_account_title' => 'أهلًا بك على متن Safer Cruise: حسابك جاهز',
     'new_account_intro' => 'أنشأنا لك حسابًا بهذا البريد الإلكتروني، لتتمكن من تسجيل الدخول في أي وقت ومتابعة هذا الحجز وحالة الدفع ورحلاتك القادمة.',
     'new_account_button' => 'تسجيل الدخول إلى حسابي',

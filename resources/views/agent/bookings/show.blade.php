@@ -41,6 +41,15 @@
 
       @if (in_array($reconfirm['reason'], ['by_staff', 'blocked'], true))
         <p class="mt-3 text-sm font-semibold" data-reconfirm-refused="{{ $reconfirm['reason'] }}">{{ __('agent.reconfirm.refused.'.$reconfirm['reason']) }}</p>
+      @elseif ($reconfirm['reason'] === 'declined')
+        {{-- The team declined the request (Admin → Bookings → Reconfirm requests): no new request from here --}}
+        <div class="mt-3 rounded-xl bg-[#FDF0F0] p-3 text-sm text-[#8E1F1F]" data-reconfirm-declined>
+          <p class="font-semibold">{!! __('agent.reconfirm.declined_on', ['date' => $ltr(Format::date($cairo($reconfirm['declinedAt']), 'j M Y, H:i'))]) !!}</p>
+          @if ($reconfirm['declineReason'])
+            <p class="mt-1">{{ __('agent.reconfirm.declined_reason', ['reason' => $reconfirm['declineReason']]) }}</p>
+          @endif
+          <p class="mt-1">{{ __('agent.reconfirm.declined_contact') }}</p>
+        </div>
       @else
         <p class="mt-2 text-sm text-muted">{{ __('agent.reconfirm.intro') }}</p>
 

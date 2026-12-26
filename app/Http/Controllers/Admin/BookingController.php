@@ -10,11 +10,13 @@ use App\Enums\PaymentType;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Mail\BookingRestored;
+use App\Mail\ReconfirmDeclined;
 use App\Models\AgentTier;
 use App\Models\Booking;
 use App\Models\Payment;
 use App\Models\PaymentReceipt;
 use App\Models\User;
+use App\Services\AgentReconfirm;
 use App\Services\BookingPayments;
 use App\Services\BookingService;
 use App\Services\StaffNotifier;
@@ -42,12 +44,13 @@ use Throwable;
  */
 class BookingController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, AgentReconfirm $reconfirm): View
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
-            // Tabs: new (the page opens on it), confirmed, cancelled, all (Booking::stage())
-            'stage' => ['nullable', Rule::in([...Booking::STAGES, 'all'])],
+            // Tabs: new (the page opens on it), confirmed, cancelled, all (Booking::stage()), and reconfirm: the
+            // cancelled bookings whose agent asked to reconfirm them, not answered yet (Booking::scopeReconfirmPending())
+            'stage' => ['nullable', Rule::in([...Booking::STAGES, 'reconfirm', 'all'])],
             // From before the tabs, still accepted so old links work (with no tab chosen, they show every stage)
             'status' => ['nullable', Rule::enum(BookingStatus::class)],
             'payment' => ['nullable', Rule::enum(PaymentStatus::class)],
@@ -90,20 +93,26 @@ class BookingController extends Controller
 
         // The tab: "new" unless one is chosen (an old ?status= link with no tab shows every stage)
         $stage = $filters['stage'] ?? (isset($filters['status']) ? 'all' : 'new');
-        $inStage = fn (Builder $query, string $stage) => $stage === 'all' ? $query : $query->atStage($stage);
+        $inStage = fn (Builder $query, string $stage) => match ($stage) {
+            'all' => $query,
+            'reconfirm' => $query->reconfirmPending(),
+            default => $query->atStage($stage),
+        };
         $inChannel = fn (Builder $query) => ($filters['channel'] ?? null) ? $query->channel($filters['channel']) : $query;
 
         $bookings = $inChannel($inStage($filtered(), $stage))
             ->with(['sailing.cruise', 'cabinCategory', 'seller', 'agent', 'agentTier'])
             // "Balance due": the soonest due date first, to chase in order
             ->when(($filters['plan'] ?? null) === 'balance', fn (Builder $query) => $query->orderBy('balance_due_date'))
+            // Reconfirm requests: the one waiting longest first
+            ->when($stage === 'reconfirm', fn (Builder $query) => $query->orderBy('reconfirm_requested_at'))
             ->latest()
             ->paginate(25)
             ->withQueryString();
 
         // Each tab counts within the chosen channel, each channel within the chosen tab
         $counts = [
-            'stages' => collect([...Booking::STAGES, 'all'])
+            'stages' => collect([...Booking::STAGES, 'reconfirm', 'all'])
                 ->mapWithKeys(fn (string $s) => [$s => $inChannel($inStage($filtered(), $s))->count()])->all(),
             'all' => $inStage($filtered(), $stage)->count(),
             'b2c' => $inStage($filtered(), $stage)->channel('b2c')->count(),
@@ -115,6 +124,11 @@ class BookingController extends Controller
             'filters' => $filters,
             'stage' => $stage,
             'counts' => $counts,
+            // Reconfirm requests tab: each booking's price today against the booked one, and whether it can still be
+            // restored (AgentReconfirm::check(), the same check the agent saw), by booking id
+            'reconfirmChecks' => $stage === 'reconfirm'
+                ? $bookings->getCollection()->mapWithKeys(fn (Booking $b) => [$b->id => $reconfirm->check($b)])->all()
+                : null,
             'agentTiers' => AgentTier::options(),
             // Agents who have booked, for the "Agent" filter
             'agents' => User::visibleTo($user)->whereIn('id', Booking::query()->whereNotNull('agent_id')->select('agent_id'))
@@ -186,7 +200,7 @@ class BookingController extends Controller
      * price moved again since the page was shown, nothing changes and the page opens the dialog with today's price.
      * Approved: the totals and what is left to pay follow the new price, and the team notes record old → new.
      */
-    public function restore(Request $request, Booking $booking, BookingService $bookings): RedirectResponse
+    public function restore(Request $request, Booking $booking, BookingService $bookings, StaffNotifier $notifier): RedirectResponse
     {
         $this->visible($booking);
         Gate::authorize('cancel-bookings');
@@ -199,8 +213,10 @@ class BookingController extends Controller
         // Set inside the transaction: the price needs approving (the page opens its dialog), or what was approved
         $review = false;
         $repriced = null;
+        // The agent had asked to reconfirm it: the restore approves that request
+        $approved = false;
 
-        $error = DB::transaction(function () use ($booking, $bookings, $override, $confirmPrice, $expected, $staff, $money, $signed, &$review, &$repriced) {
+        $error = DB::transaction(function () use ($booking, $bookings, $override, $confirmPrice, $expected, $staff, $money, $signed, &$review, &$repriced, &$approved) {
             // Read again under a lock: someone else may have restored it meanwhile
             $locked = Booking::query()->lockForUpdate()->find($booking->id);
             if ($locked->status !== BookingStatus::Cancelled) {
@@ -232,10 +248,13 @@ class BookingController extends Controller
                 }
             }
 
-            // The agent's reconfirm request (agent portal), if any, is answered by the restore
+            // The agent's reconfirm request (agent portal), if any, is answered by the restore; an earlier decline no
+            // longer applies (cancelled again later, the agent can ask again)
+            $approved = $locked->hasPendingReconfirm();
             $locked->forceFill([
                 'status' => BookingStatus::Confirmed, 'cancelled_at' => null, 'cancel_reason' => null, 'restored_at' => now(),
                 'reconfirm_requested_at' => null, 'reconfirm_request_note' => null,
+                'reconfirm_declined_at' => null, 'reconfirm_decline_reason' => null,
             ])->save();
             if ($price && $price['changed']) {
                 $bookings->applyRestorePrice($locked, $price);
@@ -251,6 +270,7 @@ class BookingController extends Controller
             $who = $staff->isSuperAdmin() ? 'an administrator' : $staff->name;
             $hold = $locked->holdForDisplay();
             $note = '['.now()->format('j M Y, H:i')."] Restored to confirmed by {$who}."
+                .($approved ? " Agent's reconfirm request approved." : '')
                 .($problems['availability'] ? ' Availability overridden: '.implode(' ', $problems['availability']) : '')
                 .($repriced
                     ? " Price changed since booking: {$money($repriced['old'])} → {$money($repriced['new'])} ({$signed($repriced['diff'])}), new price approved by {$who}."
@@ -274,6 +294,9 @@ class BookingController extends Controller
 
         // After the transaction: the booking is restored whatever happens to the emails
         $booking->refresh();
+        if ($approved) {
+            $notifier->reconfirmAnswered($booking);
+        }
         [$sent, $failed] = $this->sendRestoredEmails($booking);
         $line = '['.now()->format('j M Y, H:i').'] '.($sent ? 'Restore email sent to '.implode(' and ', $sent).'.' : '')
             .($failed ? ($sent ? ' ' : '').'Restore email could not be sent to '.implode(' and ', $failed).'.' : '');
@@ -281,6 +304,7 @@ class BookingController extends Controller
 
         $hold = $booking->holdForDisplay();
         $status = "Booking {$booking->reference} restored to confirmed."
+            .($approved ? ' The agent\'s reconfirm request is approved.' : '')
             .($repriced ? " New price {$money($repriced['new'])} (was {$money($repriced['old'])}), still due {$money($repriced['due'])}." : '')
             .($hold ? " Held {$hold['hours']} hours, until ".$hold['until']->format('j M Y, H:i').' Cairo time.' : '')
             .($sent ? ' Emailed to '.implode(' and ', $sent).'.' : '');
@@ -289,6 +313,52 @@ class BookingController extends Controller
         return $failed
             ? $redirect->with('error', 'The restore email could not be sent to '.implode(' and ', $failed).': let them know yourself.')
             : $redirect;
+    }
+
+    /**
+     * Decline the agent's request to reconfirm their cancelled booking (Admin → Bookings → Reconfirm requests, or the
+     * booking page). Same people as restoring (gate cancel-bookings, also on the route). The booking stays cancelled
+     * and leaves the Reconfirm requests tab; the agent sees the decline and the optional reason on their booking page
+     * (App\Services\AgentReconfirm::decline()) and is emailed (App\Mail\ReconfirmDeclined, sent now like the restore
+     * email; the team notes record whether it went out, and a failure is reported to the admin).
+     */
+    public function declineReconfirm(Request $request, Booking $booking, AgentReconfirm $reconfirm): RedirectResponse
+    {
+        $this->visible($booking);
+        Gate::authorize('cancel-bookings');
+        $data = $request->validate(['decline_reason' => ['nullable', 'string', 'max:1000']]);
+
+        if (! $reconfirm->decline($booking, $request->user(), $data['decline_reason'] ?? null)) {
+            return redirect()->route('admin.bookings.show', $booking)
+                ->with('error', "Booking {$booking->reference} has no reconfirm request waiting: it was already answered.");
+        }
+
+        // After the decline is saved: the email never undoes it
+        $booking->refresh();
+        $email = $booking->agent?->email;
+        $sent = false;
+        if ($email) {
+            try {
+                Mail::to($email, $booking->agent->name)->send(new ReconfirmDeclined($booking, $booking->reconfirm_decline_reason));
+                $sent = true;
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+        $line = '['.now()->format('j M Y, H:i').'] '.match (true) {
+            ! $email => 'Decline email not sent: the agent account no longer exists.',
+            $sent => "Decline email sent to the agent ({$email}).",
+            default => "Decline email could not be sent to the agent ({$email}).",
+        };
+        $booking->forceFill(['admin_notes' => trim($booking->admin_notes."\n".$line)])->save();
+
+        $redirect = redirect()->route('admin.bookings.show', $booking)
+            ->with('status', "Reconfirm request for booking {$booking->reference} declined. The booking stays cancelled."
+                .($sent ? " The agent was emailed ({$email})." : ''));
+
+        return $sent ? $redirect : $redirect->with('error', $email
+            ? "The decline email could not be sent to {$email}: let the agent know yourself."
+            : 'The agent account no longer exists, so no email was sent.');
     }
 
     /**
