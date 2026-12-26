@@ -31,6 +31,8 @@ return [
 
     'card' => [
         'bookings_paused' => 'الحجز متوقف',
+        // Departs more than config cruise.deposit.min_days (90) days from today in Cairo (App\Services\DepositPlan)
+        'deposit_available' => 'متاح دفع عربون',
         'departs' => 'المغادرة',
         'returns' => 'العودة',
         'length' => 'المدة',

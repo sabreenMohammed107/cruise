@@ -135,6 +135,19 @@
     return SC.addDays(/^\d{4}-\d{2}-\d{2}$/.test(today || '') ? today : SC.toISO(new Date()), 1);
   };
   SC.bookingOpen = (iso) => !!iso && iso > SC.bookingCutoff();
+  /* Step 63, deposit (App\Services\DepositPlan::isEligible()): a sailing can be booked with a deposit while it departs
+     more than SC_DATA.deposit.minDays (90) days after today's date in Cairo, on dates only. Worked out in the page,
+     so the cards' "Deposit available" badge goes away by itself once the sailing is 90 days away or less. */
+  SC.cairoToday = () => {
+    let today = null;
+    try { today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); } catch (e) { today = null; }
+    return /^\d{4}-\d{2}-\d{2}$/.test(today || '') ? today : (D.deposit && D.deposit.today) || SC.toISO(new Date());
+  };
+  SC.depositAvailable = (iso) => {
+    const dep = D.deposit;
+    if (!dep || !dep.enabled || !/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return false;
+    return Math.round((SC.parseDate(iso) - SC.parseDate(SC.cairoToday())) / 864e5) > dep.minDays;
+  };
 
   /* ---------- Date fields (step 56) ----------
      Every date field of the website (the catalog's "Departing on or after", the date of birth on the booking page and
@@ -971,8 +984,11 @@
      their keys. Card photos show the ones marked "on cards", the cruise page the ones marked "on the cruise page". */
   SC.highlights = (tags, where) => (D.highlights || []).filter((h) => h[where] && (tags || []).includes(h.key));
   // Admin → Cruises: bookings paused for this cruise, first (it can still be opened, not booked)
+  // Then "Deposit available" while the sailing departs more than 90 days from today in Cairo (SC.depositAvailable)
   SC.ui.tags = (v) => (v.cruise && v.cruise.bookingPaused ? `<span class="tag tag-sun" data-cruise-paused>${SC.esc(SC.t('ui.card.bookings_paused'))}</span>` : '')
-    + SC.ui.offerTag(v.offers) + SC.highlights(v.tags, 'onCards').map((h) => `<span class="tag tag-white">${SC.esc(h.label)}</span>`).join('');
+    + SC.ui.offerTag(v.offers)
+    + (!(v.cruise && v.cruise.bookingPaused) && SC.depositAvailable(v.departure) ? `<span class="tag tag-lagoon" data-deposit-available>${SC.esc(SC.t('ui.card.deposit_available'))}</span>` : '')
+    + SC.highlights(v.tags, 'onCards').map((h) => `<span class="tag tag-white">${SC.esc(h.label)}</span>`).join('');
   /* Laravel (step 26): the sailing's leading offer (a fare offer first, the most specific, then the newest) with its
      last day, e.g. "Summer deal · until 30 Nov". Empty without offers. */
   SC.ui.offerTag = (offers, cls = '') => {
