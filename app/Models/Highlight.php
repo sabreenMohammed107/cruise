@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 /**
  * A cruise highlight (Admin → Cruises → Highlights), e.g. "Family friendly". Cruises keep the keys of theirs in
@@ -33,6 +34,22 @@ class Highlight extends Model
     public function label(): string
     {
         return app()->getLocale() === 'ar' && filled($this->name_ar) ? $this->name_ar : $this->name_en;
+    }
+
+    /**
+     * Whether this highlight already gives the offer's whole name, in either language, e.g. "عرض الأطفال أصغر من 12 عام
+     * مجاناً" and the offer "الأطفال أصغر من 12 عام مجانًا": the cruise page then has one badge for both, whatever its
+     * language. Capitals, punctuation, Arabic marks and hamzas don't make another name.
+     */
+    public function announces(Offer $offer): bool
+    {
+        // " children under 12 free ": spaces around, so only whole words match
+        $words = fn (?string $text) => ' '.trim(preg_replace(
+            ['/[\p{M}\x{0640}]+/u', '/[أإآ]/u', '/[^\p{L}\p{N}]+/u'], ['', 'ا', ' '], Str::lower((string) $text)
+        )).' ';
+
+        return collect([[$this->name_en, $offer->name], [$this->name_ar, $offer->name_ar]])
+            ->contains(fn (array $names) => filled($names[1]) && str_contains($words($names[0]), $words($names[1])));
     }
 
     /** Whether a cruise (soft-deleted ones included) has this highlight. */

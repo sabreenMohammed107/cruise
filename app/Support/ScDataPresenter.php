@@ -445,15 +445,21 @@ class ScDataPresenter
             ->all();
     }
 
-    /** Active highlights in order; cruises[].tags hold their keys. */
+    /**
+     * Active highlights in order; cruises[].tags hold their keys. offers: the live offers a highlight already names, so
+     * the cruise page adds no second badge for them (details.js).
+     */
     private function highlights(): array
     {
+        $offers = app(OfferService::class)->live();
+
         return Highlight::where('is_active', true)->ordered()->get()->map(fn (Highlight $h) => [
             'key' => $h->key,
             'label' => $h->label(),
             'onCards' => $h->show_on_cards,
             'onPage' => $h->show_on_cruise_page,
             'tone' => $h->tone,
+            'offers' => $offers->filter(fn (Offer $o) => $h->announces($o))->pluck('id')->all(),
         ])->all();
     }
 
