@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Cruise;
 use App\Models\Highlight;
+use App\Models\Offer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
@@ -66,7 +67,7 @@ class HighlightsTest extends TestCase
 
         // The website gets it in the page language
         $data = $this->get('/cruises')->assertOk()->viewData('scData');
-        $this->assertSame(['key' => 'halal', 'label' => 'Halal dining', 'onCards' => true, 'onPage' => true, 'tone' => 'lagoon'], collect($data['highlights'])->firstWhere('key', 'halal'));
+        $this->assertSame(['key' => 'halal', 'label' => 'Halal dining', 'onCards' => true, 'onPage' => true, 'tone' => 'lagoon', 'offers' => []], collect($data['highlights'])->firstWhere('key', 'halal'));
         $ar = $this->withUnencryptedCookie('sc_lang', 'ar')->get('/cruises')->viewData('scData');
         $this->assertSame('طعام حلال', collect($ar['highlights'])->firstWhere('key', 'halal')['label']);
     }
@@ -88,6 +89,31 @@ class HighlightsTest extends TestCase
         $cruise = Cruise::where('slug', 'new-year-at-sea')->firstOrFail();
         $this->get("/admin/cruises/{$cruise->id}/edit")->assertSee('Holiday sailing (hidden)');
         $this->assertContains('festive', $cruise->fresh()->tags);
+    }
+
+    public function test_a_highlight_lists_the_live_offers_it_already_names_in_either_language(): void
+    {
+        // The cruise page adds a badge for every offer of the sailing, except the ones a highlight on it names (details.js).
+        // As on the live site: "offer" before the name in Arabic (and مجاناً / مجانًا), another wording in English
+        Highlight::create(['key' => 'kids-free', 'name_en' => 'Offer for Kids under 12 years Free', 'name_ar' => 'عرض الأطفال أصغر من 12 عام مجاناً', 'tone' => 'sun']);
+        $offer = fn (string $en, ?string $ar, array $more = []) => Offer::create($more + ['name' => $en, 'name_ar' => $ar,
+            'target' => 'fare', 'type' => 'percent', 'value' => 3, 'ends_on' => now()->addMonth()]);
+        $kids = $offer('Child Under 12 years Free', 'الأطفال أصغر من 12 عام مجانًا');
+        $offer('Child Under 12 years Free', 'الأطفال أصغر من 12 عام مجانًا', ['ends_on' => now()->subDay()]); // ended
+        $family = $offer('Family Friendly!', null);
+        $offer('Exclusive 3% discount on balcony cabins', 'خصم حصري بنسبة 3٪ على كبائن البلكونة');
+
+        foreach (['en', 'ar'] as $lang) {
+            $highlights = $this->withUnencryptedCookie('sc_lang', $lang)->get('/cruises')->assertOk()->viewData('scData')['highlights'];
+            $this->assertSame(['kids-free' => [$kids->id], 'family' => [$family->id]], array_filter(array_column($highlights, 'offers', 'key')), $lang);
+        }
+
+        // The offer's whole name, in whole words
+        $names = fn (string $highlight, string $offer) => (new Highlight(['name_en' => $highlight]))->announces(new Offer(['name' => $offer]));
+        $this->assertTrue($names('Early booking: 10% off – limited', 'early booking 10% off'));
+        $this->assertFalse($names('Summer cruises', 'Summer deal'));
+        $this->assertFalse($names('Summer', 'Summer deal'));
+        $this->assertFalse($names('Weekends', 'Weekend'));
     }
 
     public function test_a_highlight_in_use_cannot_be_deleted(): void

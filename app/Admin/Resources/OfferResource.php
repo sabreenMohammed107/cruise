@@ -66,7 +66,7 @@ class OfferResource extends Resource
             // ---- The offer ----
             Field::heading('The offer'),
             Field::text('name', 'Offer name shown to guests')->arabic()->rules(['required', 'string', 'max:80'])
-                ->help('Shown on the cards and in the price, e.g. "Summer deal" or "Kids sail free".')->index(),
+                ->help('Shown on the cards, above the cruise title and in the price, e.g. "Summer deal" or "Kids sail free".')->index(),
             Field::text('discount_label', 'Discount')->indexOnly(),
             Field::text('scope_label', 'Applies to')->indexOnly(),
 

@@ -73,8 +73,19 @@ document.addEventListener('sc:ready', () => {
     ? SC.t('ui.details.round_trip', { port: SC.port(cruise.departurePort) })
     : SC.t('ui.details.route', { from: SC.port(cruise.departurePort), to: SC.port(cruise.arrivalPort) });
   $('#d-rating').innerHTML = SC.ui.stars(cruise.rating, cruise.reviews) + ` <span>${SC.t('ui.guest_rating')}</span>`;
-  // Laravel (step 22): highlights marked "on the cruise page" in Admin → Cruises → Highlights, in their colour
-  $('#d-tags').innerHTML = SC.highlights(cruise.tags, 'onPage').map((h) => `<span class="tag tag-${h.tone}">${SC.esc(h.label)}</span>`).join('');
+  /* Badges above the title: the highlights marked "on the cruise page" in Admin → Cruises → Highlights, in their colour
+     (step 22), then the offers the booking summary has for the chosen date (SC.sailingOffers), in the offers' orange.
+     Drawn again with the date (renderAllDynamic), so an offer comes and goes with the sailings it covers. No second
+     badge for an offer that a highlight already names (h.offers, Highlight::announces()) or that has another offer's
+     name. An offer without an Arabic name shows its English one, left to right. */
+  const renderTags = () => {
+    const highlights = SC.highlights(cruise.tags, 'onPage');
+    const named = highlights.flatMap((h) => h.offers);
+    const offers = SC.sailingOffers(cruise, sailing).filter((o) => !named.includes(o.id))
+      .filter((o, i, list) => list.findIndex((x) => x.name === o.name) === i);
+    $('#d-tags').innerHTML = [...highlights, ...offers.map((o) => ({ label: o.name, tone: 'sun', offer: o.id }))]
+      .map((b) => `<span class="tag tag-${b.tone}" dir="${/[\u0600-\u06FF]/.test(b.label) ? 'rtl' : 'ltr'}"${b.offer ? ` data-offer="${b.offer}"` : ''}>${SC.esc(b.label)}</span>`).join('');
+  };
   $('#d-summary').textContent = cruise.summary;
   $('#d-actions').insertAdjacentHTML('afterbegin', SC.ui.favBtn(cruise.id));
   $('#share-btn').addEventListener('click', async () => {
@@ -490,6 +501,6 @@ document.addEventListener('sc:ready', () => {
     </li>`).join('');
 
   /* ---------- Initial render ---------- */
-  const renderAllDynamic = () => { renderFacts(); renderDates(); renderItinerary(); checkCapacity(false); renderCabins(); renderSummary(); repaintCounters(); renderRoomBanner(); };
+  const renderAllDynamic = () => { renderTags(); renderFacts(); renderDates(); renderItinerary(); checkCapacity(false); renderCabins(); renderSummary(); repaintCounters(); renderRoomBanner(); };
   renderAllDynamic();
 });
