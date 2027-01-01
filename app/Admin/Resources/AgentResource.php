@@ -7,6 +7,7 @@ use App\Enums\BookingStatus;
 use App\Enums\UserRole;
 use App\Models\AgentTier;
 use App\Models\User;
+use App\Support\AgentDocuments;
 use App\Support\Countries;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -16,6 +17,9 @@ use Illuminate\Validation\Rule;
 /**
  * Agents: website accounts with the role "agent", made by approving an agent request (Admin\AgentRequestController).
  * They see the agent rates (AgentRateResource). Account type "Customer" takes the rates away (they move to Customers).
+ *
+ * The company's commercial register and tax card (App\Support\AgentDocuments) are on the form too: required for an
+ * agent added here, who skips the application and its approval; optional for an agent already there.
  */
 class AgentResource extends UserResource
 {
@@ -71,6 +75,26 @@ class AgentResource extends UserResource
                 ->help('Customer takes the agent rates away: the account moves to Customers and sees the public prices.'),
             static::passwordField(),
         ];
+    }
+
+    public static function formExtra(): ?string
+    {
+        return 'admin.agents.documents-fields';
+    }
+
+    public static function extraRules(?Model $record): array
+    {
+        return AgentDocuments::rules(Rule::requiredIf(! $record && request()->input('role') !== UserRole::Customer->value));
+    }
+
+    public static function messages(): array
+    {
+        return parent::messages() + AgentDocuments::messages();
+    }
+
+    public static function afterSave(Model $record, Request $request): void
+    {
+        AgentDocuments::save($record, $request->allFiles());
     }
 
     public static function fill(Model $record, Request $request): void

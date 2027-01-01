@@ -10,11 +10,13 @@ use App\Models\User;
 use App\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Testing\TestResponse;
+use Tests\Concerns\WithAgentDocuments;
 use Tests\TestCase;
 
 class AgentRequestsTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WithAgentDocuments;
 
     protected $seed = true;
 
@@ -26,6 +28,12 @@ class AgentRequestsTest extends TestCase
         'dial' => '+966',
         'phone' => '501 234 567',
     ];
+
+    /** The form as sent, with the commercial register and the tax card (AgentDocumentsTest checks those). */
+    private function apply(array $data): TestResponse
+    {
+        return $this->post('/agents', $data + $this->documents());
+    }
 
     private function admin(): User
     {
@@ -66,14 +74,15 @@ class AgentRequestsTest extends TestCase
     public function test_an_application_is_saved_as_pending(): void
     {
         // A status sent with the form is ignored
-        $this->post('/agents', $this->valid + ['status' => 'accepted'])->assertRedirect(route('agents').'#apply')->assertSessionHas('agent_sent');
+        $this->apply($this->valid + ['status' => 'accepted'])->assertRedirect(route('agents').'#apply')->assertSessionHas('agent_sent');
 
         $application = AgentApplication::sole();
         $this->assertSame('Red Sea Travel', $application->company_name);
         $this->assertSame(AgentRequestStatus::Pending, $application->status);
         $this->assertSame('+966 501234567', $application->full_phone);
         $this->assertSame('SA', $application->country);
-        $this->get('/agents')->assertSee('your application has been received');
+        // The message is in the form's place (it also waits in the page's <template>, for the form sent in the background)
+        $this->get('/agents')->assertSee('your application has been received')->assertDontSee('name="company_name"', false);
 
         // Seen in Admin → Agents → Agent requests
         $this->actingAs($this->admin(), 'admin')->get(route('admin.agent-requests.index'))->assertSee('Saudi Arabia');
@@ -82,27 +91,27 @@ class AgentRequestsTest extends TestCase
 
     public function test_the_country_is_required_and_from_the_list(): void
     {
-        $this->post('/agents', ['country' => ''] + $this->valid)->assertSessionHasErrors('country');
-        $this->post('/agents', ['country' => 'Egypt'] + $this->valid)->assertSessionHasErrors('country');
-        $this->post('/agents', ['country' => 'eg'] + $this->valid)->assertSessionHasErrors('country');
+        $this->apply(['country' => ''] + $this->valid)->assertSessionHasErrors('country');
+        $this->apply(['country' => 'Egypt'] + $this->valid)->assertSessionHasErrors('country');
+        $this->apply(['country' => 'eg'] + $this->valid)->assertSessionHasErrors('country');
         $this->assertSame(0, AgentApplication::count());
     }
 
     public function test_invalid_applications_are_rejected(): void
     {
-        $this->post('/agents', ['company_name' => '', 'contact_name' => str_repeat('a', 256), 'email' => 'nope', 'dial' => '+966', 'phone' => 'call me'])
+        $this->apply(['company_name' => '', 'contact_name' => str_repeat('a', 256), 'email' => 'nope', 'dial' => '+966', 'phone' => 'call me'])
             ->assertSessionHasErrors(['company_name', 'contact_name', 'email', 'phone']);
-        $this->post('/agents', ['phone' => str_repeat('1', 21)] + $this->valid)->assertSessionHasErrors('phone');
-        $this->post('/agents', ['phone' => ''] + $this->valid)->assertSessionHasErrors(['phone' => __('site.booking.errors.phone_required')]);
-        $this->post('/agents', ['phone' => '12345'] + $this->valid)->assertSessionHasErrors(['phone' => __('site.booking.errors.phone_sa')]);
-        $this->post('/agents', ['dial' => ''] + $this->valid)->assertSessionHasErrors('dial');
+        $this->apply(['phone' => str_repeat('1', 21)] + $this->valid)->assertSessionHasErrors('phone');
+        $this->apply(['phone' => ''] + $this->valid)->assertSessionHasErrors(['phone' => __('site.booking.errors.phone_required')]);
+        $this->apply(['phone' => '12345'] + $this->valid)->assertSessionHasErrors(['phone' => __('site.booking.errors.phone_sa')]);
+        $this->apply(['dial' => ''] + $this->valid)->assertSessionHasErrors('dial');
 
         $this->assertSame(0, AgentApplication::count());
     }
 
     public function test_bots_that_fill_the_honeypot_get_nothing_saved(): void
     {
-        $this->post('/agents', $this->valid + [AgentRequest::HONEYPOT => 'https://spam.example'])
+        $this->apply($this->valid + [AgentRequest::HONEYPOT => 'https://spam.example'])
             ->assertRedirect()->assertSessionHas('agent_sent');
 
         $this->assertSame(0, AgentApplication::count());
@@ -111,9 +120,9 @@ class AgentRequestsTest extends TestCase
     public function test_applying_is_rate_limited(): void
     {
         for ($i = 0; $i < 5; $i++) {
-            $this->post('/agents', $this->valid)->assertRedirect();
+            $this->apply($this->valid)->assertRedirect();
         }
-        $this->post('/agents', $this->valid)->assertStatus(429);
+        $this->apply($this->valid)->assertStatus(429);
     }
 
     public function test_admin_lists_filters_and_updates_applications(): void

@@ -6,6 +6,7 @@ use App\Enums\AgentRequestStatus;
 use App\Enums\UserRole;
 use App\Models\AgentApplication;
 use App\Models\User;
+use App\Support\AgentDocuments;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -19,16 +20,21 @@ class AgentAccounts
 {
     /**
      * A new agent account with a temporary password. Emails are unique: an email that already has an account
-     * (a customer, staff…) is refused, and no account is ever turned into an agent. The application is marked
-     * accepted and linked to the account.
+     * (a customer, staff…) is refused, and no account is ever turned into an agent. So is an application without its
+     * commercial register or tax card (App\Support\AgentDocuments). The application is marked accepted and linked to the
+     * account, which gets the two documents too.
      *
      * @param  ?int  $tierId  the agent type (Standard, Gold, …), null for none
      * @return array{0: User, 1: string} the account and its temporary password
      *
-     * @throws ValidationException when the email already has an account
+     * @throws ValidationException when a document is missing, or the email already has an account
      */
     public function approve(AgentApplication $application, ?int $tierId = null): array
     {
+        if ($application->missingDocuments()) {
+            throw ValidationException::withMessages(['approve' => implode(' ', AgentDocuments::approvalBlocked())]);
+        }
+
         return DB::transaction(function () use ($application, $tierId) {
             $email = strtolower(trim($application->email));
 
@@ -54,6 +60,10 @@ class AgentAccounts
 
             $user->company_name = $application->company_name;
             $user->country = $application->country;
+            // The same two files, so the agent can open them in the portal and we under Agents
+            foreach (AgentDocuments::COLUMNS as $column) {
+                $user->setAttribute($column, $application->getAttribute($column));
+            }
             // Not mass assignable (UserResource::fill, AgentResource::fill)
             $user->role = UserRole::Agent;
             $user->agent_tier_id = $tierId;

@@ -1,13 +1,14 @@
 {{-- Agent portal (/agent): a dashboard of its own, like the admin panel (layouts/admin): top bar, sidebar, no site
      header or footer. The site's CSS and core.js (icons, drawer, language switch). Words: lang/{en,ar}/agent.php.
-     Pages: agent/dashboard, agent/bookings/index, agent/bookings/show, agent/reports (App\Http\Controllers\Agent\*),
-     each in @section('agent'); scripts in @push('scripts'). --}}
+     Pages: agent/dashboard, agent/bookings/index, agent/bookings/show, agent/reports, agent/documents
+     (App\Http\Controllers\Agent\*), each in @section('agent'); scripts in @push('scripts'). --}}
 @php
   $agent = auth('web')->user();
   $menu = [
       ['route' => 'agent.dashboard', 'active' => request()->routeIs('agent.dashboard'), 'icon' => 'home', 'label' => __('agent.nav.dashboard')],
       ['route' => 'agent.bookings', 'active' => request()->routeIs('agent.bookings*'), 'icon' => 'ticket', 'label' => __('agent.nav.bookings')],
       ['route' => 'agent.reports', 'active' => request()->routeIs('agent.reports'), 'icon' => 'chart', 'label' => __('agent.nav.reports')],
+      ['route' => 'agent.documents', 'active' => request()->routeIs('agent.documents'), 'icon' => 'file', 'label' => __('agent.nav.documents')],
   ];
   $initials = mb_strtoupper(mb_substr($agent->company_name ?: ($agent->first_name ?: $agent->name), 0, 1).mb_substr($agent->company_name ? '' : ($agent->last_name ?? ''), 0, 1));
 @endphp

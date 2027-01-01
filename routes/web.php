@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Agent\BookingController as AgentBookingController;
 use App\Http\Controllers\Agent\DashboardController as AgentDashboardController;
+use App\Http\Controllers\Agent\DocumentController as AgentDocumentController;
 use App\Http\Controllers\Agent\ReportController as AgentReportController;
 use App\Http\Controllers\AgentController;
 use App\Http\Controllers\AssistantController;
@@ -21,6 +22,7 @@ use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\TermsController;
 use App\Http\Middleware\BlockBookingsWhenPaused;
 use App\Http\Middleware\EnsureAgent;
+use App\Support\AgentDocuments;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -118,6 +120,10 @@ Route::middleware(['auth:web', EnsureAgent::class])->prefix('agent')->name('agen
     Route::get('/bookings/{booking:reference}', [AgentBookingController::class, 'show'])->name('bookings.show');
     Route::post('/bookings/{booking:reference}/reconfirm', [AgentBookingController::class, 'reconfirm'])->middleware('throttle:5,1')->name('bookings.reconfirm');
     Route::get('/reports', AgentReportController::class)->name('reports');
+    // Their company's commercial register and tax card (private files, App\Support\AgentDocuments): their own only
+    Route::get('/documents', [AgentDocumentController::class, 'index'])->name('documents');
+    Route::get('/documents/{document}', [AgentDocumentController::class, 'show'])->name('documents.show')->whereIn('document', AgentDocuments::names());
+    Route::post('/documents/{document}', [AgentDocumentController::class, 'store'])->middleware('throttle:10,1')->name('documents.store')->whereIn('document', AgentDocuments::names());
 });
 
 Route::middleware('auth:web')->prefix('account')->name('account')->group(function () {

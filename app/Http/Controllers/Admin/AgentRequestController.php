@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Notifications\AgentApproved;
 use App\Notifications\ResetPassword;
 use App\Services\AgentAccounts;
+use App\Support\AgentDocuments;
 use App\Support\Countries;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -16,13 +17,16 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 /**
  * Applications from the website's "Become an agent" page: list (newest first, by status), details, and
  * the status the team moves them through (pending → reviewing → accepted / rejected).
  * "Accepted" is reached only by approving (admins: gate manage-users), which makes the agent account and emails
- * its sign-in details (App\Services\AgentAccounts, App\Notifications\AgentApproved).
+ * its sign-in details (App\Services\AgentAccounts, App\Notifications\AgentApproved). It needs the company's commercial
+ * register and tax card (App\Support\AgentDocuments): the applicant sends them with the form, and an admin can add or
+ * replace one here, e.g. for an application from before they were asked for.
  * The page's texts are edited in Admin → Cruise pages → Become an agent.
  *
  * Step 66: the list has a search (company, contact, email, mobile), a country filter and a sort, kept in the address
@@ -100,7 +104,28 @@ class AgentRequestController extends Controller
             'application' => $agentRequest->load('user'),
             // Not yet approved, but the email already has an account: it can't be approved (AgentAccounts)
             'existingAccount' => $agentRequest->user_id ? null : User::whereRaw('lower(email) = ?', [strtolower(trim($agentRequest->email))])->first(),
+            // Nor without its commercial register and tax card
+            'documentsMissing' => $agentRequest->missingDocuments() !== [],
         ]);
+    }
+
+    /** The applicant's commercial register or tax card, in the browser or (?download=1) as a download. */
+    public function document(Request $request, AgentApplication $agentRequest, string $document): StreamedResponse
+    {
+        return AgentDocuments::response($agentRequest, $document, $request->boolean('download'));
+    }
+
+    /** One document added or replaced by an admin, until the application is approved (then: Agents → Edit). */
+    public function uploadDocument(Request $request, AgentApplication $agentRequest, string $document): RedirectResponse
+    {
+        if ($agentRequest->status === AgentRequestStatus::Accepted) {
+            return back()->with('error', 'This application was approved. Change the documents on the agent\'s account, under Agents.');
+        }
+
+        $files = $request->validate(AgentDocuments::rules(documents: [$document]), AgentDocuments::messages());
+        AgentDocuments::save($agentRequest, $files);
+
+        return redirect()->route('admin.agent-requests.show', $agentRequest)->with('status', AgentDocuments::label($document).' saved.');
     }
 
     public function update(Request $request, AgentApplication $agentRequest): RedirectResponse

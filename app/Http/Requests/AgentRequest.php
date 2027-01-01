@@ -6,11 +6,15 @@ use App\Enums\UserRole;
 use App\Models\AgentApplication;
 use App\Models\User;
 use App\Rules\BusinessEmail;
+use App\Support\AgentDocuments;
 use App\Support\Countries;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
 /**
- * "Become an agent" application (pages.agents). The mobile number is required.
+ * "Become an agent" application (pages.agents). The mobile number is required, and so are the company's commercial
+ * register and tax card (App\Support\AgentDocuments).
  */
 class AgentRequest extends PublicFormRequest
 {
@@ -42,7 +46,25 @@ class AgentRequest extends PublicFormRequest
                 }
             }],
             ...$this->phoneRules(),
+            ...AgentDocuments::rules(),
         ];
+    }
+
+    public function messages(): array
+    {
+        return parent::messages() + AgentDocuments::messages();
+    }
+
+    /** The application's own fields: the files are kept apart (documents(), AgentDocuments::save()). */
+    public function toSave(): array
+    {
+        return Arr::except(parent::toSave(), AgentDocuments::names());
+    }
+
+    /** @return array<string, UploadedFile> the checked files, by field name */
+    public function documents(): array
+    {
+        return $this->safe()->only(AgentDocuments::names());
     }
 
     /**
