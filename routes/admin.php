@@ -20,6 +20,7 @@ use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ResourceController;
 use App\Http\Controllers\Admin\SailingController;
 use App\Http\Controllers\Admin\SiteSettingController;
+use App\Support\AgentDocuments;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -157,9 +158,13 @@ Route::middleware('can:manage-content')->group(function () {
         Route::post('agent-requests/{agentRequest}/credentials', [AgentRequestController::class, 'resendCredentials'])->name('agent-requests.credentials')->middleware('throttle:10,1')->whereNumber('agentRequest');
         // Step 66: a password reset link for an accepted agent (the website's "Forgot password?" email)
         Route::post('agent-requests/{agentRequest}/reset-link', [AgentRequestController::class, 'sendResetLink'])->name('agent-requests.reset-link')->middleware('throttle:10,1')->whereNumber('agentRequest');
+        // Its commercial register and tax card (private files, App\Support\AgentDocuments): open, add or replace one
+        Route::get('agent-requests/{agentRequest}/documents/{document}', [AgentRequestController::class, 'document'])->name('agent-requests.document')->whereNumber('agentRequest')->whereIn('document', AgentDocuments::names());
+        Route::post('agent-requests/{agentRequest}/documents/{document}', [AgentRequestController::class, 'uploadDocument'])->name('agent-requests.document.store')->whereNumber('agentRequest')->whereIn('document', AgentDocuments::names());
 
-        // An agent's statement: bookings, original price, commission, net, paid and due
+        // An agent's documents and statement: bookings, original price, commission, net, paid and due
         Route::get('agents/{agent}', [AgentController::class, 'show'])->name('agents.show')->whereNumber('agent');
+        Route::get('agents/{agent}/documents/{document}', [AgentController::class, 'document'])->name('agents.document')->whereNumber('agent')->whereIn('document', AgentDocuments::names());
     });
 
     // Media library behind every photo field: images on the server + photo URLs in use (JSON pages)

@@ -6,7 +6,9 @@ use App\Http\Requests\AgentRequest;
 use App\Models\AgentApplication;
 use App\Models\HomeSection;
 use App\Rules\BusinessEmail;
+use App\Support\AgentDocuments;
 use App\Support\ScDataPresenter;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -14,7 +16,7 @@ use Illuminate\View\View;
 
 /**
  * "Become an agent" page: texts from Admin → Cruise pages → Become an agent (config/pages.php), and the
- * application form (read in Admin → Agents → Agent requests).
+ * application form with the company's commercial register and tax card (read in Admin → Agents → Agent requests).
  */
 class AgentController extends Controller
 {
@@ -26,7 +28,7 @@ class AgentController extends Controller
         ]);
     }
 
-    public function store(AgentRequest $request): RedirectResponse
+    public function store(AgentRequest $request): RedirectResponse|JsonResponse
     {
         // A bot filled the hidden field: answer as usual so it learns nothing, but keep nothing
         if (! $request->isBot()) {
@@ -38,11 +40,15 @@ class AgentController extends Controller
             // request finds the first application and just shows the same "sent" message.
             Cache::lock('agent-application:'.sha1((string) $domain), 10)->block(5, function () use ($request, $email, $domain) {
                 if (! AgentApplication::open()->whereRaw('lower(email) = ?', [$email])->exists() && ! AgentRequest::domainIsFull($domain)) {
-                    AgentApplication::create($request->toSave());
+                    AgentDocuments::save(new AgentApplication($request->toSave()), $request->documents());
                 }
             });
         }
 
-        return redirect()->to(route('agents').'#apply')->with('agent_sent', true);
+        // The page sends the form in the background, so the chosen files stay when a field needs fixing
+        // (assets/js/file-fields.js); without the script it is an ordinary form
+        return $request->expectsJson()
+            ? response()->json(['sent' => true])
+            : redirect()->to(route('agents').'#apply')->with('agent_sent', true);
     }
 }

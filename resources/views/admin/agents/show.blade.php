@@ -29,6 +29,13 @@
     </div>
   </div>
 
+  {{-- The company's commercial register and tax card (private files); agents from before may have none --}}
+  <section class="card p-5 sm:p-6 mt-6">
+    <h2 class="font-display font-semibold text-lg">{{ __('agent_documents.admin.title') }}</h2>
+    <p class="text-sm text-muted mt-1 mb-4">{{ __('agent_documents.admin.'.($agent->missingDocuments() ? 'from_before' : 'private')) }}</p>
+    @include('admin.agents.documents', ['owner' => $agent, 'open' => fn (string $document) => route('admin.agents.document', [$agent, $document])])
+  </section>
+
   {{-- Balance: bookings not cancelled. The commission is already taken off the price, so "Due" is what the agent owes. --}}
   <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-6">
     @foreach ([

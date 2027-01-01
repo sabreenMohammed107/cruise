@@ -18,6 +18,7 @@ return [
         'close_menu' => 'Close menu',
         'bookings' => 'Agency bookings',
         'reports' => 'Reports',
+        'documents' => 'Company documents',
         'account' => 'My account',
     ],
     'usd_note' => 'Amounts in USD, as booked.',
@@ -181,6 +182,20 @@ return [
         'cancelled' => 'Cancelled',
         'net' => 'Value',
         'empty' => 'No bookings in this period.',
+    ],
+
+    // The commercial register and tax card; the file field and its messages: lang/en/agent_documents.php
+    'documents' => [
+        'title' => 'Company documents | Safer Cruise',
+        'heading' => 'Company documents',
+        'intro' => 'Your company\'s commercial register and tax card. Only you and our team can open them.',
+        'missing' => 'Not uploaded yet',
+        'view' => 'View',
+        'download' => 'Download',
+        'upload' => 'Upload',
+        'change' => 'To replace a document, please contact our team.',
+        'saved' => 'Uploaded: :document. Thank you.',
+        'already' => 'This document is already uploaded. To replace it, please contact our team.',
     ],
 
 ];

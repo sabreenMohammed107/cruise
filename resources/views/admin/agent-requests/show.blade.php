@@ -1,5 +1,6 @@
 @extends('layouts.admin')
 @use('App\Enums\AgentRequestStatus')
+@use('App\Support\AgentDocuments')
 @use('App\Support\Format')
 
 @section('title', 'Agent request: '.$application->company_name)
@@ -37,7 +38,28 @@
     </dl>
   </section>
 
-  @if ($application->status === AgentRequestStatus::Accepted)
+  {{-- The company's commercial register and tax card, sent with the form. Until the application is approved an admin can
+       add or replace one, e.g. for an application from before they were asked for; then the account has its own. --}}
+  @php($accepted = $application->status === AgentRequestStatus::Accepted)
+  <section class="card p-5 sm:p-6 mt-6">
+    <h2 class="font-display font-semibold text-lg">{{ __('agent_documents.admin.title') }}</h2>
+    @if ($accepted && $application->missingDocuments() === AgentDocuments::names())
+      <p class="text-sm text-muted mt-1">{{ __('agent_documents.admin.approved_without') }}</p>
+    @else
+      <p class="text-sm text-muted mt-1 mb-4">{{ __('agent_documents.admin.private') }} {{ $accepted ? '' : __('agent_documents.admin.for_applicant') }}</p>
+      @include('partials.files-error', ['class' => 'mb-4'])
+      @include('admin.agents.documents', [
+          'owner' => $application,
+          'open' => fn (string $document) => route('admin.agent-requests.document', [$application, $document]),
+          'store' => $accepted ? null : fn (string $document) => route('admin.agent-requests.document.store', [$application, $document]),
+      ])
+    @endif
+    @if ($accepted && $application->user?->isAgent())
+      <p class="mt-4"><a href="{{ route('admin.agents.show', $application->user) }}" class="text-sm font-semibold text-ocean-600 hover:underline">{{ __('agent_documents.admin.on_account') }}</a></p>
+    @endif
+  </section>
+
+  @if ($accepted)
     {{-- Approved: the agent account made for it (App\Services\AgentAccounts) --}}
     <section class="card p-5 sm:p-6 mt-6">
       <h2 class="font-display font-semibold text-lg mb-4">Agent account</h2>
@@ -96,6 +118,13 @@
             {{ $application->email }} already has {{ $existingAccount->isStaff() ? 'a staff account' : ($existingAccount->isAgent() ? 'an agent account' : 'a customer account') }}, so it can't be approved. Ask the applicant to apply again with another email, then reject this application.
           </p>
         @endif
+        {{-- Nor without the commercial register and the tax card (AgentAccounts refuses it too) --}}
+        @if ($documentsMissing)
+          <div class="mb-4 rounded-2xl border border-[#C42F2F]/30 bg-[#FDF0F0] p-4 text-sm font-semibold text-[#8E1F1F]" role="alert" data-approval-blocked>
+            <p>{{ __('agent_documents.approval_blocked') }}</p>
+            <p class="mt-1" dir="rtl" lang="ar">{{ __('agent_documents.approval_blocked', [], 'ar') }}</p>
+          </div>
+        @endif
         <form method="POST" action="{{ route('admin.agent-requests.approve', $application) }}" class="flex flex-wrap items-end gap-3" onsubmit="return confirm('Approve {{ addslashes($application->company_name) }} and email the sign-in details to {{ addslashes($application->email) }}?')">
           @csrf
           <div>
@@ -107,7 +136,7 @@
               @endforeach
             </select>
           </div>
-          <button class="btn btn-primary" @disabled($existingAccount)><i data-icon="check" class="w-4 h-4"></i> Approve and send sign-in details</button>
+          <button class="btn btn-primary" @disabled($existingAccount || $documentsMissing)><i data-icon="check" class="w-4 h-4"></i> Approve and send sign-in details</button>
         </form>
         <p class="text-xs text-muted mt-2">Types and their rates: <a href="{{ route('admin.agent-tiers.index') }}" class="text-ocean-600 font-semibold hover:underline">Agent types</a>. You can change the type later under Agents.</p>
       </section>
@@ -132,3 +161,7 @@
     </section>
   @endif
 @endsection
+
+@push('scripts')
+  <script src="@asset('assets/js/file-fields.js')"></script>
+@endpush

@@ -4,6 +4,7 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\UserRole;
+use App\Models\Concerns\HasAgentDocuments;
 use App\Notifications\ResetPassword;
 use App\Support\TestAccounts;
 use Database\Factories\UserFactory;
@@ -19,7 +20,7 @@ use Illuminate\Notifications\Notifiable;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasAgentDocuments, HasFactory, Notifiable;
 
     /**
      * The attributes that are mass assignable.

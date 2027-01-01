@@ -1,7 +1,9 @@
 {{-- "Become an agent" (AgentController). Every heading, text, button and benefit card comes from $sections
      (Admin → Cruise pages → Become an agent, config/pages.php → agents); fixed words (form labels, buttons) from
-     lang/{en,ar}/pages.php → agents. Applications are read in Admin → Agents → Agent requests. --}}
+     lang/{en,ar}/pages.php → agents, and agent_documents.php for the commercial register and tax card.
+     Applications are read in Admin → Agents → Agent requests. --}}
 @extends('layouts.app')
+@use('App\Support\AgentDocuments')
 
 @section('title', __('pages.agents.title'))
 @section('description', __('pages.agents.description'))
@@ -66,13 +68,14 @@
 
         <div class="card p-6 sm:p-8 text-ink">
           @if (session('agent_sent'))
-            <div class="text-center py-6" role="status">
-              <span class="mx-auto w-14 h-14 rounded-full bg-lagoon-50 text-lagoon-600 grid place-items-center"><i data-icon="check" class="w-7 h-7"></i></span>
-              <h3 class="font-display font-bold text-2xl mt-5">{{ __('pages.agents.sent_title') }}</h3>
-              <p class="text-muted mt-2">{{ __('pages.agents.sent_body') }}</p>
-            </div>
+            @include('partials.agent-sent')
           @else
-            <form method="POST" action="{{ route('agents.store') }}#apply" class="grid sm:grid-cols-2 gap-4" novalidate data-submit-once>
+            {{-- Shown in the form's place once it is sent in the background (data-keep-files, assets/js/file-fields.js:
+                 the chosen files stay when a field needs fixing). Without the script it is an ordinary form. --}}
+            <template data-sent>@include('partials.agent-sent')</template>
+            <form method="POST" action="{{ route('agents.store') }}#apply" enctype="multipart/form-data" class="grid sm:grid-cols-2 gap-4" novalidate data-submit-once data-keep-files
+                  data-msg-sending="{{ __('agent_documents.sending') }}" data-msg-busy="{{ __('agent_documents.errors.busy') }}" data-msg-offline="{{ __('agent_documents.errors.offline') }}"
+                  data-msg-refused="{{ __('agent_documents.errors.refused') }}">
               @csrf
               @foreach ([
                   ['company_name', 'text', 'organization'],
@@ -105,7 +108,13 @@
                 @endif
               @endforeach
               @include('partials.phone-field', ['label' => __('pages.agents.fields.phone'), 'span' => 'sm:col-span-2'])
+              {{-- The company's commercial register and tax card: private files, needed to approve the application --}}
+              @foreach (AgentDocuments::names() as $document)
+                @include('partials.file-field', ['document' => $document])
+              @endforeach
+              <p class="text-xs text-muted sm:col-span-2 flex items-center gap-1.5"><i data-icon="lock" class="w-4 h-4 shrink-0"></i> {{ __('agent_documents.private') }}</p>
               @include('partials.honeypot')
+              @include('partials.files-error', ['class' => 'sm:col-span-2'])
               <button class="btn btn-primary btn-lg sm:col-span-2">{{ __('pages.agents.send') }}</button>
             </form>
           @endif
@@ -118,4 +127,5 @@
 @push('scripts')
   @include('partials.phone-widget')
   <script src="@asset('assets/js/phone-fields.js')"></script>
+  <script src="@asset('assets/js/file-fields.js')"></script>
 @endpush

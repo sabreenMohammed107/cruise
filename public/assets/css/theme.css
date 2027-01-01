@@ -128,6 +128,20 @@ html[dir="rtl"] .flatpickr-calendar .flatpickr-months svg { transform: scaleX(-1
 .err { display: none; color: var(--danger); font-size: .8rem; margin-top: .35rem; font-weight: 600; }
 .err.show { display: block; }
 .check { width: 1.15rem; height: 1.15rem; accent-color: var(--ocean-600); flex-shrink: 0; }
+/* File field (partials/file-field.blade.php, assets/js/file-fields.js): the browser's file input lies over the whole
+   box, see-through, so clicking, dropping a file and the keyboard work on the input itself */
+.file-box {
+  position: relative; display: flex; align-items: center; gap: .75rem;
+  background: #fff; color: var(--ink); border: 1.5px dashed #B9CBDD; border-radius: 12px; padding: .6rem .9rem;
+  transition: border-color .2s, box-shadow .2s, background-color .2s;
+}
+.file-box:hover { border-color: var(--ocean-500); background: var(--ocean-50); }
+.file-box:focus-within { border-color: var(--ocean-500); box-shadow: 0 0 0 4px rgba(27,114,191,.12); }
+.file-box > input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file-box-icon { display: grid; place-items: center; flex-shrink: 0; width: 2.4rem; height: 2.4rem; border-radius: 10px; background: var(--ocean-50); color: var(--ocean-600); }
+.file-box.has-file { border-style: solid; border-color: var(--success); }
+.file-box.has-file .file-box-icon { background: #E3F5EE; color: var(--success); }
+.file-box.is-invalid { border-color: var(--danger); box-shadow: 0 0 0 4px rgba(196,47,47,.08); }
 
 /* ---------- Chips / pills ---------- */
 .chip {

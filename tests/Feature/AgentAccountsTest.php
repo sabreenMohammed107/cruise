@@ -20,6 +20,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
+use Tests\Concerns\WithAgentDocuments;
 use Tests\TestCase;
 
 /**
@@ -28,7 +29,7 @@ use Tests\TestCase;
  */
 class AgentAccountsTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WithAgentDocuments;
 
     protected $seed = true;
 
@@ -40,16 +41,17 @@ class AgentAccountsTest extends TestCase
         Notification::fake();
     }
 
+    /** With its commercial register and tax card: it can't be approved without them (AgentDocumentsTest). */
     private function application(array $override = []): AgentApplication
     {
-        return AgentApplication::create($override + [
+        return $this->withDocuments(AgentApplication::create($override + [
             'company_name' => 'Red Sea Travel',
             'country' => 'SA',
             'contact_name' => 'Omar Al Saleh',
             'email' => 'Omar@RedSeaTravel.example',
             'phone_dial' => '+966',
             'phone' => '501234567',
-        ]);
+        ]));
     }
 
     private function staff(string $email): User
@@ -150,7 +152,7 @@ class AgentAccountsTest extends TestCase
 
     public function test_the_application_form_needs_an_email_of_its_own(): void
     {
-        $form = ['company_name' => 'Red Sea Travel', 'country' => 'SA', 'contact_name' => 'Omar Saleh', 'dial' => '+966', 'phone' => '501 234 567'];
+        $form = ['company_name' => 'Red Sea Travel', 'country' => 'SA', 'contact_name' => 'Omar Saleh', 'dial' => '+966', 'phone' => '501 234 567'] + $this->documents();
 
         // Has an account (any case)
         $this->post('/agents', $form + ['email' => 'Reem@Example.com'])->assertSessionHasErrors(['email' => __('pages.agents.email_has_account')]);
@@ -168,7 +170,7 @@ class AgentAccountsTest extends TestCase
     {
         $this->withoutMiddleware(ThrottleRequests::class); // more than the route's 5 posts a minute
         config(['agents.business_email_only' => true]); // TODO: drop once the restriction is back on by default
-        $form = ['company_name' => 'Red Sea Travel', 'country' => 'SA', 'contact_name' => 'Omar Saleh', 'dial' => '+966', 'phone' => '501 234 567'];
+        $form = ['company_name' => 'Red Sea Travel', 'country' => 'SA', 'contact_name' => 'Omar Saleh', 'dial' => '+966', 'phone' => '501 234 567'] + $this->documents();
 
         foreach (['omar@gmail.com', 'Omar@YAHOO.com', 'omar@hotmail.com', 'omar@outlook.com', 'omar@icloud.com', 'omar@aol.com',
             'omar@yahoo.co.uk', 'omar@hotmail.fr', 'omar@outlook.sa', 'omar@live.com.eg', 'omar@mail.yahoo.com', 'omar@mailinator.com'] as $email) {
@@ -191,7 +193,7 @@ class AgentAccountsTest extends TestCase
     {
         // TODO: Remove when agents.business_email_only / agents.max_per_domain are re-enabled after launch/testing
         $this->withoutMiddleware(ThrottleRequests::class);
-        $form = ['company_name' => 'Red Sea Travel', 'country' => 'SA', 'contact_name' => 'Omar Saleh', 'dial' => '+966', 'phone' => '501 234 567'];
+        $form = ['company_name' => 'Red Sea Travel', 'country' => 'SA', 'contact_name' => 'Omar Saleh', 'dial' => '+966', 'phone' => '501 234 567'] + $this->documents();
 
         // Free email providers are accepted
         $this->post('/agents', $form + ['email' => 'omar@gmail.com'])->assertSessionHasNoErrors();
@@ -210,7 +212,7 @@ class AgentAccountsTest extends TestCase
     {
         $this->withoutMiddleware(ThrottleRequests::class);
         config(['agents.max_per_domain' => 1]); // TODO: drop once the restriction is back on by default
-        $form = ['company_name' => 'Red Sea Travel', 'country' => 'SA', 'contact_name' => 'Ahmed', 'dial' => '+966', 'phone' => '501 234 567'];
+        $form = ['company_name' => 'Red Sea Travel', 'country' => 'SA', 'contact_name' => 'Ahmed', 'dial' => '+966', 'phone' => '501 234 567'] + $this->documents();
 
         $this->post('/agents', $form + ['email' => 'ahmed@redsea.example'])->assertSessionHasNoErrors();
         // Same company, another person, any case: refused while the first application is open
@@ -238,7 +240,7 @@ class AgentAccountsTest extends TestCase
 
     public function test_a_double_submit_saves_one_application(): void
     {
-        $form = ['company_name' => 'Lowcost holidays', 'country' => 'EG', 'contact_name' => 'Yasser', 'email' => 'yasser@lowcost.example', 'dial' => '+20', 'phone' => '1145282888'];
+        $form = ['company_name' => 'Lowcost holidays', 'country' => 'EG', 'contact_name' => 'Yasser', 'email' => 'yasser@lowcost.example', 'dial' => '+20', 'phone' => '1145282888'] + $this->documents();
         $this->get('/agents')->assertSee('data-submit-once', false);
 
         // The second click's request passes the "already applied" check while the first is still saving: simulate

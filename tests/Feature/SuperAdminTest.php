@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use RuntimeException;
+use Tests\Concerns\WithAgentDocuments;
 use Tests\TestCase;
 
 /**
@@ -19,7 +20,7 @@ use Tests\TestCase;
  */
 class SuperAdminTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WithAgentDocuments;
 
     protected $seed = true;
 
@@ -68,7 +69,7 @@ class SuperAdminTest extends TestCase
 
         // e.g. approve an agent (admins only)
         Notification::fake();
-        $application = AgentApplication::create(['company_name' => 'Red Sea Travel', 'contact_name' => 'Omar', 'email' => 'omar@redsea.example', 'phone_dial' => '+966', 'phone' => '501234567']);
+        $application = $this->withDocuments(AgentApplication::create(['company_name' => 'Red Sea Travel', 'contact_name' => 'Omar', 'email' => 'omar@redsea.example', 'phone_dial' => '+966', 'phone' => '501234567']));
         $this->post(route('admin.agent-requests.approve', $application))->assertSessionHas('status');
 
         // The website's sign-in is for customers and agents only

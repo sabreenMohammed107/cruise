@@ -59,13 +59,24 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->with('status', __('site.auth.session_expired'));
         });
 
-        // Receipts together bigger than PHP's post_max_size: PHP drops the whole form. Back to the booking with a
-        // message instead of a bare "413" page (the page's script normally stops this before sending).
+        // Files together bigger than PHP's post_max_size: PHP drops the whole form. Back to the form with a message
+        // instead of a bare "413" page (the page's script normally stops this before sending).
         $exceptions->render(function (\Illuminate\Http\Exceptions\PostTooLargeException $e, \Illuminate\Http\Request $request) {
             // Thrown by global middleware, before routing and before the session starts: match the path, and pass the
-            // message in the address (a flashed error would be lost). The booking page shows it (admin/bookings/show).
-            if ($request->isMethod('post') && $request->is('admin/bookings/*/payments')) {
-                return redirect()->route('admin.bookings.show', ['booking' => $request->segment(3), 'receipts' => 'too-large']);
+            // message in the address (a flashed error would be lost). The booking page shows it (admin/bookings/show),
+            // and the file fields of an agent's documents do (partials/file-field).
+            if (! $request->isMethod('post') || $request->expectsJson()) {
+                return null;
             }
+
+            return match (true) {
+                $request->is('admin/bookings/*/payments') => redirect()->route('admin.bookings.show', ['booking' => $request->segment(3), 'receipts' => 'too-large']),
+                $request->is('agents') => redirect()->to(route('agents', ['files' => 'too-large']).'#apply'),
+                $request->is('agent/documents/*') => redirect()->route('agent.documents', ['files' => 'too-large']),
+                $request->is('admin/agent-requests/*/documents/*') => redirect()->route('admin.agent-requests.show', ['agentRequest' => $request->segment(3), 'files' => 'too-large']),
+                $request->is('admin/agents') => redirect()->route('admin.agents.create', ['files' => 'too-large']),
+                $request->is('admin/agents/*') => redirect()->route('admin.agents.edit', ['id' => $request->segment(3), 'files' => 'too-large']),
+                default => null,
+            };
         });
     })->create();
